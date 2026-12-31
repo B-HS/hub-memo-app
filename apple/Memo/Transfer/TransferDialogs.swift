@@ -71,7 +71,7 @@ private struct Note: View {
 
 /// Brings memos in from other applications. It goes on after the dialog is closed.
 struct ImportDialog: View {
-    private static let types: [UTType] = [.zip, .plainText, .html, .commaSeparatedText, .pdf] + ["md", "markdown", "enex", "docx"].compactMap { UTType(filenameExtension: $0) }
+    private static let types: [UTType] = [.zip, .plainText, .html, .commaSeparatedText, .pdf, .rtf, .rtfd] + ["md", "markdown", "enex", "docx"].compactMap { UTType(filenameExtension: $0) }
     private static let endings: Set = ["zip", "md", "markdown", "txt", "html", "htm", "enex", "csv", "docx", "pdf"]
     private static let sources = ["files", "documents", "notion", "evernote"]
 
@@ -157,10 +157,10 @@ struct ImportDialog: View {
         .buttonStyle(.plain)
         if files.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(Self.sources, id: \.self) { source in
+                ForEach(Self.sources.map { words("transfer.source.\($0)") } + [words("app.richText")], id: \.self) { source in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(verbatim: "•").text(.xs, lineHeight: 19.5).foregroundStyle(.mutedInk)
-                        Note(text: words("transfer.source.\(source)"), tone: .ink)
+                        Note(text: source, tone: .ink)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -209,13 +209,15 @@ struct ImportDialog: View {
         let folder = FileManager.default.temporaryDirectory.appending(path: "chosen-\(UUID().uuidString)")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            files = try urls.filter { Self.endings.contains($0.pathExtension.lowercased()) }.enumerated().map { index, url in
+            files = try urls.enumerated().flatMap { index, url -> [ChosenFile] in
                 let isScoped = url.startAccessingSecurityScopedResource()
                 defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
+                if RichTextFile.endings.contains(url.pathExtension.lowercased()) { return try RichTextFile.open(url, into: folder) }
+                guard Self.endings.contains(url.pathExtension.lowercased()) else { return [] }
                 let copy = folder.appending(path: String(index))
                 try FileManager.default.copyItem(at: url, to: copy)
                 let values = try copy.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-                return ChosenFile(path: url.lastPathComponent, url: copy, modifiedAt: values.contentModificationDate, size: values.fileSize ?? 0)
+                return [ChosenFile(path: url.lastPathComponent, url: copy, modifiedAt: values.contentModificationDate, size: values.fileSize ?? 0)]
             }
         } catch {
             toasts.fail(words("transfer.importReason.unreadable"))

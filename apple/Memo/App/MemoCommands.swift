@@ -197,6 +197,19 @@ struct MemoCommands {
         }
     }
 
+    /// Gives the memo to another app.
+    func send(_ page: MemoPage) async {
+        do {
+            let text = try await readMarkdown(page)
+            // A memo is a file for some apps and letters for others, and only the file has its name.
+            let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).md")
+            try Data(text.utf8).write(to: file)
+            FileSaver.send([try FileSaver.named(file, "\(name(page)).md")])
+        } catch {
+            toasts.fail(words("markdownFailed"))
+        }
+    }
+
     // MARK: - Versions
 
     /// The hub keeps the versions, so all of this needs a connection. Returns whether it worked.

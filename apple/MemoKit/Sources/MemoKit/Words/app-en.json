@@ -87,5 +87,7 @@
         "taken": "Another app uses these keys. Choose others.",
         "open": "Open Memo",
         "quit": "Quit Memo"
-    }
+    },
+    "send": "Send to another app",
+    "richText": "RTF files and the sticky notes of a Mac (.rtfd) become one memo each as well."
 }

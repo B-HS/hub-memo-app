@@ -76,10 +76,33 @@ enum FileSaver {
             try FileManager.default.copyItem(at: url, to: target)
         #else
             let copy = try named(url, name)
-            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
-            guard var controller = scene?.keyWindow?.rootViewController else { return }
-            while let next = controller.presentedViewController { controller = next }
-            controller.present(UIDocumentPickerViewController(forExporting: [copy], asCopy: true), animated: true)
+            front?.present(UIDocumentPickerViewController(forExporting: [copy], asCopy: true), animated: true)
         #endif
     }
+
+    /// Shows the apps that take files.
+    static func send(_ files: [URL]) {
+        #if os(macOS)
+            guard let window = NSApp.keyWindow, let view = window.contentView else { return }
+            let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            NSSharingServicePicker(items: files).show(relativeTo: CGRect(origin: point, size: CGSize(width: 1, height: 1)), of: view, preferredEdge: .minY)
+        #else
+            guard let front else { return }
+            let sheet = UIActivityViewController(activityItems: files, applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = front.view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: front.view.bounds.midX, y: front.view.bounds.midY, width: 1, height: 1)
+            sheet.popoverPresentationController?.permittedArrowDirections = []
+            front.present(sheet, animated: true)
+        #endif
+    }
+
+    #if os(iOS)
+        /// The controller that the user sees.
+        private static var front: UIViewController? {
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+            guard var controller = scene?.keyWindow?.rootViewController else { return nil }
+            while let next = controller.presentedViewController { controller = next }
+            return controller
+        }
+    #endif
 }

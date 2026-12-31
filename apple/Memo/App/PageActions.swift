@@ -132,6 +132,7 @@ extension MemoCommands {
         [
             MenuAction("copy-markdown", words("markdownCopy"), .copy) { Task { await copyMarkdown(page) } },
             MenuAction("download-markdown", words("markdownDownload"), .download) { Task { await saveMarkdown(page) } },
+            MenuAction("send", words("app.send"), .share) { Task { await send(page) } },
         ]
     }
 
