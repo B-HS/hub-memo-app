@@ -40,6 +40,8 @@ nonisolated enum ArtRequest: Hashable, Sendable {
     private(set) var arrivals = 0
     private var kept: [ArtRequest: Art] = [:]
     @ObservationIgnored private var refused: Set<ArtRequest> = []
+    /// What stands between letters and is on its way.
+    @ObservationIgnored private var asked: Set<ArtRequest> = []
     @ObservationIgnored private var waiting: [ArtRequest: Task<Art, any Error>] = [:]
     @ObservationIgnored private var last: Task<Art, any Error>?
     @ObservationIgnored private var page: WKWebView?
@@ -50,10 +52,11 @@ nonisolated enum ArtRequest: Hashable, Sendable {
     /// Gives a picture if it is there, and otherwise begins to draw it.
     func ask(_ request: ArtRequest) -> Art? {
         if let art = kept[request] { return art }
-        guard waiting[request] == nil, !refused.contains(request) else { return nil }
+        guard !refused.contains(request), asked.insert(request).inserted else { return nil }
         Task {
             _ = try? await draw(request)
-            if waiting.isEmpty { arrivals += 1 }
+            asked.remove(request)
+            if asked.isEmpty { arrivals += 1 }
         }
         return nil
     }
@@ -158,6 +161,7 @@ nonisolated enum ArtRequest: Hashable, Sendable {
             loading = continuation
             next.loadFileURL(folder.appending(path: "Art/art.html"), allowingReadAccessTo: folder)
         }
+        _ = try await next.callAsyncJavaScript("await loadFonts()", arguments: [:], contentWorld: .page)
         page = next
         return next
     }

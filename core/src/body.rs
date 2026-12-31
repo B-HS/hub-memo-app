@@ -517,6 +517,31 @@ pub fn body_state_vector(update: Vec<u8>) -> Result<Vec<u8>, BodyError> {
     yrs::encode_state_vector_from_update_v1(&update).map_err(|_| BodyError::Unreadable)
 }
 
+impl Body {
+    /// The blocks of a stored text.
+    pub(crate) fn read_nodes(update: &[u8]) -> Result<Vec<Node>, BodyError> {
+        let doc = Doc::new();
+        let root = doc.get_or_insert_xml_fragment(ROOT);
+        apply(&doc, update)?;
+        Ok(Node::read_all(&doc.transact(), &root))
+    }
+
+    /// A text that consists of these blocks.
+    pub(crate) fn of_nodes(nodes: &[Node]) -> Result<Self, BodyError> {
+        let body = Self::open(Vec::new())?;
+        let mut state = lock(&body.state);
+        let mut transaction = state.doc.transact_mut();
+        Rewriter {
+            transaction: &mut transaction,
+        }
+        .rewrite(&state.root, nodes);
+        drop(transaction);
+        state.read();
+        drop(state);
+        Ok(body)
+    }
+}
+
 fn apply(doc: &Doc, update: &[u8]) -> Result<(), BodyError> {
     let update = Update::decode_v1(update).map_err(|_| BodyError::Unreadable)?;
     doc.transact_mut().apply_update(update).map_err(|_| BodyError::Unreadable)

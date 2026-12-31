@@ -89,19 +89,26 @@ struct ConfirmDialog: View {
 /// Asks for one line of text, such as the name of a folder.
 struct PromptDialog: View {
     let title: String
+    var description: String?
     let label: String
     let confirmLabel: String
     var maxLength = 1000
+    var isEmptyAllowed = false
     let onConfirm: (String) -> Void
     @State private var text: String
     @Environment(\.dismissFloating) private var dismiss
     @Environment(\.words) private var words
 
-    init(title: String, label: String, text: String = "", confirmLabel: String, maxLength: Int = 1000, onConfirm: @escaping (String) -> Void) {
+    init(
+        title: String, description: String? = nil, label: String, text: String = "", confirmLabel: String, maxLength: Int = 1000,
+        isEmptyAllowed: Bool = false, onConfirm: @escaping (String) -> Void
+    ) {
         self.title = title
+        self.description = description
         self.label = label
         self.confirmLabel = confirmLabel
         self.maxLength = maxLength
+        self.isEmptyAllowed = isEmptyAllowed
         self.onConfirm = onConfirm
         _text = State(initialValue: text)
     }
@@ -109,7 +116,7 @@ struct PromptDialog: View {
     private var answer: String { String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxLength)) }
 
     var body: some View {
-        DialogFrame(title) {
+        DialogFrame(title, description: description) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: label).text(.xs, .medium).foregroundStyle(.ink)
                 TextBox(label: label, text: $text, onSubmit: confirm)
@@ -117,12 +124,12 @@ struct PromptDialog: View {
             .padding(16)
         } footer: {
             BoxButton(words("cancel"), look: .outline, action: dismiss)
-            BoxButton(confirmLabel, action: confirm).disabled(answer.isEmpty)
+            BoxButton(confirmLabel, action: confirm).disabled(answer.isEmpty && !isEmptyAllowed)
         }
     }
 
     private func confirm() {
-        guard !answer.isEmpty else { return }
+        guard !answer.isEmpty || isEmptyAllowed else { return }
         dismiss()
         onConfirm(answer)
     }

@@ -11,6 +11,8 @@ struct LineStates {
     var foldedHeadings: Set<String> = []
     /// Codes of which only the picture that they describe shows.
     var hiddenCodes: Set<String> = []
+    /// Nothing can be folded, so that everything of an earlier version shows.
+    var isUnfolded = false
     /// The heading under the pointer.
     var hoveredHeading: String?
     /// The lines that nothing of is shown.
@@ -65,6 +67,8 @@ struct LineStyler {
     /// The text stands in the cell of a table, where letters are smaller.
     var isCell = false
     var isHeaderCell = false
+    /// The text lies in a block that an earlier version still had.
+    var isRemoved = false
     var states = LineStates()
     var names = InlineNames()
 
@@ -85,9 +89,16 @@ struct LineStyler {
         var (left, right) = (0.0, 0.0)
         var opened: [(kind: LineLook.Box.Kind, left: Double, right: Double, fill: Tone, inset: Double, isFirst: Bool, isLast: Bool)] = []
 
+        func addMark(_ values: JSON, isFirst: Bool, isLast: Bool) {
+            guard let mark = BodyChangeMark(values), let tone = mark.tone else { return }
+            opened.append((.mark(tone, mark.width), left, right, tone.faded(mark.share), 4, isFirst, isLast))
+            (left, right) = (left + 12, right + 12)
+        }
+
         for container in line.path {
             let isFirst = !(above?.path.contains { $0.key == container.key } ?? false)
             let isLast = !(below?.path.contains { $0.key == container.key } ?? false)
+            addMark(container.values, isFirst: isFirst, isLast: isLast)
             if container.kind != "callout", let paint = OptionColor(container.values["background"])?.paint {
                 opened.append((.paint, left, right, paint.faded(0.18), 0, isFirst, isLast))
                 (left, right) = (left + 8, right + 8)
@@ -110,6 +121,7 @@ struct LineStyler {
             default: break
             }
         }
+        addMark(line.values, isFirst: true, isLast: true)
         let codeFoot = states.heights["codeFoot \(line.key)"] ?? 0
         if line.isCode {
             let isHidden = states.hiddenCodes.contains(line.key)
@@ -143,7 +155,7 @@ struct LineStyler {
                 look.hasRule = true
                 below0 += 7
             }
-            if line.path.isEmpty, !isCell {
+            if line.path.isEmpty, !isCell, !states.isUnfolded {
                 let isFolded = states.foldedHeadings.contains(line.key)
                 if isFolded || Platform.isTouched || states.hoveredHeading == line.key { look.foldEnd = isFolded }
                 right += 24
@@ -309,14 +321,15 @@ struct LineStyler {
         }
 
         let ink = OptionColor(line.values["color"]) ?? line.path.reversed().lazy.compactMap { OptionColor($0.values["color"]) }.first
-        let isMuted = isHeaderCell || line.path.contains { $0.kind == "blockquote" } || line.isChecked || line.isHeading && states.foldedHeadings.contains(line.key)
+        let isRemoved = isRemoved || ([line.values] + line.path.map(\.values)).contains { BodyChangeMark($0) == .removed }
+        let isMuted = isRemoved || isHeaderCell || line.path.contains { $0.kind == "blockquote" } || line.isChecked || line.isHeading && states.foldedHeadings.contains(line.key)
         let font = Self.font(size * scale, weight, face)
         var attributes: [NSAttributedString.Key: Any] = [
             .font: font, .paragraphStyle: paragraph, .lineLook: look,
             .foregroundColor: (ink?.ink ?? (isMuted ? .mutedInk : .ink)).platform,
             .baselineOffset: Self.lift(font, look.lineHeight),
         ]
-        if line.isChecked { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        if line.isChecked || isRemoved { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         if line.isHeading { attributes[.kern] = -0.025 * size * scale }
         return attributes
     }

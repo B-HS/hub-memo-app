@@ -57,11 +57,12 @@ public struct MemoStoreDelays: Sendable {
     public let userId: String
     public let database: MemoDatabase
     public let files: FileStore
-    private let api: any MemoAPI
+    private let api: any MemoAPI & HistoryAPI
     private let delays: MemoStoreDelays
     private let bodies: BodyStore
     private let live: LiveListener
 
+    @ObservationIgnored private var histories: [String: PageHistory] = [:]
     @ObservationIgnored private var confirmed: PageMap = [:]
     @ObservationIgnored private var confirmedViews: ViewMap = [:]
     @ObservationIgnored private var queue: [QueuedOperation] = []
@@ -93,7 +94,7 @@ public struct MemoStoreDelays: Sendable {
         }
     #endif
 
-    init(userId: String, api: any MemoAPI & FileAPI, folder: URL, delays: MemoStoreDelays = MemoStoreDelays()) {
+    init(userId: String, api: any MemoAPI & FileAPI & HistoryAPI, folder: URL, delays: MemoStoreDelays = MemoStoreDelays()) {
         self.userId = userId
         self.api = api
         self.delays = delays
@@ -428,6 +429,17 @@ public struct MemoStoreDelays: Sendable {
     // MARK: - Texts
 
     /// Opens a text, or gives the one that is open. Everyone who has it closes it.
+    /// What was done with a memo. Everyone who asks gets the same one.
+    public func history(of pageId: String) -> PageHistory {
+        if let history = histories[pageId] { return history }
+        let links = PageHistory.Links(
+            leaveVersions: { [weak self] in await self?.bodies.leaveVersions() }, sendEverything: { [weak self] in try await self?.sendEverything() },
+            sync: { [weak self] in await self?.sync() })
+        let history = PageHistory(pageId: pageId, api: api, links: links)
+        histories[pageId] = history
+        return history
+    }
+
     public func openBody(_ pageId: String) -> MemoBody { bodies.open(pageId) }
     public func closeBody(_ body: MemoBody) { bodies.close(body) }
     public func retryBody(_ pageId: String) async { await bodies.retry(pageId) }

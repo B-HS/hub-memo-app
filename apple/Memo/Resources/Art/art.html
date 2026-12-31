@@ -47,6 +47,9 @@
             const art = document.getElementById('art')
             const count = { value: 0 }
 
+            /** What is drawn is taken as a picture at once, so no font can come later. */
+            const loadFonts = () => Promise.allSettled([...document.fonts].map((font) => font.load()))
+
             const measure = (depth) => {
                 const { width, height } = art.getBoundingClientRect()
                 return { width: Math.ceil(width), height: Math.ceil(height), depth }
@@ -64,7 +67,6 @@
                     maxSize: 40,
                 })
                 art.innerHTML = `${html}<span id="line" style="display: inline-block"></span>`
-                await document.fonts.ready
                 const { bottom } = art.getBoundingClientRect()
                 return measure(isBlock ? 0 : bottom - document.getElementById('line').getBoundingClientRect().bottom)
             }

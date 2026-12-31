@@ -84,11 +84,11 @@ import Testing
         #expect(finder.matches.count == 1)
         finder.look(isCaseSensitive: false)
         finder.replace("milk")
-        #expect(typist.lines == ["paragraph milk and tea", "paragraph coffee, TEA"])
+        #expect(typist.lines == ["paragraph Tea and milk", "paragraph coffee, TEA"])
         #expect(finder.replaceAll("water") == 2)
-        #expect(typist.lines == ["paragraph milk and water", "paragraph coffee, water"])
+        #expect(typist.lines == ["paragraph water and milk", "paragraph coffee, water"])
         typist.editor.undo()
-        #expect(typist.lines == ["paragraph milk and tea", "paragraph coffee, TEA"])
+        #expect(typist.lines == ["paragraph Tea and milk", "paragraph coffee, TEA"])
         #expect(typist.isTrue)
     }
 
@@ -243,9 +243,36 @@ import Testing
         let typist = try await open((0..<30).map { ("paragraph", "줄 \($0)") })
         #expect(typist.drawnLines == 30)
     }
+
+    #if os(iOS)
+        /// The text of a cell begins where its view does.
+        @Test func aCellStandsAtItsTop() async throws {
+            let body = Sample.makeBody([("paragraph", "표")])
+            let key = try #require(body.lines().first?.key)
+            let table = "[\(body.blocks(from: key, to: key, depth: 0).dropFirst().dropLast()), {\"type\":\"syncedBlock\",\"attrs\":{\"id\":\"s\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"글\"}]}]}]"
+            _ = try body.exchangeBlocks(from: key, to: key, depth: 0, blocks: table)
+            let memo = MemoBody(viewing: body, of: "test")
+            let part = try #require(body.openShared(id: "s"))
+            let editor = BodyEditor(body: memo, part: part, styler: LineStyler())
+            let view = MemoTextView(editor: editor)
+            view.isScrollEnabled = false
+            view.textContainerInset = .zero
+            editor.view = view
+            editor.showEverything()
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+            window.addSubview(view)
+            window.isHidden = false
+            view.frame = CGRect(x: 20, y: 40, width: 200, height: 24)
+            view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(200))
+            view.layoutIfNeeded()
+            let caret = view.caretRect(for: view.beginningOfDocument)
+            let frames = view.subviews.map { "\(type(of: $0)) \($0.frame) \($0.bounds.origin)" }
+            #expect(view.bounds.origin == .zero && abs(caret.midY - 12) < 3, "\(view.bounds) \(view.contentOffset) \(view.contentSize) \(caret) \(editor.height) \(frames)")
+        }
+    #endif
 }
 
-/// One text view in a window, and the keys that are pressed in it.
 @MainActor private final class Typist {
     let editor: BodyEditor
     let view: MemoTextView

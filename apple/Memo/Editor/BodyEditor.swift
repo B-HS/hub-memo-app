@@ -121,13 +121,14 @@ protocol EditorView: AnyObject {
     @ObservationIgnored private var lastCaret = 0
     @ObservationIgnored private lazy var undoing = CoreUndo(editor: self)
 
-    init(body: MemoBody, part: Body? = nil, of block: BlockModel? = nil, styler: LineStyler) {
+    init(body: MemoBody, part: Body? = nil, of block: BlockModel? = nil, styler: LineStyler, isUnfolded: Bool = false) {
         self.body = body
         self.part = part
         self.block = block
         self.styler = styler
         text = BodyText((part ?? body.core).lines())
-        if part == nil { states.foldedHeadings = Set(UserDefaults.standard.stringArray(forKey: DeviceKey.foldedHeadings) ?? []) }
+        states.isUnfolded = isUnfolded
+        if part == nil, !isUnfolded { states.foldedHeadings = Set(UserDefaults.standard.stringArray(forKey: DeviceKey.foldedHeadings) ?? []) }
         hideFolded()
         measureWidth()
         followAnswers(isOwn: false)
@@ -167,6 +168,8 @@ protocol EditorView: AnyObject {
 
     var undoManager: UndoManager { undoing }
     var core: Body { part ?? body.core }
+    /// Whether everything shows, as in an earlier version.
+    var isUnfolded: Bool { states.isUnfolded }
     var isEmpty: Bool { text.lines.allSatisfy { $0.length == 0 && !$0.isObject } }
 
     // MARK: - Showing
@@ -274,11 +277,13 @@ protocol EditorView: AnyObject {
     // MARK: - Folding
 
     private func hideFolded() {
+        if states.isUnfolded { return states.openDetails = Set(text.lines.flatMap(\.path).filter { $0.kind == "details" }.map(\.key)) }
         states.hidden = LineStates.findHidden(in: text.lines, openDetails: states.openDetails, foldedHeadings: states.foldedHeadings)
     }
 
     /// Opens or closes a block that folds, or what is below a heading.
     func toggleFold(_ key: String) {
+        guard !states.isUnfolded else { return }
         let before = states.hidden
         if text.lines.contains(where: { $0.key == key && $0.isHeading }) {
             states.foldedHeadings.formSymmetricDifference([key])

@@ -115,6 +115,11 @@
             set { super.contentOffset = editor.part == nil ? newValue : .zero }
         }
 
+        override var bounds: CGRect {
+            get { super.bounds }
+            set { super.bounds = editor.part == nil ? newValue : CGRect(origin: .zero, size: newValue.size) }
+        }
+
         private var inner: Double { layoutRules.inner(of: bounds.width) }
 
         func setHead(_ view: AnyView) {

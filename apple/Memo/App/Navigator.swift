@@ -13,6 +13,10 @@ enum DialogRequest {
     case removeForGood(MemoPage)
     case renameTag(String)
     case removeTag(String)
+    case keepVersion(pageId: String)
+    case renameVersion(MemoVersion, pageId: String)
+    /// `next` is where to go once it is removed.
+    case removeVersion(MemoVersion, pageId: String, next: MemoRoute)
 }
 
 /// Where one window is, and where it was before.

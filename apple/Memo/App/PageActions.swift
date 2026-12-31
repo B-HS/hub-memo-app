@@ -136,6 +136,16 @@ extension MemoCommands {
         ]
     }
 
+    /// `next` is where to go once the version is removed.
+    func versionActions(_ version: MemoVersion, of pageId: String, next: MemoRoute) -> [MenuAction] {
+        [
+            MenuAction("rename", words("versionRename"), .pencilLine) { navigator.dialog = .renameVersion(version, pageId: pageId) },
+            MenuAction("remove", words("versionRemove"), .trash2, isDestructive: true) {
+                navigator.dialog = .removeVersion(version, pageId: pageId, next: next)
+            },
+        ]
+    }
+
     func pinAction(_ route: MemoRoute) -> MenuAction {
         let isOn = isPinned(route)
         return MenuAction("pin-view", words(isOn ? "pinView.take" : "pinView.put"), isOn ? .pinOff : .pin) { togglePinned(route) }

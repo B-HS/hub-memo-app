@@ -108,6 +108,37 @@ struct MemoCommands {
         }
     }
 
+    // MARK: - Versions
+
+    /// The hub keeps the versions, so all of this needs a connection. Returns whether it worked.
+    private func changeVersions(_ work: () async throws -> Void) async -> Bool {
+        do {
+            try await work()
+            return true
+        } catch {
+            toasts.fail(words("versionFailed"))
+            return false
+        }
+    }
+
+    func keepVersion(of pageId: String, as name: String) async {
+        if await changeVersions({ try await store.history(of: pageId).keep(as: name) }) { toasts.show(Toast(text: words("versionKept"), kind: .success)) }
+    }
+
+    func renameVersion(_ id: String, of pageId: String, to name: String) async {
+        _ = await changeVersions { try await store.history(of: pageId).rename(id, to: name) }
+    }
+
+    func removeVersion(_ id: String, of pageId: String) async -> Bool { await changeVersions { try await store.history(of: pageId).remove(id) } }
+
+    func restoreVersion(_ id: String, of pageId: String) async -> Bool {
+        guard await changeVersions({ try await store.history(of: pageId).restore(id) }) else { return false }
+        toasts.offer(words("versionRestored"), words("undo")) {
+            Task { _ = await changeVersions { try await store.history(of: pageId).undoRestore() } }
+        }
+        return true
+    }
+
     // MARK: - Pins of the sidebar
 
     private static let maxPins = 30

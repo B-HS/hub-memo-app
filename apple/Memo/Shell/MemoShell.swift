@@ -57,21 +57,27 @@ struct MemoShell: View {
         return place.pageId
     }
 
+    /// What shows of the history of the memo.
+    private var history: HistoryPlace? {
+        guard case .page(let place) = navigator.route, let page = store.pages[place.pageId], page.kind == .page, !page.isDatabase else { return nil }
+        return place.history
+    }
+
     @ViewBuilder private var content: some View {
         let view = store.pages.view(for: navigator.route)
         if width == .phone {
-            PhoneShell(view: view, pageId: pageId)
+            PhoneShell(view: view, pageId: pageId, history: history)
         } else {
             HStack(spacing: 0) {
                 SidebarColumn(isTight: width != .wide)
                 VStack(spacing: 0) {
                     HeaderBar()
                     HStack(spacing: 0) {
-                        if width.hasList || pageId == nil {
-                            ListColumn(view: view, selectedId: pageId).frame(width: width.hasList ? Self.listWidth : nil)
+                        if width.hasList || pageId == nil || history == .list {
+                            ListColumn(view: view, selectedId: pageId, history: history).frame(width: width.hasList ? Self.listWidth : nil)
                             if width.hasList { Hairline(isVertical: true) }
                         }
-                        if width.hasList || pageId != nil { BodyColumn(view: view, pageId: pageId) }
+                        if width.hasList || pageId != nil && history != .list { BodyColumn(view: view, pageId: pageId, history: history) }
                     }
                 }
             }
@@ -85,9 +91,13 @@ struct MemoShell: View {
 struct ListColumn: View {
     let view: ListView
     let selectedId: String?
+    var history: HistoryPlace?
+    @Environment(MemoStore.self) private var store
 
     var body: some View {
-        if case .pages(let pages) = view {
+        if let history, let page = selectedId.flatMap({ store.pages[$0] }) {
+            HistoryPane(page: page, view: view, selected: history).id("history \(page.id)")
+        } else if case .pages(let pages) = view {
             ListPane(view: pages, selectedId: selectedId).id(pages)
         } else {
             ListPane(view: .all, selectedId: selectedId)
@@ -98,20 +108,31 @@ struct ListColumn: View {
 struct BodyColumn: View {
     let view: ListView
     let pageId: String?
+    var history: HistoryPlace?
+    @Environment(MemoStore.self) private var store
 
-    var body: some View { BodyPane(view: view, pageId: pageId).id(pageId) }
+    var body: some View {
+        if case .version(let id)? = history, let page = pageId.flatMap({ store.pages[$0] }) {
+            VersionPane(page: page, view: view, versionId: id).id(page.id)
+        } else {
+            BodyPane(view: view, pageId: pageId).id(pageId)
+        }
+    }
 }
 
 /// One of the three on a phone: the folders, a list or a memo.
 private struct PhoneShell: View {
     let view: ListView
     let pageId: String?
+    let history: HistoryPlace?
     @Environment(Navigator.self) private var navigator
     @State private var dragged = 0.0
 
     private var parent: MemoRoute? {
         switch navigator.route {
         case .home: nil
+        case .page(let place) where history != nil:
+            .page(PagePlace(pageId: place.pageId, view: place.view, history: history == .list ? nil : .list))
         case .page: .list(view)
         default: .home
         }
@@ -119,8 +140,10 @@ private struct PhoneShell: View {
 
     var body: some View {
         ZStack {
-            if let pageId {
-                BodyColumn(view: view, pageId: pageId).transition(.move(edge: .trailing))
+            if let pageId, history == .list {
+                ListColumn(view: view, selectedId: pageId, history: history).transition(.move(edge: .trailing))
+            } else if let pageId {
+                BodyColumn(view: view, pageId: pageId, history: history).transition(.move(edge: .trailing))
             } else if navigator.route == .home {
                 PhoneFolders()
             } else {

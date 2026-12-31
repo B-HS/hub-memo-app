@@ -230,12 +230,19 @@ struct TableBlock: View {
         let isChosen = choice.map { $0.rows.contains(cell.row) && $0.columns.contains(cell.column) } ?? false
         let paint = OptionColor(cell.node["attrs"]["background"])?.paint
         let index = model.table.cells.firstIndex(of: cell) ?? 0
+        let mark = model.parts.first { $0.path.map(Int.init) == cell.path }.flatMap(model.change)
         return PartText(editor: editor)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .padding([.trailing, .bottom], 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background { if let paint { Rectangle().fill(paint.faded(0.18)) } else if cell.isHeader { Rectangle().fill(.muted.mixed(0.45, with: .card)) } }
+            .background(alignment: .leading) {
+                if let mark, let tone = mark.tone {
+                    Rectangle().fill(tone.faded(mark.share))
+                    if cell.column == 0 { Rectangle().fill(tone).frame(width: mark.width) }
+                }
+            }
             .overlay { if isChosen { Rectangle().fill(Tone.selection).allowsHitTesting(false) } }
             .overlay(alignment: .trailing) { Hairline(isVertical: true) }
             .overlay(alignment: .bottom) { Hairline() }

@@ -72,22 +72,32 @@ import SwiftUI
     func editor(of part: BodyPart) -> BodyEditor? {
         if let editor = editors[part.id] { return editor }
         guard let editor, let core = editor.core.openPart(key: key, id: part.id) else { return nil }
-        let next = BodyEditor(body: editor.body, part: core, of: self, styler: styler(of: part.kind, editor))
+        let next = BodyEditor(body: editor.body, part: core, of: self, styler: styler(of: part, editor), isUnfolded: editor.isUnfolded)
         editors[part.id] = next
         return next
     }
 
     func updateStyles() {
         guard let editor else { return }
-        for part in parts { editors[part.id]?.styler = styler(of: part.kind, editor) }
+        for part in parts { editors[part.id]?.styler = styler(of: part, editor) }
     }
 
-    private func styler(of kind: String, _ editor: BodyEditor) -> LineStyler {
+    private func styler(of part: BodyPart, _ editor: BodyEditor) -> LineStyler {
+        let kind = part.kind
         var styler = editor.styler
+        styler.isRemoved = styler.isRemoved || line.map { line in ([line.values] + line.path.map(\.values)).contains { BodyChangeMark($0) == .removed } } ?? false
+            || change(of: part) == .removed
         styler.placeholder = nil
         styler.isCell = kind == "tableCell" || kind == "tableHeader" || styler.isCell
         styler.isHeaderCell = kind == "tableHeader"
         return styler
+    }
+
+    /// What has become of the row of a cell, in a comparison of two versions.
+    func change(of part: BodyPart) -> BodyChangeMark? {
+        guard kind == "table", editor?.isUnfolded == true, let row = part.path.first else { return nil }
+        let rows = content["content"].array ?? []
+        return rows.indices.contains(Int(row)) ? BodyChangeMark(rows[Int(row)]["attrs"]) : nil
     }
 
     /// The grid of a table, without what is written in it.

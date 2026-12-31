@@ -39,6 +39,13 @@ import Observation
         core = Self.empty
     }
 
+    /// A text that is only looked at, such as an earlier state of a memo.
+    public init(viewing core: Body, of pageId: String) {
+        self.pageId = pageId
+        self.core = core
+        status = .ready
+    }
+
     private static var empty: Body {
         do { return try Body.open(updates: []) } catch { fatalError("An empty text cannot be read: \(error)") }
     }

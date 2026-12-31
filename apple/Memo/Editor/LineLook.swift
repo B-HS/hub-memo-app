@@ -6,7 +6,11 @@ import SwiftUI
 nonisolated final class LineLook: NSObject {
     /// Something around several lines, such as a quote. Each line draws its part.
     struct Box {
-        enum Kind { case quote, callout, code, paint }
+        enum Kind: Equatable {
+            case quote, callout, code, paint
+            /// Has a bar at its beginning.
+            case mark(Tone, Double)
+        }
 
         let kind: Kind
         let left: Double
@@ -60,6 +64,36 @@ nonisolated final class LineLook: NSObject {
     var foldEnd: Bool?
     var isHidden = false
     var placeholder: String?
+}
+
+/// What a version says about a block: that it was added or removed, or who has written it.
+nonisolated enum BodyChangeMark: Equatable {
+    case added, removed
+    case written(by: Int)
+
+    /// Reads it from the attributes of a block.
+    init?(_ values: JSON) {
+        switch values["change"].string {
+        case "added": self = .added
+        case "removed": self = .removed
+        default:
+            guard let author = values["author"].int else { return nil }
+            self = .written(by: author)
+        }
+    }
+
+    var tone: Tone? {
+        switch self {
+        case .added: .success
+        case .removed: .destructive
+        case .written(let author): Tone.people[author % Tone.people.count]
+        }
+    }
+
+    /// How wide the bar before the block is.
+    var width: Double { if case .written = self { 3 } else { 4 } }
+    /// How strong the color behind the block is.
+    var share: Double { if case .written = self { 0.14 } else { 0.2 } }
 }
 
 nonisolated extension NSAttributedString.Key {

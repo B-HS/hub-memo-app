@@ -102,6 +102,11 @@ struct BodyPane: View {
             BarMenu(words("more"), .ellipsis) { MenuRows(actions: commands.trashActions(page).filter { $0.id != "restore" }) }
             BarButton(words("restore"), icon: .archiveRestore) { commands.restore(page) }
         } else {
+            if page.kind == .page, !page.isLocked {
+                BarIconButton(words("history"), .history) {
+                    navigator.open(.page(PagePlace(pageId: page.id, view: view, history: .list)))
+                }
+            }
             let isFavorite = page.favoritePosition != nil
             BarIconButton(words(isFavorite ? "favoriteRemove" : "favoriteAdd"), isFavorite ? .starFilled : .star) {
                 commands.toggleFavorite(page)
@@ -127,13 +132,9 @@ struct BodyPane: View {
     }
 
     private func styler(_ page: MemoPage) -> LineStyler {
-        var names = InlineNames(language: words.language, missingPage: words("memoUnknownTitle"), missingDate: words("dateUnknown"))
-        names.getPageName = { [store, words] id in MainActor.assumeIsolated { store.pages[id].map { words.name(of: $0) } } }
-        names.emptyFormula = words("math.empty")
-        names.getFormula = { [isDark = scheme == .dark] latex, size in
-            MainActor.assumeIsolated { ArtRoom.shared.ask(.formula(latex, isBlock: false, size: size, isDark: isDark)) }
-        }
-        return LineStyler(font: page.style?.font ?? .standard, scale: page.style?.isSmall == true ? 0.875 : 1, placeholder: words("bodyPlaceholder"), names: names)
+        var styler = LineStyler.of(page, store: store, words: words, isDark: scheme == .dark)
+        styler.placeholder = words("bodyPlaceholder")
+        return styler
     }
 
     private func prepare(_ page: MemoPage) {
@@ -181,15 +182,10 @@ struct BodyPane: View {
             EmptyBox(words("bodyMissingTitle"), description: words("bodyMissingDescription")) {
                 BoxButton(words("retry"), icon: .rotateCw, look: .outline) { Task { await store.sync() } }
             }
-        case .outdated: notice(words("bodyOutdated"))
-        case .locked: notice(words("lock.preview"))
+        case .outdated: NoticeBox(words("bodyOutdated"))
+        case .locked: NoticeBox(words("lock.preview"))
         default: RowSkeleton(count: 4)
         }
-    }
-
-    private func notice(_ text: String) -> some View {
-        Text(verbatim: text).text(.xs, lineHeight: 18).foregroundStyle(.mutedInk).padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .overlay { Rectangle().strokeBorder(.border) }
     }
 
     @ViewBuilder private func head(_ page: MemoPage, canEdit: Bool) -> some View {
@@ -222,8 +218,32 @@ struct BodyPane: View {
     private func line(_ text: String) -> some View { Text(verbatim: text).text(.xxs).foregroundStyle(.mutedInk) }
 }
 
+/// Says in the place of a text why it does not show.
+struct NoticeBox: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(verbatim: text).text(.xs, lineHeight: 18).foregroundStyle(.mutedInk).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .overlay { Rectangle().strokeBorder(.border) }
+    }
+}
+
+extension LineStyler {
+    /// How the text of a memo looks, with the names of what it points to.
+    static func of(_ page: MemoPage, store: MemoStore, words: Words, isDark: Bool) -> LineStyler {
+        var names = InlineNames(language: words.language, missingPage: words("memoUnknownTitle"), missingDate: words("dateUnknown"))
+        names.getPageName = { [store, words] id in MainActor.assumeIsolated { store.pages[id].map { words.name(of: $0) } } }
+        names.emptyFormula = words("math.empty")
+        names.getFormula = { latex, size in
+            MainActor.assumeIsolated { ArtRoom.shared.ask(.formula(latex, isBlock: false, size: size, isDark: isDark)) }
+        }
+        return LineStyler(font: page.style?.font ?? .standard, scale: page.style?.isSmall == true ? 0.875 : 1, names: names)
+    }
+}
+
 /// The head and the text of a memo, with the thin thumb beside them.
-private struct PageText<Head: View>: View {
+struct PageText<Head: View>: View {
     let editor: BodyEditor
     let layout: PageLayout
     let shortcuts: ShortcutSet

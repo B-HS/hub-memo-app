@@ -15,6 +15,9 @@ enum Sample {
         /// `-find <words>` opens the search in the memo.
         static let words = isAsked ? UserDefaults.standard.string(forKey: "find") : nil
 
+        /// `-authors YES` colors an earlier version by who has written it.
+        static let showsAuthors = isAsked && UserDefaults.standard.bool(forKey: "authors")
+
         static func makeModel() -> AppModel {
             let defaults = UserDefaults(suiteName: "sample") ?? .standard
             defaults.removePersistentDomain(forName: "sample")
@@ -28,13 +31,15 @@ enum Sample {
             let account = Account(id: "sample", name: "김메모", email: "memo@example.com", role: "admin")
             let folder = FileManager.default.temporaryDirectory.appending(path: "sample-\(UUID().uuidString)")
             let session = MemoSession(
-                account: account, hub: HubClient(session: HubClient.makeSession()), store: MemoStore(userId: account.id, sample: hub, folder: folder),
+                account: account, hub: SampleHub.makeClient(), store: MemoStore(userId: account.id, sample: hub, folder: folder),
                 defaults: defaults)
             Task {
                 for (id, info, content) in SampleFiles.make() { await hub.put(id, info, content: content) }
                 for (page, body) in pages {
                     if let body { await hub.put(page, body) } else { await hub.put(page) }
                 }
+                for (version, body) in versions { await hub.put(version, body, of: "trip") }
+                await hub.put(MemoActivity(kind: .renamed, userName: "김메모", at: moment(daysAgo: 0, hour: 6)), of: "trip")
                 await session.store.start()
             }
             return session
@@ -103,6 +108,22 @@ enum Sample {
                 (page("book", "책에서 옮긴 문장", in: "read", at: "V", daysAgo: 4), makeBody([("quote", "천천히 읽을수록 오래 남는다.")])),
                 (page("ideas", "앱에 넣고 싶은 것", at: "z", daysAgo: 9), makeBody([("orderedList", "위젯에서 바로 체크하기"), ("orderedList", "사진 속 글자 찾기")])),
                 (page("run", "달리기 계획", in: "home", at: "x", daysAgo: 34), makeBody([("paragraph", "주 3회, 한 번에 5km.")])),
+            ]
+        }
+
+        /// Earlier states of a memo, the first one first.
+        private static var versions: [(MemoVersion, Body)] {
+            func version(_ id: String, _ reason: MemoVersion.Reason, _ name: String? = nil, by user: String, _ time: String) -> MemoVersion {
+                MemoVersion(id: id, reason: reason, name: name, title: "제주 여행", userName: user, createdAt: time)
+            }
+            let flight = ("paragraph", "비행기는 금요일 오전 9시 20분.")
+            return [
+                (version("first", .auto, by: "김메모", moment(daysAgo: 2)), makeBody([("paragraph", "비행기는 금요일 아침."), ("taskList", "숙소 예약")])),
+                (version("second", .manual, "숙소 정하기 전", by: "이지우", moment(daysAgo: 1, hour: 3)), makeBody([flight, ("taskList", "숙소 예약"), ("taskList", "렌터카 예약")])),
+                (
+                    version("third", .auto, by: "김메모", moment(daysAgo: 1)),
+                    makeBody([flight, ("taskList!", "숙소 예약"), ("taskList", "렌터카 예약"), ("paragraph", "첫날은 동쪽, 이튿날은 한라산.")])
+                ),
             ]
         }
 
@@ -258,6 +279,7 @@ enum Sample {
         static let route: MemoRoute? = nil
         static let dialog: DialogRequest? = nil
         static let words: String? = nil
+        static let showsAuthors = false
         static func makeModel() -> AppModel { AppModel() }
         static func act(on editor: BodyEditor) async {}
     #endif

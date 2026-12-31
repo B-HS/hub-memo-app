@@ -29,6 +29,7 @@ private struct DialogView: View {
     @Environment(\.words) private var words
 
     private static let maxTitle = 1000
+    private static let maxVersionName = 100
 
     var body: some View {
         switch request {
@@ -68,6 +69,21 @@ private struct DialogView: View {
             ) { purge { try await session.hub.removeForGood(page.id) } }
         case .renameTag(let name): RenameTagDialog(name: name)
         case .removeTag(let name): RemoveTagDialog(name: name)
+        case .keepVersion(let pageId):
+            PromptDialog(
+                title: words("versionKeep"), description: words("versionKeepDescription"), label: words("versionName"),
+                confirmLabel: words("versionKeepSubmit"), maxLength: Self.maxVersionName
+            ) { name in Task { await commands.keepVersion(of: pageId, as: name) } }
+        case .renameVersion(let version, let pageId):
+            PromptDialog(
+                title: words("versionRename"), description: words("versionRenameDescription"), label: words("versionName"), text: version.name ?? "",
+                confirmLabel: words("renameSubmit"), maxLength: Self.maxVersionName, isEmptyAllowed: true
+            ) { name in Task { await commands.renameVersion(version.id, of: pageId, to: name) } }
+        case .removeVersion(let version, let pageId, let next):
+            ConfirmDialog(
+                title: words("versionRemove"),
+                description: words("versionRemoveDescription", ["name": .text(version.name ?? Moment.whole(version.createdAt))]), confirmLabel: words("remove")
+            ) { Task { if await commands.removeVersion(version.id, of: pageId) { navigator.replace(next) } } }
         }
     }
 
