@@ -106,7 +106,7 @@ struct CaptionField: View {
                 .onChange(of: isFocused) { if !isFocused { finish() } }
         } else if model.isEditable {
             Button { model.isCaptionOpen = true } label: { label(caption) }.buttonStyle(.plain)
-                .accessibilityLabel(words("fileCaptionNamed", ["caption": caption]))
+                .accessibilityLabel(words("fileCaptionNamed", ["caption": .text(caption)]))
         } else {
             label(caption)
         }

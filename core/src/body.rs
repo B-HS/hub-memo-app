@@ -370,11 +370,11 @@ impl Body {
         Ok(lock(&self.state).change(true, |draft| draft.insert_lines(&key, depth as usize, lines)))
     }
 
-    /// Moves lines before the line `before`, or to the end. What they lie in from `depth` on goes along, and the first `target_depth` things
-    /// that the line `before` lies in are around them then.
-    pub fn move_lines(&self, from: String, to: String, depth: u32, before: Option<String>, target_depth: u32) -> BodyChange {
+    /// Moves lines before or behind the line `target`, into the first `target_depth` things that it lies in. What they lie in from `depth` on
+    /// goes along.
+    pub fn move_lines(&self, from: String, to: String, depth: u32, target: String, is_after: bool, target_depth: u32) -> BodyChange {
         lock(&self.state).change(true, |draft| {
-            draft.move_lines(&from, &to, depth as usize, before.as_deref(), target_depth as usize)
+            draft.move_lines(&from, &to, depth as usize, &target, is_after, target_depth as usize)
         })
     }
 

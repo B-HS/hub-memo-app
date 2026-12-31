@@ -67,3 +67,36 @@ struct BodyTextTests {
         #expect(MarkRule.find("* *") == nil)
     }
 }
+
+@Suite struct BodyUnitTests {
+    private func makeText() throws -> BodyText {
+        let body = try Body.open(updates: [])
+        func text(_ words: String) -> JSON { ["type": "paragraph", "content": [["type": "text", "text": .string(words)]]] }
+        let blocks: JSON = [
+            text("a"),
+            ["type": "bulletList", "content": [
+                ["type": "listItem", "content": [text("b"), ["type": "bulletList", "content": [["type": "listItem", "content": [text("c")]]]]]],
+                ["type": "listItem", "content": [text("d")]],
+            ]],
+            ["type": "blockquote", "content": [text("e"), text("f")]],
+        ]
+        let key = body.lines()[0].key
+        _ = try body.exchangeBlocks(from: key, to: key, depth: 0, blocks: blocks.text)
+        return BodyText(body.lines())
+    }
+
+    @Test func blocksGoWithWhatIsInThem() throws {
+        let text = try makeText()
+        #expect(text.lines.map(\.shown) == ["a", "b", "c", "d", "e", "f"])
+        #expect(text.unit(at: 1) == BodyUnit(lines: 1..<3, depth: 0))
+        #expect(text.unit(at: 2) == BodyUnit(lines: 2..<3, depth: 1))
+        #expect(text.unit(at: 4) == BodyUnit(lines: 4..<5, depth: 1))
+        #expect(text.neighbor(of: text.unit(at: 0), isDown: true) == BodyUnit(lines: 1..<3, depth: 0))
+        #expect(text.neighbor(of: text.unit(at: 3), isDown: false) == BodyUnit(lines: 1..<3, depth: 0))
+        #expect(text.neighbor(of: text.unit(at: 2), isDown: false) == nil)
+        #expect(text.neighbor(of: text.unit(at: 4), isDown: false) == nil)
+        #expect(text.neighbor(of: text.unit(at: 3), isDown: true) == BodyUnit(lines: 4..<6, depth: 0))
+        #expect(text.group(at: 0..<3) == BodyUnit(lines: 0..<3, depth: 0))
+        #expect(text.group(at: 8..<11) == BodyUnit(lines: 4..<6, depth: 1))
+    }
+}

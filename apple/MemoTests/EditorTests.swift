@@ -102,10 +102,42 @@ import Testing
     @Test func aBoxIsTicked() async throws {
         let typist = try await open([("taskList", "우유"), ("taskList", "달걀")])
         let second = typist.editor.text.start(of: 1)
-        #expect(typist.editor.isMarker(at: 8, line: typist.editor.text.index(at: second)))
-        #expect(typist.editor.press(at: 8, line: 1))
+        let press = typist.editor.pressMarker(at: 8, of: 700, line: typist.editor.text.index(at: second))
+        try #require(press)()
         #expect(typist.editor.text.lines.map(\.isChecked) == [false, true])
         #expect(typist.isTrue)
+    }
+
+    @Test func aCellIsWrittenIn() async throws {
+        let body = Sample.makeBody([("paragraph", "앞"), ("paragraph", "뒤")])
+        _ = try body.insertBlock(key: body.lines()[0].key, block: TableShape.empty(rows: 2, columns: 2).text)
+        let typist = try await Typist(body: body)
+        self.typist = typist
+        let table = typist.editor.block(typist.editor.text.lines[1].key)
+        #expect(table.parts.count == 4)
+        try await typist.settle()
+        let cell = try #require(table.editor(of: table.parts[2]))
+        let view = try #require(cell.view as? MemoTextView)
+        #expect(view.window != nil)
+        #expect(cell.height > 10)
+        cell.insert("칸")
+        #expect(table.table.rows == 2)
+        #expect(TableShape(table.content).paragraphs[1]["content"].array?.first?["text"].string == "칸")
+        table.exchange(TableShape(table.content).inserting(.row, at: 2))
+        #expect(table.parts.count == 6)
+        #expect(typist.isTrue)
+    }
+
+    @Test func whatIsFoldedTakesNoRoom() async throws {
+        let typist = try await open([("heading2", "가"), ("paragraph", "나"), ("heading2", "다")])
+        let whole = typist.textHeight
+        typist.editor.toggleFold(typist.editor.text.lines[0].key)
+        #expect(typist.textHeight < whole - 20)
+        typist.put(at: 1)
+        typist.put(at: 2)
+        #expect(typist.editor.text.index(at: typist.view.chosen.location) == 2)
+        typist.editor.toggleFold(typist.editor.text.lines[0].key)
+        #expect(typist.textHeight == whole)
     }
 
     @Test func everyLineIsDrawnOnce() async throws {
@@ -126,17 +158,19 @@ import Testing
     #endif
     private let store: MemoStore
 
-    init(_ lines: [(kind: String, text: String)]) async throws {
+    convenience init(_ lines: [(kind: String, text: String)]) async throws { try await self.init(body: Sample.makeBody(lines)) }
+
+    init(body: Body) async throws {
         let hub = MemoryHub()
         let page = MemoPage(id: "test", position: "V", title: "시험", createdAt: "2026-12-30T00:00:00.000Z")
-        await hub.put(page, Sample.makeBody(lines))
+        await hub.put(page, body)
         store = MemoStore(userId: "test", sample: hub, folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
         await store.start()
         let body = store.openBody("test")
         for _ in 0..<200 where body.status != .ready { try await Task.sleep(for: .milliseconds(10)) }
         try #require(body.status == .ready)
 
-        editor = BodyEditor(body: body, styler: LineStyler(font: .standard, scale: 1, placeholder: "", noticeText: "") { _ in nil })
+        editor = BodyEditor(body: body, styler: LineStyler(font: .standard, scale: 1, placeholder: "") { _ in nil })
         let frame = CGRect(x: 0, y: 0, width: 700, height: 900)
         #if os(macOS)
             self.page = PageView(editor: editor)
@@ -176,6 +210,25 @@ import Testing
             return true
         }
         return count
+    }
+
+    var textHeight: Double {
+        guard let layout = view.textLayoutManager else { return 0 }
+        layout.ensureLayout(for: layout.documentRange)
+        return Double(layout.usageBoundsForTextContainer.height)
+    }
+
+    /// Lets the views of blocks come into the window and find out how high they are.
+    func settle() async throws {
+        for _ in 0..<10 {
+            view.placeBlocks()
+            #if os(macOS)
+                window.contentView?.layoutSubtreeIfNeeded()
+            #else
+                window.layoutIfNeeded()
+            #endif
+            try await Task.sleep(for: .milliseconds(30))
+        }
     }
 
     func put(at place: Int, length: Int = 0) { view.chosen = NSRange(location: place, length: length) }

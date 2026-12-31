@@ -78,7 +78,7 @@ struct BookmarkBlock: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(words("bookmarkRemove", ["name": name]))
+                    .accessibilityLabel(words("bookmarkRemove", ["name": .text(name)]))
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

@@ -62,7 +62,7 @@ struct TabsBlock: View {
     private func name(_ part: BodyPart) -> String {
         let title = JSON(stored: part.attributes)["title"].string?.trimmingCharacters(in: .whitespaces) ?? ""
         let index = model.parts.firstIndex { $0.id == part.id } ?? 0
-        return title.isEmpty ? words("layout.tabNumber", ["number": String(index + 1)]) : title
+        return title.isEmpty ? words("layout.tabNumber", ["number": .count(index + 1)]) : title
     }
 
     var body: some View {
@@ -149,7 +149,7 @@ struct TabsBlock: View {
             } label: { _ in
                 Icon(.chevronDown, size: 12).foregroundStyle(.mutedInk).frame(width: 24, height: 24).contentShape(.rect)
             }
-            .accessibilityLabel(words("layout.tabMenu", ["name": name(opened)]))
+            .accessibilityLabel(words("layout.tabMenu", ["name": .text(name(opened))]))
         }
     }
 }

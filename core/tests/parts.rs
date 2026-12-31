@@ -115,9 +115,9 @@ fn shown(body: &Body) -> Vec<String> {
 fn blocks_move_and_are_copied() {
     let body = written(&["a", "b", "c", "d"]);
     let keys: Vec<_> = body.lines().iter().map(|line| line.key.clone()).collect();
-    body.move_lines(keys[2].clone(), keys[3].clone(), 0, Some(keys[0].clone()), 0);
+    body.move_lines(keys[2].clone(), keys[3].clone(), 0, keys[0].clone(), false, 0);
     assert_eq!(shown(&body), ["c", "d", "a", "b"]);
-    body.move_lines(keys[2].clone(), keys[2].clone(), 0, None, 0);
+    body.move_lines(keys[2].clone(), keys[2].clone(), 0, keys[1].clone(), true, 0);
     assert_eq!(shown(&body), ["d", "a", "b", "c"]);
     body.undo();
     assert_eq!(shown(&body), ["c", "d", "a", "b"]);
@@ -128,11 +128,20 @@ fn blocks_move_and_are_copied() {
     assert_eq!(shown(&body), ["c", "d", "-a", "-b", "-a", "-b"]);
     let names: std::collections::HashSet<_> = body.lines().iter().map(|line| line.key.clone()).collect();
     assert_eq!(names.len(), 6);
-    body.move_lines(keys[1].clone(), keys[1].clone(), 0, Some(keys[0].clone()), 0);
+    body.move_lines(keys[1].clone(), keys[1].clone(), 0, keys[0].clone(), false, 0);
     assert_eq!(shown(&body), ["c", "d", "-b", "-a", "-a", "-b"]);
     body.undo();
-    body.move_lines(keys[3].clone(), keys[3].clone(), 0, Some(keys[1].clone()), 0);
+    body.move_lines(keys[3].clone(), keys[3].clone(), 0, keys[1].clone(), false, 0);
     assert_eq!(shown(&body), ["c", "-a", "d", "-b", "-a", "-b"]);
+
+    body.set_list(keys[3].clone(), keys[3].clone(), Some("taskList".to_owned()));
+    body.move_lines(keys[3].clone(), keys[3].clone(), 0, keys[0].clone(), true, 0);
+    let moved = &body.lines()[2];
+    assert_eq!(
+        (moved.path[0].kind.as_str(), moved.path[0].list.as_deref()),
+        ("listItem", Some("bulletList"))
+    );
+    assert!(!moved.path[0].attributes.contains("checked"));
 }
 
 #[test]

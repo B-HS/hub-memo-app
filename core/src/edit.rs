@@ -565,19 +565,33 @@ impl Draft {
         Some(caret)
     }
 
-    /// Moves lines before another one, or to the end. What they lie in from `depth` on goes along with them.
-    pub fn move_lines(&mut self, from: &str, to: &str, depth: usize, before: Option<&str>, target_depth: usize) -> Option<Point> {
-        let (start, end) = (self.find(from)?, self.find(to)?);
-        let target = before.map_or(Some(self.lines.len()), |key| self.find(key))?;
+    /// Moves lines before or behind another one, into the first `target_depth` things that this one lies in. What they lie in from `depth` on goes
+    /// along. An item that comes to the items of another list becomes one of those.
+    pub fn move_lines(&mut self, from: &str, to: &str, depth: usize, target: &str, is_after: bool, target_depth: usize) -> Option<Point> {
+        let (start, end, target) = (self.find(from)?, self.find(to)?, self.find(target)?);
         if (start..=end).contains(&target) || end < start {
             return None;
         }
-        let outer = match self.lines.get(target) {
-            Some(line) => line.path.get(..target_depth)?.to_vec(),
-            None => Vec::new(),
-        };
-        let moved: Vec<_> = self.lines.drain(start..=end).map(|line| line.moved_into(&outer, depth)).collect();
-        let place = if target > end { target - moved.len() } else { target };
+        let outer = self.lines[target].path.get(..target_depth)?.to_vec();
+        let list = self.lines[target]
+            .path
+            .get(target_depth)
+            .and_then(|container| container.list.clone());
+        let mut moved: Vec<_> = self.lines.drain(start..=end).map(|line| line.moved_into(&outer, depth)).collect();
+        if let Some(list) = list {
+            for container in moved.iter_mut().filter_map(|line| line.path.get_mut(target_depth)) {
+                if container.list.as_ref().is_some_and(|own| own.kind != list.kind) {
+                    let model = Container::item(String::new(), list.clone());
+                    container.kind = model.kind;
+                    container.attributes.remove(CHECKED);
+                    container.attributes.extend(model.attributes);
+                }
+                if container.list.is_some() {
+                    container.list = Some(list.clone());
+                }
+            }
+        }
+        let place = if target > end { target - moved.len() } else { target } + usize::from(is_after);
         self.lines.splice(place..place, moved);
         Some(Point::new(from, 0))
     }

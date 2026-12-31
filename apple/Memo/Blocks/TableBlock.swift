@@ -161,7 +161,7 @@ struct TableBlock: View {
     @State private var resizing: (column: Int, width: Double)?
     @State private var cellFrames: [Int: CGRect] = [:]
 
-    private static let space = "table"
+    private nonisolated static let space = "table"
 
     var body: some View {
         let shape = model.table
