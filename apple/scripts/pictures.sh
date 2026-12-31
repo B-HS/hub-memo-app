@@ -1,6 +1,7 @@
 #!/bin/sh
 # Takes pictures of the app with the memos of the sample. `mac` or `phone` first, then the folder of the build, then where the pictures go.
 set -eu
+export TZ=Asia/Seoul SIMCTL_CHILD_TZ=Asia/Seoul
 kind=$1 app=$2 out=$3
 mkdir -p "$out"
 
@@ -17,12 +18,14 @@ take() {
 }
 
 if [ "$kind" = mac ]; then
-    take mac-light light /app/all/release -size 1360x860
-    take mac-dark dark /app/all/release -size 1360x860
-    take mac-narrow light /app/all/release -size 900x700
+    take mac-light light /app/p/release -size 1360x860
+    take mac-dark dark /app/p/release -size 1360x860
+    take mac-narrow light /app/p/trip -size 900x700
+    take mac-search light /app/all -size 1360x860 -dialog search
 else
     take "$4-home" light /app
     take "$4-list" light /app/all
-    take "$4-memo" light /app/all/release
-    take "$4-memo-dark" dark /app/all/release
+    take "$4-memo" light /app/p/release
+    take "$4-memo-dark" dark /app/p/release
+    take "$4-search" light /app/all -dialog search
 fi

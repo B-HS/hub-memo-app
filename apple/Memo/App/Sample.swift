@@ -10,6 +10,9 @@ enum Sample {
         /// `-open <address>` names the first screen.
         static let route = isAsked ? UserDefaults.standard.string(forKey: "open").flatMap(MemoRoute.init(address:)) : nil
 
+        /// `-dialog search` opens the search over the first screen.
+        static let dialog: DialogRequest? = isAsked && UserDefaults.standard.string(forKey: "dialog") == "search" ? .search : nil
+
         static func makeModel() -> AppModel {
             let defaults = UserDefaults(suiteName: "sample") ?? .standard
             defaults.removePersistentDomain(forName: "sample")
@@ -139,6 +142,7 @@ enum Sample {
     #else
         static let isAsked = false
         static let route: MemoRoute? = nil
+        static let dialog: DialogRequest? = nil
         static func makeModel() -> AppModel { AppModel() }
     #endif
 }

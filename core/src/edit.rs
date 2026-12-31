@@ -512,6 +512,33 @@ impl Draft {
         Some(Point::new(&id, 1))
     }
 
+    /// Puts a block that is no text where a line is, under the name of the line.
+    pub fn exchange_object(&mut self, key: &str, mut object: Node) -> Option<Point> {
+        let index = self.find(key)?;
+        object.attributes.insert(ID.to_owned(), Value::from(key));
+        let line = &mut self.lines[index];
+        *line = Line {
+            kind: object.kind.clone(),
+            attributes: object.attributes.clone(),
+            object: Some(object),
+            ..Line::paragraph(key.to_owned(), std::mem::take(&mut line.path))
+        };
+        Some(Point::new(key, 0))
+    }
+
+    pub fn remove_line(&mut self, key: &str) -> Option<Point> {
+        let index = self.find(key)?;
+        self.lines.remove(index);
+        if self.lines.is_empty() {
+            return Some(self.insert_paragraph(0, &[], false));
+        }
+        if let Some(before) = index.checked_sub(1) {
+            let before = &self.lines[before];
+            return Some(Point::new(&before.key, before.length()));
+        }
+        Some(Point::new(&self.lines[0].key, 0))
+    }
+
     /// Lines can lose what they lie in, such as the text of an item that was deleted. What was below it moves up then.
     pub fn repair(&mut self) {
         let mut closed: HashSet<String> = HashSet::new();
