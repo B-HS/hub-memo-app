@@ -20,3 +20,9 @@ Xcode 26 과 Rust 가 있는 Mac 이 필요하다.
 3. `open apple/Memo.xcodeproj`
 
 `core/` 를 고쳤으면 2번을 다시 실행한다. 실행 인자 `-sample YES` 을 켜면 로그인하지 않고 견본 메모로 열린다.
+
+## 검사
+
+PR 마다 Linux 의 검사(Check)가 돈다. Mac 의 빌드, 시험, 결과 사진(Apple)은 사용량이 커서 Actions 에서 직접 실행할 때만 돈다. 쌓은 PR 은 맨 위 브랜치에서 한 번만 돌리고, PR 본문에 그 실행을 적는다.
+
+저장소 변수 `MAC_RUNNER` 에 직접 연결한 Mac 의 라벨을 넣으면 Mac 의 일을 그 Mac 이 한다. 변수가 없으면 GitHub 의 Mac 이 한다.

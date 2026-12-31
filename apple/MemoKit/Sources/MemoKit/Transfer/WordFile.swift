@@ -72,7 +72,10 @@ struct WordFile {
         }
 
         var first: XMLTree?
-        for paragraph in body.all("w:p") where first == nil && !Self.isBlank(readLine(paragraph)) { first = paragraph }
+        for paragraph in body.all("w:p") where first == nil {
+            let line = readLine(paragraph)
+            if !Self.isBlank(line) { first = paragraph }
+        }
         let titleStyle = first?["w:pPr", "w:pStyle"]?.value
         let isTitled = first != nil && findInStyle(titleStyle) { $0.name } == "title"
         (footnoteIds, counts) = ([], [:])
