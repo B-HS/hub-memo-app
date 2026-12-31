@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The first screen, until somebody is signed in.
 struct LoginScreen: View {
-    private static let splitWidth = 768.0
+    private nonisolated static let splitWidth = 768.0
     private static let features = ["featureFolder", "featureOffline", "featureDevice", "featureTrash"]
 
     @State private var pending: LoginProvider?

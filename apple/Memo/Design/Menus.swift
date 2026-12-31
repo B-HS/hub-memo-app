@@ -123,7 +123,7 @@ struct BoxMenu<Items: View, Label: View>: View {
     @State private var isOpen = false
 
     init(
-        place: FloatingPlace = .below, alignsEnd: Bool = true, width: Double? = nil, @ViewBuilder content: @escaping () -> Items,
+        place: FloatingPlace = .below, alignsEnd: Bool = true, width: CGFloat? = nil, @ViewBuilder content: @escaping () -> Items,
         @ViewBuilder label: @escaping (Bool) -> Label
     ) {
         self.place = place

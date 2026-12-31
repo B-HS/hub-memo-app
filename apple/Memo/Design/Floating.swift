@@ -27,7 +27,7 @@ struct FloatingItem: Identifiable {
 
 /// What stands over a window: menus, boxes and dialogs, the last one on top.
 @Observable final class Floating {
-    static let space = "window"
+    nonisolated static let space = "window"
 
     private(set) var items: [FloatingItem] = []
 
