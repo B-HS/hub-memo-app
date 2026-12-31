@@ -2,9 +2,9 @@ name: Apple
 
 on:
     pull_request:
-        paths: ['apple/**', 'core/**', '.github/workflows/apple.yml']
+        paths: ['apple/**', 'core/**', 'Cargo.lock', '.github/workflows/apple.yml']
     push:
-        branches: ['ci/apple-app']
+        branches: ['ci/**']
 
 permissions:
     contents: read
@@ -53,10 +53,10 @@ jobs:
                   grep -E '✘|✔|error:|Fatal|Test run' test-mac.log | sort -u | head -80
                   exit ${failed:-0}
             - name: Pictures on the Mac
-              if: steps.mac.outcome == 'success'
+              if: github.event_name == 'push' && steps.mac.outcome == 'success'
               run: apple/scripts/pictures.sh mac build/Build/Products/Debug/Memo.app pictures
             - name: Test on the phone
-              if: steps.phone.outcome == 'success'
+              if: github.event_name == 'push' && steps.phone.outcome == 'success'
               id: test-phone
               continue-on-error: true
               run: |
@@ -68,12 +68,12 @@ jobs:
                   grep -E '✘|✔|error:|Fatal|Test run' test-phone.log | sort -u | head -80
                   exit ${failed:-0}
             - name: Pictures on the phone
-              if: steps.phone.outcome == 'success'
+              if: github.event_name == 'push' && steps.phone.outcome == 'success'
               run: |
                   xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/Memo.app
                   apple/scripts/pictures.sh phone - pictures iphone
             - name: Print the pictures
-              if: always()
+              if: github.event_name == 'push'
               run: |
                   for file in pictures/*.png; do
                       [ -f "$file" ] || continue
@@ -81,5 +81,5 @@ jobs:
                       base64 -b 3000 -i "${file%.png}.jpg" | sed "s#^#PICTURE $(basename "${file%.png}") #"
                   done
             - name: Stop when something has failed
-              if: steps.mac.outcome != 'success' || steps.phone.outcome != 'success' || steps.test-mac.outcome != 'success' || steps.test-phone.outcome != 'success'
+              if: steps.mac.outcome != 'success' || steps.phone.outcome != 'success' || steps.test-mac.outcome != 'success' || steps.test-phone.outcome == 'failure'
               run: exit 1

@@ -34,3 +34,9 @@
 ## 견본
 
 개발용 빌드에 `-sample YES` 을 주면 메모리에만 있는 hub 로 견본 메모를 연다. CI 는 이것으로 화면 사진을 찍는다(`apple/scripts/pictures.sh`). 배포용 빌드에는 들어가지 않는다.
+
+## CI
+
+- macOS 러너는 Linux 의 열 배쯤 비싸다. PR 에서는 두 플랫폼의 빌드와 Mac 의 시험만 하고, `ci/` 로 시작하는 브랜치에 올리면 시뮬레이터의 시험과 화면 사진까지 한다.
+- 사진은 `Print the pictures` 의 기록에 base64 로 남는다.
+- `MemoKit` 의 시험은 Linux 에서 한다. Apple 의 SDK 는 Mac 밖에서 쓸 수 없으므로 화면 코드는 Mac 러너에서만 빌드한다.

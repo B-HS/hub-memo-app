@@ -2,7 +2,8 @@ use memo_core::{Body, BodyPoint};
 use serde_json::{Value, json};
 
 fn table(rows: usize, columns: usize) -> Value {
-    let cell = |text: String| json!({ "type": "tableCell", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": text }] }] });
+    let cell =
+        |text: String| json!({ "type": "tableCell", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": text }] }] });
     let rows: Vec<_> = (0..rows)
         .map(|row| json!({ "type": "tableRow", "content": (0..columns).map(|column| cell(format!("{row}{column}"))).collect::<Vec<_>>() }))
         .collect();
@@ -22,7 +23,13 @@ fn texts(body: &Body, key: &str) -> Vec<String> {
     parts
         .iter()
         .map(|part| body.open_part(key.to_owned(), part.id.clone()).unwrap())
-        .map(|part| part.lines().iter().flat_map(|line| &line.runs).map(|run| run.text.as_str()).collect())
+        .map(|part| {
+            part.lines()
+                .iter()
+                .flat_map(|line| &line.runs)
+                .map(|run| run.text.as_str())
+                .collect()
+        })
         .collect()
 }
 
@@ -30,7 +37,10 @@ fn texts(body: &Body, key: &str) -> Vec<String> {
 fn a_cell_is_written_like_a_text() {
     let (body, key) = with_table();
     let parts = body.parts(key.clone());
-    assert_eq!(parts.iter().map(|part| part.path.clone()).collect::<Vec<_>>(), [[0, 0], [0, 1], [1, 0], [1, 1]]);
+    assert_eq!(
+        parts.iter().map(|part| part.path.clone()).collect::<Vec<_>>(),
+        [[0, 0], [0, 1], [1, 0], [1, 1]]
+    );
     let cell = body.open_part(key.clone(), parts[1].id.clone()).unwrap();
     let line = cell.lines()[0].key.clone();
     let change = cell.insert_text(BodyPoint { key: line, at: 2 }, "!\nnext".to_owned(), Vec::new());
@@ -65,7 +75,10 @@ fn a_row_more_leaves_the_cells_that_are_there() {
     body.exchange_block(key.clone(), wanted.to_string()).unwrap();
     let after = body.parts(key.clone());
     assert_eq!(after.len(), 6);
-    assert_eq!([&after[0].id, &after[1].id, &after[4].id, &after[5].id], [&before[0].id, &before[1].id, &before[2].id, &before[3].id]);
+    assert_eq!(
+        [&after[0].id, &after[1].id, &after[4].id, &after[5].id],
+        [&before[0].id, &before[1].id, &before[2].id, &before[3].id]
+    );
     assert_eq!(texts(&body, &key), ["00", "01", "", "", "10", "11"]);
 }
 
@@ -74,5 +87,5 @@ fn a_block_goes_away() {
     let (body, key) = with_table();
     body.remove_block(key);
     assert_eq!(body.lines().len(), 1);
-    assert!(body.lines()[0].runs.is_empty());
+    assert_eq!(body.snippet(), "");
 }
