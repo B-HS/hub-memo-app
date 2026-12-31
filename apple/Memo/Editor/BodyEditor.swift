@@ -438,7 +438,8 @@ protocol EditorView: AnyObject {
     // MARK: - The choice
 
     func didChoose() {
-        guard !isApplying, let view else { return }
+        // While a letter goes in, the caret moves before the core knows of the letter.
+        guard !isApplying, let view, view.isComposing || view.letters.length == text.length else { return }
         if !view.isComposing {
             let range = view.chosen
             if NSMaxRange(range) > text.end { return choose(min(range.location, text.end)..<text.end) }

@@ -99,6 +99,14 @@
 
         // MARK: - Typing
 
+        override func insertText(_ text: String) { if editor.shouldChange(selectedRange, text) { super.insertText(text) } }
+
+        override func replace(_ range: UITextRange, withText text: String) {
+            let place = NSRange(
+                location: offset(from: beginningOfDocument, to: range.start), length: offset(from: range.start, to: range.end))
+            if editor.shouldChange(place, text) { super.replace(range, withText: text) }
+        }
+
         override func deleteBackward() { if !editor.removeBackward() { super.deleteBackward() } }
 
         override var keyCommands: [UIKeyCommand]? {
