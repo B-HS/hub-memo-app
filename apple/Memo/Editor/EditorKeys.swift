@@ -22,6 +22,7 @@ struct EditorKey {
         EditorKey("7", [.command, .shift]) { $0.toggleList("orderedList") },
         EditorKey("8", [.command, .shift]) { $0.toggleList("bulletList") },
         EditorKey("9", [.command, .shift]) { $0.toggleList("taskList") },
+        EditorKey("k", .command) { $0.isLinking = true },
         EditorKey("\r", .command) { $0.toggleCheck() },
     ]
 

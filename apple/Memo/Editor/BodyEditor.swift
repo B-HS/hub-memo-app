@@ -31,6 +31,8 @@ protocol EditorView: AnyObject {
         var canIndent = false
         var canOutdent = false
         var isInItem = false
+        /// Where the link of the caret leads.
+        var link: String?
     }
 
     let body: MemoBody
@@ -39,6 +41,8 @@ protocol EditorView: AnyObject {
     var isEditable = true
     /// Counts the changes of the text, for what reads all of it.
     private(set) var changeCount = 0
+    /// Whether the box for an address is open.
+    var isLinking = false
 
     @ObservationIgnored weak var view: (any EditorView)?
     @ObservationIgnored private(set) var text = BodyText()
@@ -383,6 +387,23 @@ protocol EditorView: AnyObject {
         updateState()
     }
 
+    /// Makes the chosen letters, or the link of the caret, lead somewhere. Without either the address becomes the text.
+    func setLink(_ words: String) {
+        guard let address = BodyLink.read(words), let range = view.flatMap({ Range($0.chosen) }) else { return }
+        let link: JSON = ["href": .string(address)]
+        let known = text.link(at: range.lowerBound)
+        if range.isEmpty, known == nil {
+            guard let point = text.point(at: range.lowerBound) else { return }
+            return perform { $0.insertText(point: point, text: words, marks: [BodyMark("link", link)]) }
+        }
+        setMark("link", link, in: range.isEmpty ? known?.range ?? range : range)
+    }
+
+    func removeLink() {
+        guard let caret = view?.chosen.location, let link = text.link(at: caret) else { return }
+        setMark("link", nil, in: link.range)
+    }
+
     func insertBlock(_ block: JSON) {
         guard let keys = chosenKeys else { return }
         perform { try $0.insertBlock(key: keys.to, block: block.text) }
@@ -472,6 +493,7 @@ protocol EditorView: AnyObject {
         next.canOutdent = next.isInItem
         next.canIndent = line.path.last { $0.list != nil }.map { $0.place > 0 } ?? false
         next.marks = marks(in: range, indexes)
+        next.link = text.link(at: range.lowerBound)?.address
         if next != state { state = next }
     }
 

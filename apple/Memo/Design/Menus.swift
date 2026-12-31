@@ -45,7 +45,7 @@ struct MenuRow: View {
                     if let icon = action.icon { Icon(icon, size: 14) }
                     Text(verbatim: action.label).lineLimit(1)
                     Spacer(minLength: 0)
-                    if let shortcut = action.shortcut { Text(verbatim: shortcut).text(.xxxs, .regular, .mono).foregroundStyle(.mutedInk) }
+                    if let shortcut = action.shortcut, !Platform.isTouched { Text(verbatim: shortcut).text(.xxxs, .regular, .mono).foregroundStyle(.mutedInk) }
                 }
                 .text(.xs)
                 .foregroundStyle(action.isDestructive ? Tone.destructive : .ink)
@@ -164,8 +164,8 @@ private struct ActionMenu: ViewModifier {
         let actions = actions()
         guard !actions.isEmpty else { return }
         let anchor = CGRect(x: frame.minX + point.x, y: frame.minY + point.y, width: 0, height: 0)
-        let rows = MenuFrame { MenuRows(actions: actions) }.background(.popover).overlay { Rectangle().strokeBorder(.border) }
-            .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
+        let rows = MenuFrame { MenuRows(actions: actions) }.overlay { Rectangle().strokeBorder(.border) }
+            .background { Rectangle().fill(.popover).shadow(color: .black.opacity(0.18), radius: 8, y: 4) }
         floating.show(FloatingItem(id: id, kind: .box(anchor: anchor, place: .point, alignsEnd: false), content: AnyView(rows), onDismiss: {}))
     }
 }

@@ -37,7 +37,9 @@
         private let content = NSTextContentStorage()
         private let lines = LineProvider()
         private let head = UIHostingController(rootView: AnyView(EmptyView()))
+        private var headView = AnyView(EmptyView())
         private var headHeight = 0.0
+        private var lastInner = 0.0
         var layoutRules = PageLayout() { didSet { if layoutRules != oldValue { setNeedsLayout() } } }
         var shortcuts = ShortcutSet.notes
         var onScroll: (ThumbMetrics) -> Void = { _ in }
@@ -79,6 +81,7 @@
         private var inner: Double { layoutRules.inner(of: bounds.width) }
 
         func setHead(_ view: AnyView) {
+            headView = view
             head.rootView = AnyView(
                 view.frame(width: inner).fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: Double.self) { $0.size.height } action: { [weak self] height in
@@ -89,6 +92,10 @@
         }
 
         override func layoutSubviews() {
+            if lastInner != inner {
+                lastInner = inner
+                setHead(headView)
+            }
             let side = (bounds.width - inner) / 2
             let inset = UIEdgeInsets(top: layoutRules.top + headHeight + 16, left: side, bottom: layoutRules.top, right: side)
             if textContainerInset != inset { textContainerInset = inset }

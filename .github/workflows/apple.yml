@@ -62,6 +62,7 @@ jobs:
               run: |
                   id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone 1[67]$"))][-1].udid')
                   xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" > /dev/null
+                  xcrun simctl spawn "$id" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
                   xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100
                   xcodebuild test-without-building $FLAGS -destination "id=$id" > test-phone.log 2>&1 || failed=1
                   grep -E '✘|✔|error:|Fatal|Test run' test-phone.log | sort -u | head -80

@@ -88,7 +88,7 @@ struct BodyPane: View {
             BarButton(words("restore"), icon: .archiveRestore) { commands.restore(page) }
         } else {
             let isFavorite = page.favoritePosition != nil
-            BarIconButton(words(isFavorite ? "favoriteRemove" : "favoriteAdd"), isFavorite ? .starOff : .star, isActive: isFavorite) {
+            BarIconButton(words(isFavorite ? "favoriteRemove" : "favoriteAdd"), isFavorite ? .starFilled : .star) {
                 commands.toggleFavorite(page)
             }
             BarMenu(words("more"), .ellipsis) { MenuRows(actions: commands.bodyActions(page)) }
@@ -239,7 +239,7 @@ private struct PageTrail: View {
     private func crumb(_ name: String, _ route: MemoRoute) -> some View {
         HStack(spacing: 6) {
             Button { navigator.open(route) } label: { Text(verbatim: name).text(.xs).foregroundStyle(.mutedInk).lineLimit(1) }.buttonStyle(.plain)
-            Text(verbatim: "/").text(.xs).foregroundStyle(.mutedInk.faded(0.6)).accessibilityHidden(true)
+            Icon(.chevronRight, size: 14).foregroundStyle(.mutedInk)
         }
     }
 

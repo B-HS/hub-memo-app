@@ -33,6 +33,14 @@ struct BodyTextTests {
         #expect(text.length == body.lines().reduce(0) { $0 + $1.length + 1 })
     }
 
+    @Test func readsAddresses() {
+        #expect(BodyLink.read("gumyo.net/a?b=1") == "https://gumyo.net/a?b=1")
+        #expect(BodyLink.read("https://memo.gumyo.net/app/p/abc") == "/app/p/abc")
+        #expect(BodyLink.read("mailto:a@b.co") == "mailto:a@b.co")
+        #expect(BodyLink.read("javascript:alert(1)") == nil)
+        #expect(BodyLink.read("hello") == nil)
+    }
+
     @Test func tellsWhatWasTyped() {
         #expect(TextDifference(from: "가나", to: "가나") == nil)
         let typed = TextDifference(from: "가ㄴ", to: "가나")

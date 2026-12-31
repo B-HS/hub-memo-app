@@ -17,9 +17,12 @@ const readNode = async (name) => {
     return __iconData.node
 }
 
-const toSvg = (nodes) => {
+/** `star-filled` is a star with its inside in color. */
+const FILLED = '-filled'
+
+const toSvg = (nodes, isFilled) => {
     const shapes = nodes.map(([tag, { key, ...attributes }]) => `<${tag} ${Object.entries(attributes).map(([name, value]) => `${name}="${value}"`).join(' ')}/>`)
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shapes.join('')}</svg>\n`
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="${isFilled ? '#000' : 'none'}" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shapes.join('')}</svg>\n`
 }
 
 const toCase = (name) => {
@@ -36,7 +39,7 @@ await writeJson(join(assets, 'Contents.json'), { info })
 for (const name of names) {
     const folder = join(assets, `${name}.imageset`)
     await mkdir(folder)
-    await writeFile(join(folder, `${name}.svg`), toSvg(await readNode(name)))
+    await writeFile(join(folder, `${name}.svg`), toSvg(await readNode(name.replace(FILLED, '')), name.endsWith(FILLED)))
     await writeJson(join(folder, 'Contents.json'), {
         images: [{ filename: `${name}.svg`, idiom: 'universal' }],
         info,

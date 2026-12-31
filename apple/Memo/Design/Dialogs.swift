@@ -45,9 +45,8 @@ struct DialogFrame<Content: View, Footer: View>: View {
         }
         .frame(maxWidth: width)
         .fixedSize(horizontal: false, vertical: true)
-        .background(.popover)
         .overlay { Rectangle().strokeBorder(.border) }
-        .shadow(color: .black.opacity(0.24), radius: 16, y: 8)
+        .background { Rectangle().fill(.popover).shadow(color: .black.opacity(0.24), radius: 16, y: 8) }
     }
 }
 

@@ -50,6 +50,7 @@
         var onScroll: (ThumbMetrics) -> Void = { _ in }
         private let editor: BodyEditor
         private let head = NSHostingView(rootView: AnyView(EmptyView()))
+        private var headView = AnyView(EmptyView())
         private var headHeight = 0.0
         private var observers: [any NSObjectProtocol] = []
 
@@ -84,6 +85,7 @@
         }
 
         func setHead(_ view: AnyView) {
+            headView = view
             head.rootView = AnyView(
                 view.frame(width: inner).fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: Double.self) { $0.size.height } action: { [weak self] height in
@@ -105,6 +107,10 @@
         private func arrange() {
             let inner = inner
             guard inner > 0 else { return }
+            if lastInner != inner {
+                lastInner = inner
+                setHead(headView)
+            }
             let left = (clipSize.width - inner) / 2
             head.frame = CGRect(x: left, y: layoutRules.top, width: inner, height: headHeight)
             let top = layoutRules.top + headHeight + 16
@@ -112,10 +118,6 @@
             if text.frame.width != inner { text.setFrameSize(CGSize(width: inner, height: text.frame.height)) }
             let height = max(clipSize.height, text.frame.maxY + layoutRules.top)
             if frame.size != CGSize(width: clipSize.width, height: height) { setFrameSize(CGSize(width: clipSize.width, height: height)) }
-            if lastInner != inner {
-                lastInner = inner
-                Task { needsLayout = true }
-            }
             tellMetrics()
         }
 

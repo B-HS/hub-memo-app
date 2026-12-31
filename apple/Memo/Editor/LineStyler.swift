@@ -200,6 +200,7 @@ struct LineStyler {
             .foregroundColor: (ink?.ink ?? (isMuted ? .mutedInk : .ink)).platform,
             .baselineOffset: Self.lift(font, look.lineHeight),
         ]
+        if line.isChecked { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         if line.isHeading { attributes[.kern] = -0.025 * size * scale }
         return attributes
     }

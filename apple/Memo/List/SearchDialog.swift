@@ -104,9 +104,8 @@ struct SearchDialog: View {
             #endif
         }
         .frame(maxWidth: 672)
-        .background(.popover)
         .overlay { Rectangle().strokeBorder(.border) }
-        .shadow(color: .black.opacity(0.24), radius: 16, y: 8)
+        .background { Rectangle().fill(.popover).shadow(color: .black.opacity(0.24), radius: 16, y: 8) }
         .frame(maxHeight: .infinity, alignment: .top)
         .padding(.top, 56)
         .onAppear { isFocused = true }

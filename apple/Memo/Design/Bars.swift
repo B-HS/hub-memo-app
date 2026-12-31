@@ -104,7 +104,7 @@ struct BarButton: View {
                 if isBusy { Spinner() } else if let icon { Icon(icon, size: 14) }
                 Text(verbatim: label).lineLimit(1)
                 if let trailing { Icon(trailing, size: 12) }
-                if let shortcut { KeyLabel(shortcut) }
+                if let shortcut, !Platform.isTouched { KeyLabel(shortcut) }
             }
             .text(.xxs, .medium)
             .fixedSize()
@@ -145,7 +145,9 @@ struct BarIconButton: View {
 
     var body: some View {
         Button(action: action) { BarIcon(icon: icon, isBusy: isBusy, hasMark: hasMark).frame(width: width) }
-            .buttonStyle(CellStyle(fill: { isActive || $0 ? .muted.faded(isActive ? 1 : 0.6) : .clear }, ink: { isActive || $0 ? .ink : .mutedInk }))
+            .buttonStyle(
+                CellStyle(
+                    fill: { isActive ? .ink.faded($0 ? 0.9 : 1) : $0 ? .muted.faded(0.6) : .clear }, ink: { isActive ? .background : $0 ? .ink : .mutedInk }))
             .allowsHitTesting(!isBusy)
             .accessibilityLabel(label)
             .accessibilityAddTraits(isActive ? .isSelected : [])

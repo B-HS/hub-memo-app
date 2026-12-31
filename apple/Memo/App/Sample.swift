@@ -125,11 +125,11 @@ enum Sample {
             for (index, line) in lines.enumerated() {
                 if index > 0 { _ = body.appendParagraph() }
                 guard let key = body.lines().last?.key else { continue }
+                if line.kind == "codeBlock" { _ = body.setKind(from: key, to: key, kind: "codeBlock", attributes: "{}") }
                 _ = body.insertText(point: BodyPoint(key: key, at: 0), text: line.text, marks: [])
                 switch line.kind {
-                case "paragraph": break
+                case "paragraph", "codeBlock": break
                 case "quote": _ = body.wrap(from: key, to: key, kind: "blockquote")
-                case "codeBlock": _ = body.setKind(from: key, to: key, kind: "codeBlock", attributes: "{}")
                 case let kind where kind.hasPrefix("heading"):
                     _ = body.setKind(from: key, to: key, kind: "heading", attributes: "{\"level\":\(kind.dropFirst(7))}")
                 case let kind:

@@ -49,6 +49,8 @@ private struct FormatToggle: Identifiable {
     let isOn: (BodyEditor.State) -> Bool
     let run: (BodyEditor) -> Void
 
+    var isMark: Bool { !["bulletList", "orderedList", "taskList", "blockquote"].contains(id) }
+
     static let all: [FormatToggle] = [
         mark("bold", .bold, "⌘B"), mark("italic", .italic, "⌘I"), mark("underline", .underline, "⌘U"), mark("strike", .strikethrough, "⇧⌘S"),
         FormatToggle(id: "highlight", icon: .highlighter, isOn: { $0.marks.contains("highlight") }) {
@@ -93,18 +95,20 @@ struct BodyToolbar: View {
                 }
                 .accessibilityLabel(words("blockStyle"))
                 Hairline(isVertical: true)
-                ForEach(FormatToggle.all) { toggle in
-                    BarIconButton(label(toggle), toggle.icon, line: .none, isActive: toggle.isOn(state), width: 36) { toggle.run(editor) }
-                        .disabled(state.kind == "codeBlock" && ["bold", "italic", "underline", "strike", "highlight", "code"].contains(toggle.id))
+                ThinScroll(.horizontal) {
+                    HStack(spacing: 0) {
+                        ForEach(FormatToggle.all) { toggle in
+                            BarIconButton(label(toggle), toggle.icon, line: .trailing, isActive: toggle.isOn(state), width: 36) { toggle.run(editor) }
+                                .disabled(state.kind == "codeBlock" && toggle.isMark)
+                        }
+                    }
                 }
-                Spacer(minLength: 0)
-                BarIconButton(words("outdent"), .indentDecrease, line: .none, width: 36) { editor.indent(isDeeper: false) }.disabled(!state.canOutdent)
-                BarIconButton(words("indent"), .indentIncrease, line: .none, width: 36) { editor.indent(isDeeper: true) }.disabled(!state.canIndent)
+                LinkButton(editor: editor, line: .leading, width: 40)
             }
             .frame(height: BarHeight.section - 1)
             Hairline()
         }
-        .background(.card)
+        .background(.muted.faded(0.3))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(words("toolbar"))
     }
@@ -137,6 +141,7 @@ struct BodyKeyboardBar: View {
                         ForEach(FormatToggle.all.filter { $0.id != "taskList" }) { toggle in
                             cell("format.\(toggle.id)", toggle.icon, isActive: toggle.isOn(state)) { toggle.run(editor) }
                         }
+                        LinkButton(editor: editor, line: .leading, width: 48, place: .above)
                         cell("outdent", .indentDecrease) { editor.indent(isDeeper: false) }.disabled(!state.canOutdent)
                         cell("indent", .indentIncrease) { editor.indent(isDeeper: true) }.disabled(!state.canIndent)
                     }
@@ -152,5 +157,86 @@ struct BodyKeyboardBar: View {
 
     private func cell(_ key: String, _ icon: IconName, isActive: Bool = false, action: @escaping () -> Void) -> some View {
         BarIconButton(words(key), icon, isActive: isActive, width: 48, action: action)
+    }
+}
+
+/// Makes, changes, opens or removes the link of the caret.
+private struct LinkButton: View {
+    let editor: BodyEditor
+    let line: CellLine
+    let width: Double
+    var place = FloatingPlace.below
+    @Environment(\.words) private var words
+
+    var body: some View {
+        @Bindable var editor = editor
+        BarIconButton("\(words("link")) ⌘K", .link2, line: line, isActive: editor.state.link != nil, width: width) { editor.isLinking.toggle() }
+            .disabled(editor.state.kind == "codeBlock" || !editor.isEditable)
+            .box(isPresented: $editor.isLinking, place: place, alignsEnd: true) { LinkBox(editor: editor) }
+    }
+}
+
+private struct LinkBox: View {
+    let editor: BodyEditor
+    @State private var address: String
+    @State private var isChecked = false
+    @FocusState private var isFocused: Bool
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.openURL) private var openURL
+    @Environment(\.words) private var words
+
+    init(editor: BodyEditor) {
+        self.editor = editor
+        _address = State(initialValue: editor.state.link ?? "")
+    }
+
+    var body: some View {
+        let hasError = isChecked && BodyLink.read(trimmed) == nil
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: words("linkAddress")).text(.xs, .medium).foregroundStyle(.ink)
+                TextBox(label: words("linkAddress"), text: $address, placeholder: "https://", hasError: hasError, onSubmit: apply).focused($isFocused)
+                Text(verbatim: words(hasError ? "linkInvalid" : "linkHint")).text(.xxs, lineHeight: 15).foregroundStyle(hasError ? .destructive : .mutedInk)
+            }
+            .padding(12)
+            Hairline()
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                BoxButton(words("cancel"), look: .ghost, size: .sm) { close() }
+                BoxButton(words("linkApply"), size: .sm, action: apply)
+            }
+            .padding(12)
+            .background(.muted.faded(0.35))
+            if let link = editor.state.link {
+                Hairline()
+                HStack(spacing: 8) {
+                    BoxButton(words("linkOpen"), icon: .externalLink, look: .ghost, size: .sm) {
+                        close()
+                        if let route = MemoRoute(address: link) { navigator.open(route) } else if let url = URL(string: link) { openURL(url) }
+                    }
+                    Spacer(minLength: 0)
+                    BoxButton(words("linkRemove"), icon: .unlink, look: .ghost, size: .sm) {
+                        editor.removeLink()
+                        close()
+                    }
+                }
+                .padding(12)
+            }
+        }
+        .frame(width: 320)
+        .onAppear { isFocused = true }
+    }
+
+    private var trimmed: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func apply() {
+        guard BodyLink.read(trimmed) != nil else { return isChecked = true }
+        editor.setLink(trimmed)
+        close()
+    }
+
+    private func close() {
+        editor.isLinking = false
+        editor.view?.takeFocus()
     }
 }

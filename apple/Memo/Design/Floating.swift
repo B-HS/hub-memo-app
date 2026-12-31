@@ -210,7 +210,7 @@ private struct BoxFrame<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        content().background(.popover).overlay { Rectangle().strokeBorder(.border) }.shadow(color: .black.opacity(0.18), radius: 8, y: 4)
+        content().overlay { Rectangle().strokeBorder(.border) }.background { Rectangle().fill(.popover).shadow(color: .black.opacity(0.18), radius: 8, y: 4) }
     }
 }
 

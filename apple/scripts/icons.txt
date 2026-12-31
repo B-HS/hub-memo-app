@@ -63,6 +63,7 @@ circle-play
 clipboard-check
 clipboard-list
 clock
+cloud-off
 cloud-sun
 cloud-upload
 code
@@ -249,6 +250,7 @@ square-dashed
 square-function
 square-pen
 star
+star-filled
 star-off
 strikethrough
 sun
@@ -288,4 +290,3 @@ wrench
 x
 zap
 zoom-in
-cloud-off

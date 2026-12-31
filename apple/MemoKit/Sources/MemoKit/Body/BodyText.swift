@@ -103,6 +103,27 @@ public struct BodyText: Sendable {
         return first..<(last + 1)
     }
 
+    /// The letters around a place that have the same link, and where it leads.
+    public func link(at place: Int) -> (address: String, range: Range<Int>)? {
+        guard lines.indices.contains(index(at: place)) else { return nil }
+        let index = index(at: place)
+        var found: (address: String, range: Range<Int>)?
+        var at = starts[index]
+        for run in lines[index].runs {
+            let end = at + run.length
+            let address = run.marks.first { $0.kind == "link" }?.values["href"].string
+            if let known = found, known.address == address, known.range.upperBound == at {
+                found = (known.address, known.range.lowerBound..<end)
+            } else if let known = found, known.range.contains(place) || known.range.upperBound == place {
+                return known
+            } else {
+                found = address.map { ($0, at..<end) }
+            }
+            at = end
+        }
+        return found.flatMap { $0.range.contains(place) || $0.range.upperBound == place ? $0 : nil }
+    }
+
     /// Takes in a change of the core. Returns which letters of the text view the new lines take the place of.
     public mutating func apply(_ splice: BodySplice) -> (replaced: Range<Int>, added: Range<Int>) {
         let removed = Int(splice.start)..<Int(splice.start + splice.removed)

@@ -252,6 +252,7 @@ nonisolated enum IconName: String, CaseIterable {
     case squareFunction = "square-function"
     case squarePen = "square-pen"
     case star
+    case starFilled = "star-filled"
     case starOff = "star-off"
     case strikethrough
     case sun

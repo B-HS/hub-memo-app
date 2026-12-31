@@ -24,6 +24,15 @@ extension Image {
     }
 }
 
+enum Platform {
+    /// Whether a finger is the usual way to press. The keys of a menu are of no use there.
+    #if os(macOS)
+        static let isTouched = false
+    #else
+        static let isTouched = true
+    #endif
+}
+
 enum Clipboard {
     static func copy(_ text: String) {
         #if os(macOS)

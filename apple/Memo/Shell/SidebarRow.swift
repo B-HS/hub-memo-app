@@ -36,7 +36,7 @@ struct SidebarRow<Leading: View>: View {
                         Text(verbatim: label).text(.xs, isLight && !isActive ? .regular : .medium).lineLimit(1)
                         Spacer(minLength: 0)
                         if let count { CountText(count) }
-                        if let shortcut { KeyLabel(shortcut) }
+                        if let shortcut, !Platform.isTouched { KeyLabel(shortcut) }
                     }
                 }
                 .foregroundStyle(isActive || isHovered ? Tone.onSidebarAccent : .sidebarInk)
