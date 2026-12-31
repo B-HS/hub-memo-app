@@ -414,14 +414,15 @@ private struct PhoneFolders: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageBar(
-                words.brand,
-                end: {
-                    BarIconButton(words("ask"), .sparkles, width: 48) { navigator.open(.asks(id: nil)) }
-                    BarIconButton(words("calendar"), .calendarDays, width: 48) { navigator.open(.list(.calendar(day: nil, event: nil))) }
-                    BarIconButton(words("files"), .paperclip, width: 48) { navigator.open(.list(.files(kind: nil))) }
-                    InboxButton()
-                })
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                BarIconButton(words("ask"), .sparkles, width: 48) { navigator.open(.asks(id: nil)) }
+                BarIconButton(words("calendar"), .calendarDays, width: 48) { navigator.open(.list(.calendar(day: nil, event: nil))) }
+                BarIconButton(words("files"), .paperclip, width: 48) { navigator.open(.list(.files(kind: nil))) }
+                InboxButton()
+            }
+            .frame(height: BarHeight.bar - 1)
+            Hairline()
             ThinScroll { SidebarNav() }
             Hairline()
             HStack(spacing: 0) {
@@ -467,7 +468,11 @@ private struct HeaderBar: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                if isCollapsed, !SidebarColumn.canHoldToggle { SidebarToggle(isCollapsed: $isCollapsed).padding(.leading, SidebarColumn.buttonsBesideRail).padding(.trailing, 4) }
+                if isCollapsed, !SidebarColumn.canHoldToggle {
+                    Color.clear.frame(width: SidebarColumn.buttonsBesideRail).contentShape(.rect).windowDrag()
+                    SidebarToggle(isCollapsed: $isCollapsed)
+                    Hairline(isVertical: true)
+                }
                 BarIconButton(words("app.back"), .chevronLeft, line: .none) { navigator.goBack() }.disabled(navigator.past.isEmpty)
                 BarIconButton(words("app.forward"), .chevronRight, line: .none) { navigator.goForward() }.disabled(navigator.future.isEmpty)
                 Hairline(isVertical: true)
@@ -499,24 +504,13 @@ extension View {
 /// The button that leaves only the pictures of the sidebar.
 private struct SidebarToggle: View {
     @Binding var isCollapsed: Bool
+    var line = CellLine.leading
+    var width = 40.0
     @Environment(\.words) private var words
 
     var body: some View {
-        Button {
-            isCollapsed.toggle()
-        } label: {
-            Hovering { isHovered in
-                Icon(isCollapsed ? .panelLeftOpen : .panelLeftClose)
-                    .foregroundStyle(isHovered ? Tone.onSidebarAccent : .sidebarInk)
-                    .frame(width: 32, height: 32)
-                    .background(isHovered ? .sidebarAccent : Tone.clear, in: .rect(cornerRadius: 2))
-                    .contentShape(.rect)
-            }
-        }
-        .buttonStyle(.plain)
-        .keyboardShortcut("b", modifiers: .command)
-        .help(words(isCollapsed ? "menuExpand" : "menuCollapse"))
-        .accessibilityLabel(words(isCollapsed ? "menuExpand" : "menuCollapse"))
+        BarIconButton(words(isCollapsed ? "menuExpand" : "menuCollapse"), isCollapsed ? .panelLeftOpen : .panelLeftClose, line: line, width: width) { isCollapsed.toggle() }
+            .keyboardShortcut("b", modifiers: .command)
     }
 }
 
@@ -531,7 +525,7 @@ private struct SidebarColumn: View {
     #else
         private static let windowButtons = 0.0
     #endif
-    /// The buttons of the window leave no room for another one over the narrow sidebar.
+    /// The buttons of the window leave no room for another one over the narrow sidebar, so it stands in the bar beside it then.
     static let canHoldToggle = windowButtons == 0
     /// How far the buttons of the window reach over the bar beside the narrow sidebar.
     static let buttonsBesideRail = windowButtons - railWidth
@@ -548,18 +542,14 @@ private struct SidebarColumn: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    if !isCollapsed || Self.canHoldToggle { SidebarToggle(isCollapsed: $isCollapsed) }
-                    Text(verbatim: words.brand.uppercased()).text(.xs, .semibold, .mono).foregroundStyle(.ink).lineLimit(1).fixedSize()
-                        .accessibilityHidden(isCollapsed)
-                    Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    Color.clear.contentShape(.rect).windowDrag()
+                    if !isCollapsed { SidebarToggle(isCollapsed: $isCollapsed) } else if Self.canHoldToggle {
+                        SidebarToggle(isCollapsed: $isCollapsed, line: .none, width: shownWidth)
+                    }
                 }
-                .padding(.horizontal, 8)
-                .padding(.leading, Self.windowButtons)
-                .frame(width: storedWidth - 1, height: BarHeight.bar - 1)
-                .frame(width: shownWidth, alignment: .leading)
+                .frame(width: shownWidth, height: BarHeight.bar - 1)
                 .clipped()
-                .windowDrag()
                 Hairline()
                 ThinScroll {
                     SidebarNav(isCollapsed: isCollapsed).frame(width: storedWidth - 1).frame(width: shownWidth, alignment: .leading).clipped()
