@@ -25,7 +25,7 @@
 
         func updateUIViewController(_ picker: UIImagePickerController, context: Context) {}
 
-        final class Coordinator: NSObject, @preconcurrency UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
             private let keepsCopy: Bool
             private let onEnd: (URL?) -> Void
 

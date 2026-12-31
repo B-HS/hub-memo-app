@@ -1,5 +1,6 @@
 #if os(macOS)
     import Carbon.HIToolbox
+    import MemoKit
     import SwiftUI
 
     /// Keys that work in every app.

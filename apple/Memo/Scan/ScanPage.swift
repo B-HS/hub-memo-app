@@ -29,7 +29,7 @@ nonisolated enum ScanPress {
     /// The longer side of A4 in points.
     private static let pageLength = 842.0
     private static let quality = 0.85
-    nonisolated(unsafe) private static let context = CIContext()
+    private static let context = CIContext()
 
     @concurrent static func makePage(_ photo: CGImage, _ filter: ScanPage.Filter) async -> ScanPage {
         var page = ScanPage(photo: photo, filter: filter)
