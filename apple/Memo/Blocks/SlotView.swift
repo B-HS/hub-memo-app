@@ -42,6 +42,7 @@ struct BlockView: View {
         case "blockMath": MathBlock(model: model)
         case "embed": EmbedBlock(model: model)
         case "map": MapBlock(model: model)
+        case "unsupported" where AIBlock(model.attributes) != nil: AIBlockView(model: model)
         default: PlainCard(model: model)
         }
     }

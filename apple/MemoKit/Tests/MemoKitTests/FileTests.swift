@@ -28,7 +28,7 @@ import Testing
         await hub.setAway(false)
         try await wait { file.status == .ready }
         #expect(try await hub.content(of: id) == Data("hello".utf8))
-        #expect(store.files.waitingCount == 0)
+        try await wait { store.files.waitingCount == 0 }
         store.stop()
     }
 

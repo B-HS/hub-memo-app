@@ -15,5 +15,7 @@
     },
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
-    "mapSearchHint": "Search sends the name you wrote to Apple Maps."
+    "mapSearchHint": "Search sends the name you wrote to Apple Maps.",
+    "aiLocalUnreachable": "The AI on this computer cannot be reached. Check that it is running.",
+    "aiLocalDescription": "A model that runs on this Mac answers, as in Ollama or LM Studio. The address and the key stay on this Mac."
 }

@@ -45,6 +45,7 @@ struct DatabaseTable: View {
     @State private var space = UUID()
     @Texts private var texts
     @Environment(MemoSession.self) private var session
+    @AutomationTools private var automations
     @Environment(PlaneControl.self) private var plane
     @Environment(\.planeSize) private var planeSize
     @Environment(\.people) private var people
@@ -137,7 +138,7 @@ struct DatabaseTable: View {
         let filled = fillTo.flatMap { end in bounds.map { GridBounds(rows: $0.rows.lowerBound...max($0.rows.upperBound, end), columns: $0.columns) } } ?? bounds
         let isChosen = filled?.contains(row, position) ?? false
         let color = colors.color(of: page, property.id) ?? colors.color(of: page)
-        CellContent(line: line, property: property, isWrapped: column.inView.shown.isWrapped, isTree: view.source.parentProperty != nil) { view.onRowOpen(page.id) }
+        CellContent(line: line, property: property, isWrapped: column.inView.shown.isWrapped, isTree: view.source.parentProperty != nil, isReadOnly: view.isReadOnly) { view.onRowOpen(page.id) }
             .padding(.horizontal, 10)
             .padding(.vertical, column.inView.shown.isWrapped ? 8 : 0)
             .frame(width: column.width, alignment: property.type == .number ? .trailing : .leading)
@@ -409,7 +410,12 @@ struct DatabaseTable: View {
                 let to = shape.cell(key, from: cell, isToEdge: isToEdge)
                 choose(isWider ? GridRange(from: range.from, to: to) : GridRange(to), byKey: shape)
             case .next(let isBack): if let next = shape.neighbor(of: cell, isBack: isBack) { choose(GridRange(next), byKey: shape) }
-            case .press: if !toggle(cell) { edit(cell) }
+            case .press:
+                if let page = page(cell), let id = property(cell)?.automationId {
+                    if !view.isReadOnly { automations.press(id, of: view.stored.databaseId, rowId: page.id) }
+                } else if !toggle(cell) {
+                    edit(cell)
+                }
             case .open: view.onRowOpen(cell.rowId)
             case .clear: clear(columns, bounds)
             case .chooseAll: if let first = shape.first, let last = shape.last { self.range = GridRange(from: last, to: first) }
@@ -626,6 +632,7 @@ private struct CellContent: View {
     let property: MemoProperty
     let isWrapped: Bool
     let isTree: Bool
+    let isReadOnly: Bool
     let onOpen: () -> Void
     @Environment(\.openURL) private var openURL
     @Environment(\.words) private var words
@@ -640,6 +647,8 @@ private struct CellContent: View {
                         Spacer(minLength: 0)
                         Icon(.panelRight, size: 14).foregroundStyle(.mutedInk)
                     }
+                } else if property.automationId != nil {
+                    RowButton(page: line.page, property: property, isDisabled: isReadOnly)
                 } else {
                     let value = line.page.value(of: property)
                     ValueView(property: property, value: value, isWrapped: isWrapped).allowsHitTesting(false)
@@ -791,6 +800,12 @@ private struct ColumnHead: View {
         ]
         if property.type?.canGroup == true {
             actions.append(MenuAction("group", words("database.groupBy"), .group) { tools.changeLook(of: view.view) { $0.group = Grouping(propertyId: property.id) } })
+        }
+        if !view.isReadOnly, FillTask.canFill(property) {
+            actions.append(
+                MenuAction("fill", words("aiFill.menu"), .sparkles) {
+                    navigator.dialog = .fill(sourceId: view.stored.id, propertyId: property.id, rowIds: view.shown.rows.map(\.id))
+                })
         }
         if view.view.look.calculations.isEmpty {
             actions.append(

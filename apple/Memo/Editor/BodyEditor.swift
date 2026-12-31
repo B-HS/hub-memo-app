@@ -74,6 +74,7 @@ protocol EditorView: AnyObject {
     /// What was pressed between the letters, and where a link leads that was.
     var pressed: (editor: BodyEditor, place: PressedInline)?
     var openedAddress: String?
+    var pressedButton: ButtonPlace?
     /// What the user wants to put in that has to be chosen or made first.
     var insertRequest: InsertKind?
     /// Takes files that were pasted or dropped, for the text that they go into.
@@ -216,6 +217,21 @@ protocol EditorView: AnyObject {
             for index in text.lines.indices {
                 let key = text.lines[index].key
                 if talks[key] != oldTalks[key] || company[key] != oldCompany[key] { restyle(index) }
+            }
+        }
+    }
+
+    /// Shows which buttons are at work.
+    func showRunning(_ ids: Set<String>) {
+        let changed = states.runningButtons.symmetricDifference(ids)
+        guard !changed.isEmpty else { return }
+        states.runningButtons = ids
+        applying {
+            for index in text.lines.indices {
+                let isTouched = text.lines[index].runs.contains { run in
+                    run.marks.contains { mark in mark.kind == "link" && BodyLink.buttonId(mark.values["href"].string).map(changed.contains) ?? false }
+                }
+                if isTouched { restyle(index) }
             }
         }
     }
@@ -825,7 +841,11 @@ protocol EditorView: AnyObject {
 
     /// Ticks the item of the caret.
     func toggleCheck() {
-        guard let index = view.map({ text.index(at: $0.chosen.location) }), text.lines.indices.contains(index) else { return }
+        guard let place = view?.chosen.location else { return }
+        // On a button the same keys press it.
+        if pressButton(at: place) || place > 0 && pressButton(at: place - 1) { return }
+        let index = text.index(at: place)
+        guard text.lines.indices.contains(index) else { return }
         guard let item = text.lines[index].path.last(where: { $0.list == "taskList" }) else { return }
         press(item.key, !(item.values["checked"].bool ?? false))
     }

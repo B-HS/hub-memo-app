@@ -30,7 +30,7 @@ struct ThreadItem: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             head
-            if let suggestion = thread.suggestion { SuggestionView(suggestion: suggestion) }
+            if let suggestion = thread.suggestion { ChangeView(suggestion) }
             if thread.suggestion != nil, thread.comments.isEmpty {
                 HStack(spacing: 8) {
                     Text(verbatim: thread.author?.name ?? words("database.somebody")).text(.xxs).foregroundStyle(.mutedInk).lineLimit(1)
@@ -314,13 +314,21 @@ private struct ReactionBar: View {
 }
 
 /// What somebody wants to change: what is there now, and what should be there.
-private struct SuggestionView: View {
-    let suggestion: MemoThread.Suggestion
+struct ChangeView: View {
+    let before: String?
+    let after: String?
+
+    init(before: String?, after: String?) { (self.before, self.after) = (before, after) }
+
+    init(_ suggestion: MemoThread.Suggestion) {
+        before = suggestion.type == .insert ? nil : suggestion.before
+        after = suggestion.type == .delete ? nil : suggestion.text ?? suggestion.markdown
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if suggestion.type != .insert, let before = suggestion.before, !before.isEmpty { line(before, .destructive, .mutedInk).strikethrough() }
-            if suggestion.type != .delete, let after = suggestion.text ?? suggestion.markdown, !after.isEmpty { line(after, .success, .ink) }
+            if let before, !before.isEmpty { line(before, .destructive, .mutedInk).strikethrough() }
+            if let after, !after.isEmpty { line(after, .success, .ink) }
         }
     }
 

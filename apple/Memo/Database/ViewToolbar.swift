@@ -7,6 +7,8 @@ struct ViewToolbar: View {
     let views: [MemoView]
     /// Shows another view, or the one that has just been made.
     let onSelect: (String) -> Void
+    @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
     @Environment(\.words) private var words
 
     var body: some View {
@@ -23,6 +25,9 @@ struct ViewToolbar: View {
                 }
                 if !shown.isLocked {
                     BarBox(words("database.layout"), .settings2) { ViewSettingsForm(viewId: shown.view.id) }
+                    BarIconButton(words("automation.title"), .zap, width: 36) {
+                        if let database = store.pages[shown.source.databaseId] { navigator.dialog = .automations(database) }
+                    }
                     if !isForm { BarBox(words("database.properties"), .slidersHorizontal) { PropertiesForm(viewId: shown.view.id) } }
                 }
             }

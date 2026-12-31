@@ -106,6 +106,7 @@ extension MemoCommands {
         return [
             MenuAction("history", words("history"), .history) { navigator.open(.page(PagePlace(pageId: page.id, view: view, history: .list))) },
             MenuAction("keep-version", words("versionKeep"), .bookmark) { navigator.dialog = .keepVersion(pageId: page.id) },
+            MenuAction("buttons", words("automation.buttons"), .circlePlay) { navigator.dialog = .automations(page) },
         ]
     }
 

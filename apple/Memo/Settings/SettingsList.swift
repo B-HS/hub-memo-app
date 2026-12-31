@@ -89,7 +89,8 @@ struct SettingsPane: View {
         case .offline: OfflineSettings()
         case .connect: ConnectGuide()
         case .developer: DeveloperSettings()
-        case .notifications, .lock, .ai, .transfer, .webhooks: EmptyView()
+        case .ai: AISettings()
+        case .notifications, .lock, .transfer, .webhooks: EmptyView()
         }
     }
 }

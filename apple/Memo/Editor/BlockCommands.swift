@@ -3,17 +3,19 @@ import SwiftUI
 
 /// What has to be chosen or made before it can stand in the text.
 enum InsertKind: String, CaseIterable, Identifiable {
-    case childPage, image, file, drawing, database, articleQuote, bookmark
+    case ai, childPage, image, file, drawing, database, button, articleQuote, bookmark
 
     var id: String { rawValue }
 
     var icon: IconName {
         switch self {
+        case .ai: .wandSparkles
         case .childPage: .filePlus
         case .image: .image
         case .file: .paperclip
         case .drawing: .pencil
         case .database: .database
+        case .button: .circlePlay
         case .articleQuote: .bookmark
         case .bookmark: .link2
         }
@@ -21,11 +23,13 @@ enum InsertKind: String, CaseIterable, Identifiable {
 
     var keywords: [String] {
         switch self {
+        case .ai: ["ai", "인공지능", "써줘", "번역", "요약", "write", "translate", "summarize", "翻訳", "要約"]
         case .childPage: ["하위메모", "하위페이지", "새메모", "page", "subpage", "memo", "下位のメモ"]
         case .image: ["사진", "그림", "영상", "image", "photo", "picture", "video", "写真", "動画"]
         case .file: ["파일", "첨부", "file", "attachment", "pdf", "ファイル"]
         case .drawing: ["그리기", "손그림", "drawing", "sketch", "手書き"]
         case .database: ["데이터베이스", "database", "linkedview", "データベース"]
+        case .button: ["버튼", "단추", "button", "ボタン"]
         case .articleQuote:
             [
                 "내북마크", "북마크인용", "인용", "기사", "trend", "mybookmarks", "quotebookmark", "article", "マイブックマーク", "ブックマークから引用", "記事",
@@ -35,7 +39,7 @@ enum InsertKind: String, CaseIterable, Identifiable {
     }
 
     /// These belong to the memo itself, and not to a part of it that other memos show.
-    var isOfWholeMemo: Bool { self == .childPage || self == .database }
+    var isOfWholeMemo: Bool { [.childPage, .database, .button].contains(self) }
 }
 
 /// A block that the user can choose by its name.
@@ -137,6 +141,7 @@ struct BlockCommand: Identifiable {
             BlockCommand(
                 id: "embed", icon: .appWindow, keywords: ["임베드", "유튜브", "embed", "youtube", "vimeo", "figma", "spotify", "codepen", "埋め込み"]
             ) { $0.insertNew(["type": "embed", "attrs": [:]]) },
+            BlockCommand(id: "aiBlock", icon: .sparkles, keywords: ["ai블록", "자동", "aiblock", "prompt", "AIブロック"]) { $0.insertBlocks([AIBlock().block]) },
             BlockCommand(id: "map", icon: .mapPin, isForAdmin: true, keywords: ["지도", "장소", "map", "place", "地図"]) {
                 $0.insertNew(["type": "map", "attrs": [:]])
             },

@@ -37,6 +37,22 @@ extension BodyEditor {
         performInPlace { $0.replace(point: BodyPoint(key: pressed.key, at: UInt32(pressed.range.lowerBound)), removed: UInt32(pressed.range.count), text: letters, marks: []) }
     }
 
+    /// Presses the button at a letter, if there is one.
+    func pressButton(at place: Int) -> Bool {
+        guard !text.lines.isEmpty, place < text.end else { return false }
+        let index = text.index(at: place)
+        guard place - text.start(of: index) < text.lines[index].length,
+            let id = BodyLink.buttonId(text.marks(at: place + 1).first { $0.kind == "link" }?.values["href"].string)
+        else { return false }
+        // The hub knows the blocks of the memo itself, so a button in a part of one stands where that one does.
+        var outer: (editor: BodyEditor, index: Int) = (self, index)
+        while let block = outer.editor.block, let editor = block.editor, let found = editor.text.index(of: block.key) { outer = (editor, found) }
+        let lines = outer.editor.text.lines
+        let own = lines[outer.index].blockId
+        root.pressedButton = ButtonPlace(automationId: id, blockId: own, formerId: lines[..<outer.index].last { $0.blockId != own }?.blockId)
+        return true
+    }
+
     /// Whether a press on a letter does something else than to move the caret.
     func isPressed(_ place: Int) -> Bool {
         guard !text.lines.isEmpty, place < text.end else { return false }
@@ -45,7 +61,7 @@ extension BodyEditor {
         guard !line.isObject, at < line.length else { return false }
         if let atom = atom(line.key, at) { return atom["type"].string != "hardBreak" }
         let marks = text.marks(at: place + 1)
-        if marks.contains(where: { $0.kind == "link" }) { return !isEditable }
+        if let link = marks.first(where: { $0.kind == "link" }) { return !isEditable || BodyLink.buttonId(link.values["href"].string) != nil }
         return !line.isCode && !isFocused && Detected.find(in: line.shown, today: Day.today).contains { $0.range.contains(at) }
     }
 
@@ -72,6 +88,7 @@ extension BodyEditor {
             }
             return true
         }
+        if pressButton(at: place) { return true }
         let marks = text.marks(at: place + 1)
         if let href = marks.first(where: { $0.kind == "link" })?.values["href"].string {
             guard !isEditable || isStrong else { return false }
@@ -89,6 +106,7 @@ extension BodyEditor {
 struct InlineHost: View {
     let editor: BodyEditor
     @State private var id = UUID()
+    @AutomationTools private var automations
     @Environment(Floating.self) private var floating
     @Environment(Navigator.self) private var navigator
     @Environment(\.openURL) private var openURL
@@ -107,6 +125,12 @@ struct InlineHost: View {
                 editor.openedAddress = nil
                 if let route = MemoRoute(address: address) { navigator.open(route) } else if let url = URL(string: address) { openURL(url) }
             }
+            .onChange(of: editor.pressedButton) { _, place in
+                guard let place else { return }
+                editor.pressedButton = nil
+                automations.press(place.automationId, of: editor.body.pageId, at: place)
+            }
+            .onChange(of: automations.room.runningButtons, initial: true) { _, ids in editor.showRunning(ids) }
             .onDisappear { floating.hide(id) }
     }
 }

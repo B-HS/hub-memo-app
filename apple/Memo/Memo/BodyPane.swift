@@ -249,6 +249,9 @@ struct BodyPane: View {
                 let count = session.threads(of: page.id).open.count
                 BarIconButton(count == 0 ? words("comment.title") : "\(words("comment.title")) \(count)", .messageSquare, isActive: talk.isOpen, hasMark: count > 0) { talk.toggle() }
             }
+            if width == .phone, !isBeside, page.isOwn, !page.isLocked, !page.isDatabase {
+                BarIconButton(words("ask"), .sparkles, isActive: navigator.sideAskId != nil) { navigator.toggleSideAsk() }
+            }
             if isBeside {
                 BarIconButton(words("database.openWhole"), .maximize2) { navigator.open(page.route()) }
             } else if page.kind == .page, !page.isLocked, page.isEditable, width != .phone {

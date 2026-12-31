@@ -15,5 +15,7 @@
     },
     "previousMonth": "이전 달",
     "nextMonth": "다음 달",
-    "mapSearchHint": "찾기를 누르면 쓴 이름을 Apple 지도에 보내 찾습니다."
+    "mapSearchHint": "찾기를 누르면 쓴 이름을 Apple 지도에 보내 찾습니다.",
+    "aiLocalUnreachable": "이 컴퓨터의 AI에 닿지 못했습니다. 켜져 있는지 확인하세요.",
+    "aiLocalDescription": "Ollama나 LM Studio처럼 이 Mac에서 도는 모델이 답합니다. 주소와 키는 이 Mac에만 둡니다."
 }

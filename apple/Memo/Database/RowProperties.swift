@@ -183,6 +183,8 @@ private struct RowPropertyValue: View {
             .padding(.leading, 10)
             .padding(.trailing, 4)
             .padding(.vertical, 6)
+        } else if property.automationId != nil {
+            RowButton(page: row.page, property: property, isDisabled: !isEditable).padding(.horizontal, 10)
         } else if isFixed {
             shown
         } else {

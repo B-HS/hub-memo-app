@@ -24,6 +24,9 @@ private struct DialogView: View {
     @Commands private var commands
     @FileCommands private var fileCommands
     @DatabaseTools private var tools
+    @AskTools private var askTools
+    @AutomationTools private var automationTools
+    @WebhookTools private var webhookTools
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -125,6 +128,46 @@ private struct DialogView: View {
                 ViewColorsDialog(view: view, properties: session.seen.reader(for: source.id).see(source).shownProperties)
             }
         case .chartStyle(let viewId): if let view = store.views[viewId] { ChartStyleDialog(view: view) }
+        case .fill(let sourceId, let propertyId, let rowIds):
+            if let source = store.sources[sourceId], let property = source.property(propertyId) {
+                AIFillDialog(source: source, property: property, rows: rowIds.compactMap { store.pages[$0] })
+            }
+        case .automations(let page): AutomationsDialog(page: page)
+        case .automation(let automation, let page, let sourceId, let isFromList):
+            AutomationDialog(automation: automation, pageId: page.id, source: sourceId.flatMap { store.sources[$0] }, sources: store.sources).withPeople(of: page)
+                .onDisappear { if isFromList, navigator.dialog == nil { navigator.dialog = .automations(page) } }
+        case .removeAutomation(let automation, let page):
+            ConfirmDialog(
+                title: words("automation.removeTitle", ["name": .text(automation.name)]),
+                description: words(automation.isButton ? "automation.removeButtonDescription" : "automation.removeDescription"), confirmLabel: words("automation.remove")
+            ) { Task { await automationTools.remove(automation) } }
+            .onDisappear { if navigator.dialog == nil { navigator.dialog = .automations(page) } }
+        case .question(let question):
+            ConfirmDialog(title: words("automation.confirmTitle"), description: question.text, confirmLabel: words("automation.goOn"), isDestructive: false) { question.close(true) }
+                .onDisappear { question.close(false) }
+        case .webhook(let webhook): WebhookDialog(webhook: webhook)
+        case .renewWebhookSecret(let webhook): RenewSecretDialog(webhook: webhook)
+        case .removeWebhook(let webhook):
+            ConfirmDialog(
+                title: words("webhookRemove"), description: words("webhookRemoveDescription", ["name": .text(webhook.name)]), confirmLabel: words("remove")
+            ) {
+                Task { if await webhookTools.run({ try await session.webhooks.remove(webhook.id) }) != nil { navigator.replace(.settings(.webhooks, webhookId: nil)) } }
+            }
+        case .connectAI(let provider): ConnectAIDialog(provider: provider)
+        case .localAI: LocalAIDialog(model: session.asks.localModel)
+        case .disconnectAI(let connection):
+            ConfirmDialog(
+                title: words("aiDisconnectTitle", ["name": .text(connection.provider.title)]), description: words("aiDisconnectDescription"), confirmLabel: words("aiDisconnect")
+            ) { askTools.disconnect(connection) }
+        case .indexing(let isStart): IndexDialog(isStart: isStart)
+        case .renameAsk(let ask):
+            PromptDialog(title: words("askRename"), label: words("askName"), text: ask.title ?? "", confirmLabel: words("renameSubmit"), maxLength: 255) { title in
+                Task { _ = await askTools.rename(ask, to: title) }
+            }
+        case .removeAsk(let ask, let isOpen):
+            ConfirmDialog(
+                title: words("askRemove"), description: words("askRemoveDescription", ["name": .text(ask.title ?? words("askUntitled"))]), confirmLabel: words("remove")
+            ) { Task { if await askTools.remove(ask), isOpen { navigator.replace(.asks(id: nil)) } } }
         case .addWidget(let viewId): if let view = store.views[viewId] { AddWidgetDialog(dashboard: view, store: store) }
         case .property(let sourceId, let propertyId, let viewId):
             if let source = store.sources[sourceId] { PropertyDialog(source: source, property: source.property(propertyId), viewId: viewId, sources: store.sources).withPeople(of: store.pages[source.databaseId]) }

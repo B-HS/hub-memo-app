@@ -26,6 +26,8 @@ struct LineStates {
     /// What people talk about, and where the others on the page are, by the name of the line.
     var talks: [String: [Talk]] = [:]
     var company: [String: [Company]] = [:]
+    /// The buttons that are at work.
+    var runningButtons: Set<String> = []
 
     struct Match: Equatable {
         var range: Range<Int>
@@ -256,6 +258,7 @@ struct LineStyler {
             }
         }
         text.append(NSAttributedString(string: "\n", attributes: base))
+        frameButtons(text, line)
         if let gap = states.gap, gap.key == line.key, gap.at < line.length {
             text.addAttribute(.kern, value: LineStates.Gap.width, range: NSRange(location: gap.at, length: 1))
         }
@@ -273,6 +276,29 @@ struct LineStyler {
             if match.isCurrent { text.addAttribute(.foregroundColor, value: Tone.onSignal.platform, range: NSRange(match.range)) }
         }
         return text
+    }
+
+    /// A button is a link whose name stands in a frame. The letters around it make room for that.
+    private func frameButtons(_ text: NSMutableAttributedString, _ line: BodyLine) {
+        var at = 0
+        for run in line.runs {
+            let range = NSRange(location: at, length: run.length)
+            at += run.length
+            guard range.length > 0, let id = run.marks.lazy.compactMap({ $0.kind == "link" ? BodyLink.buttonId($0.values["href"].string) : nil }).first else { continue }
+            text.addAttribute(.buttonBox, value: states.runningButtons.contains(id), range: range)
+            text.removeAttribute(.underlineStyle, range: range)
+            let font = Self.font(12 * scale, .medium, .sans)
+            text.addAttribute(.font, value: font, range: range)
+            if let look = text.attribute(.lineLook, at: range.location, effectiveRange: nil) as? LineLook { text.addAttribute(.baselineOffset, value: Self.lift(font, look.lineHeight), range: range) }
+            if states.runningButtons.contains(id) { text.addAttribute(.foregroundColor, value: Tone.mutedInk.platform, range: range) }
+            text.addAttribute(.kern, value: LineFragment.buttonPadding, range: NSRange(location: range.upperBound - 1, length: 1))
+            if range.location > 0 {
+                text.addAttribute(.kern, value: LineFragment.buttonPadding, range: NSRange(location: range.location - 1, length: 1))
+            } else if let style = (text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
+                style.firstLineHeadIndent += LineFragment.buttonPadding
+                text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
+            }
+        }
     }
 
     /// Dates and phone numbers can be pressed.

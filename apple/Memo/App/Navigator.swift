@@ -44,6 +44,24 @@ enum DialogRequest {
     case newSprint(sourceId: String)
     case finishSprint(sourceId: String)
     case addWidget(dashboardId: String)
+    /// Has an AI fill in a property of the rows that show.
+    case fill(sourceId: String, propertyId: String, rowIds: [String])
+    /// The buttons and automations of a database, or the buttons in the text of a memo.
+    case automations(MemoPage)
+    /// Without an automation it makes a new one. Without a source it is about a button in a text.
+    case automation(Automation?, MemoPage, sourceId: String?, isFromList: Bool)
+    case removeAutomation(Automation, MemoPage)
+    case question(PressQuestion)
+    case webhook(Webhook?)
+    case renewWebhookSecret(Webhook)
+    case removeWebhook(Webhook)
+    case connectAI(AIProvider.Name)
+    case localAI
+    case disconnectAI(AIProvider)
+    /// Whether the memos begin or cease to be found by their meaning.
+    case indexing(Bool)
+    case renameAsk(Ask)
+    case removeAsk(Ask, isOpen: Bool)
 }
 
 /// What a smart folder begins with.
@@ -65,6 +83,10 @@ struct SmartFolderDraft {
     /// What people say about the memo that is open.
     let talk = PageTalk()
     var isInboxOpen = false
+    /// The conversation with an AI beside the memo.
+    var sideAskId: String?
+    /// The conversation that the list of them begins with. It has no address of its own until something is asked.
+    private(set) var draftAskId = Navigator.newAskId
 
     private static let maxPast = 100
 
@@ -94,6 +116,28 @@ struct SmartFolderDraft {
 
     /// Takes the place of the screen that is open.
     func replace(_ next: MemoRoute) { route = next }
+
+    static var newAskId: String { UUID().uuidString.lowercased() }
+
+    func beginDraftAsk() {
+        replace(.asks(id: draftAskId))
+        draftAskId = Self.newAskId
+    }
+
+    /// Opens a memo at the part that an answer is from, and keeps the conversation beside it.
+    func open(_ source: AskSource, from askId: String) {
+        talk.close()
+        if case .page(let place) = route, place.pageId == source.pageId { replace(.page(PagePlace(pageId: source.pageId, view: place.view, blockId: source.blockId))) } else {
+            open(.page(PagePlace(pageId: source.pageId, view: .all, blockId: source.blockId)))
+        }
+        sideAskId = askId
+    }
+
+    func toggleSideAsk() {
+        talk.close()
+        peek = nil
+        sideAskId = sideAskId == nil ? Self.newAskId : nil
+    }
 
     func goBack() {
         guard let last = past.popLast() else { return }

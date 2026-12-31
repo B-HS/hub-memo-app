@@ -43,6 +43,7 @@ struct MemoShell: View {
     /// Whether a database can stay when a row and what is said about it are beside it.
     @State private var hasRoomForRows = false
     @Commands private var commands
+    @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.words) private var words
@@ -59,6 +60,8 @@ struct MemoShell: View {
             .modifier(PeekDialogs(page: hasPeekBeside ? nil : peeked, width: width))
             .modifier(MemoDialogs())
             .modifier(TalkSheet(isWanted: !hasSidePane, width: width))
+            .modifier(AskSheet(page: hasSidePane ? nil : askedPage, width: width))
+            .onAppear { session.asks.localLabel = words("aiLocal") }
             .onChange(of: navigator.route, initial: true) { old, new in handle(new, since: old) }
             .focusedSceneValue(\.memoCommands, commands)
             .navigationTitle(title)
@@ -80,10 +83,18 @@ struct MemoShell: View {
     /// What people say stands beside the memo.
     private var hasTalkBeside: Bool { navigator.talk.isOpen && hasSidePane }
 
+    /// The memo beside which questions can be asked.
+    private var askedPage: MemoPage? {
+        guard database == nil, !navigator.talk.isOpen, !(hasPeekBeside && peeked != nil), let page = pageId.flatMap({ store.pages[$0] }), !page.isLocked, page.isOwn else { return nil }
+        return page
+    }
+    private var hasAskBeside: Bool { navigator.sideAskId != nil && hasSidePane && askedPage != nil }
+
     private var title: String {
         switch navigator.route {
         case .page(let place): if let page = store.pages[place.pageId] { return words.name(of: page) }
         case .start: return words("home.title")
+        case .asks: return words("ask")
         case .library: return words("library.title")
         case .settings(let section, _): return section.map { words("settingsPage.name.\($0.rawValue)") } ?? words("settings")
         default: break
@@ -93,9 +104,12 @@ struct MemoShell: View {
 
     /// Where the user is in the settings.
     private var settings: SettingsPlace? {
-        guard case .settings(let section, _) = navigator.route else { return nil }
-        return SettingsPlace(section: section)
+        guard case .settings(let section, let webhookId) = navigator.route else { return nil }
+        return SettingsPlace(section: section, webhookId: webhookId)
     }
+
+    /// Which conversation with an AI is open, when the user is there.
+    private var asks: AskPlace? { if case .asks(let id) = navigator.route { AskPlace(id: id) } else { nil } }
 
     private var peeked: MemoPage? {
         guard let peek = navigator.peek, peek.pageId != pageId, let page = store.pages[peek.pageId], page.kind == .page else { return nil }
@@ -137,15 +151,15 @@ struct MemoShell: View {
 
     @ViewBuilder private var content: some View {
         let view = store.pages.view(for: navigator.route)
-        let hasBody = settings == nil ? pageId != nil && history != .list : settings?.section != nil
+        let hasBody = asks.map { $0.id != nil } ?? (settings == nil ? pageId != nil && history != .list : settings?.section != nil)
         if width == .phone {
-            PhoneShell(view: view, pageId: pageId, history: history, settings: settings, database: database, rowDatabaseRoute: rowDatabaseRoute)
+            PhoneShell(view: view, pageId: pageId, history: history, settings: settings, database: database, rowDatabaseRoute: rowDatabaseRoute, asks: asks)
         } else {
             HStack(spacing: 0) {
                 let isCollapsed = width == .wide ? $isWideCollapsed : $isTightCollapsed
                 SidebarColumn(isCollapsed: isCollapsed)
                 VStack(spacing: 0) {
-                    HeaderBar(isCollapsed: isCollapsed)
+                    HeaderBar(isCollapsed: isCollapsed, canAskBeside: askedPage != nil && hasSidePane || navigator.talk.isOpen)
                     HStack(spacing: 0) {
                         if navigator.route.isWholeScreen {
                             WholeScreen(route: navigator.route)
@@ -154,14 +168,18 @@ struct MemoShell: View {
                         } else if let rowDatabaseRoute, history == nil {
                             BodyColumn(view: view, pageId: pageId, databaseRoute: rowDatabaseRoute)
                         } else {
-                            if width.hasList && !((hasPeekBeside && peeked != nil || hasTalkBeside && pageId != nil) && !hasRoomForAll) || !hasBody {
-                                ListColumn(view: view, selectedId: pageId, history: history, settings: settings)
+                            if width.hasList && !((hasPeekBeside && peeked != nil || hasTalkBeside && pageId != nil || hasAskBeside) && !hasRoomForAll) || !hasBody {
+                                ListColumn(view: view, selectedId: pageId, history: history, settings: settings, asks: asks)
                                     .frame(width: width.hasList ? Self.listWidth : nil)
                                 if width.hasList { Hairline(isVertical: true) }
                             }
-                            if width.hasList || hasBody { BodyColumn(view: view, pageId: pageId, history: history, settings: settings) }
+                            if width.hasList || hasBody { BodyColumn(view: view, pageId: pageId, history: history, settings: settings, asks: asks) }
                         }
                         if hasPeekBeside, let peeked { PeekColumn(page: peeked) }
+                        if hasAskBeside, let askedPage, let askId = navigator.sideAskId {
+                            Hairline(isVertical: true)
+                            SideAsk(askId: askId, page: askedPage).frame(width: SidePaneWidth.panel)
+                        }
                     }
                 }
             }
@@ -172,7 +190,11 @@ struct MemoShell: View {
     }
 }
 
-struct SettingsPlace: Equatable { let section: SettingsSection? }
+struct SettingsPlace: Equatable {
+    let section: SettingsSection?
+    var webhookId: String?
+}
+struct AskPlace: Equatable { let id: String? }
 
 extension MemoRoute {
     /// Whether the screen needs the room of the list too.
@@ -234,6 +256,7 @@ struct ListColumn: View {
     let selectedId: String?
     var history: HistoryPlace?
     var settings: SettingsPlace?
+    var asks: AskPlace?
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
 
@@ -246,6 +269,8 @@ struct ListColumn: View {
     var body: some View {
         if let settings {
             SettingsList(section: settings.section)
+        } else if let asks {
+            AsksPane(selectedId: asks.id)
         } else if case .files(let kind) = view {
             FilesPane(kindName: kind, selectedId: selectedFileId).id(view)
         } else if view == .tasks {
@@ -266,12 +291,20 @@ struct BodyColumn: View {
     var history: HistoryPlace?
     var settings: SettingsPlace?
     var databaseRoute: MemoRoute?
+    var asks: AskPlace?
     @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
 
     var body: some View {
-        if let settings {
+        if let asks {
+            AskPane(askId: asks.id ?? navigator.draftAskId, isDraft: asks.id == nil)
+        } else if let settings {
             let section = settings.section ?? SettingsSection.shown[0]
-            SettingsPane(section: section).id(section)
+            if section == .webhooks {
+                if let id = settings.webhookId { WebhookPane(webhookId: id).id(id) } else { WebhooksPane() }
+            } else {
+                SettingsPane(section: section).id(section)
+            }
         } else if case .version(let id)? = history, let page = pageId.flatMap({ store.pages[$0] }) {
             VersionPane(page: page, view: view, versionId: id).id(page.id)
         } else {
@@ -288,6 +321,7 @@ private struct PhoneShell: View {
     let settings: SettingsPlace?
     let database: DatabasePlace?
     let rowDatabaseRoute: MemoRoute?
+    let asks: AskPlace?
     @Environment(Navigator.self) private var navigator
     @State private var dragged = 0.0
 
@@ -299,6 +333,7 @@ private struct PhoneShell: View {
         case .page where database != nil: database?.row == nil ? .home : database?.route
         case .page: rowDatabaseRoute ?? .list(view)
         case .settings(_?, _): .settings(nil, webhookId: nil)
+        case .asks(_?): .asks(id: nil)
         default: .home
         }
     }
@@ -307,6 +342,10 @@ private struct PhoneShell: View {
         ZStack {
             if navigator.route.isWholeScreen {
                 WholeScreen(route: navigator.route).transition(.move(edge: .trailing))
+            } else if let asks {
+                if asks.id == nil { ListColumn(view: view, selectedId: nil, asks: asks).transition(.move(edge: .trailing)) } else {
+                    BodyColumn(view: view, pageId: nil, asks: asks).transition(.move(edge: .trailing))
+                }
             } else if let settings {
                 if settings.section == nil {
                     ListColumn(view: view, selectedId: nil, settings: settings).transition(.move(edge: .trailing))
@@ -366,6 +405,7 @@ private struct PhoneFolders: View {
             PageBar(
                 words.brand,
                 end: {
+                    BarIconButton(words("ask"), .sparkles, width: 48) { navigator.open(.asks(id: nil)) }
                     BarIconButton(words("files"), .paperclip, width: 48) { navigator.open(.list(.files(kind: nil))) }
                     InboxButton()
                 })
@@ -388,8 +428,12 @@ extension Words {
 /// The bar over the list and the memo, with what works over all memos at its end.
 private struct HeaderBar: View {
     @Binding var isCollapsed: Bool
+    /// Whether questions can be asked beside what is open.
+    let canAskBeside: Bool
     @Environment(Navigator.self) private var navigator
     @Environment(\.words) private var words
+
+    private var isAsking: Bool { if case .asks = navigator.route { true } else { canAskBeside && navigator.sideAskId != nil && !navigator.talk.isOpen } }
 
     private var isInFiles: Bool {
         switch navigator.route {
@@ -407,6 +451,8 @@ private struct HeaderBar: View {
                 BarIconButton(words("app.forward"), .chevronRight, line: .none) { navigator.goForward() }.disabled(navigator.future.isEmpty)
                 Hairline(isVertical: true)
                 Color.clear.contentShape(.rect).windowDrag()
+                BarButton(words("ask"), icon: .sparkles, shortcut: "\u{2318}J", isActive: isAsking) { if canAskBeside { navigator.toggleSideAsk() } else { navigator.open(.asks(id: nil)) } }
+                    .keyboardShortcut("j", modifiers: .command)
                 BarButton(words("files"), icon: .paperclip, hasSelection: isInFiles) { navigator.open(.list(.files(kind: nil))) }
                 InboxButton()
             }

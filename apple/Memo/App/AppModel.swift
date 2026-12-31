@@ -86,6 +86,7 @@ import SwiftUI
         try await hub.signOut()
         hub.forgetSession()
         try? await session.store.forget()
+        LocalModelBox.write(nil)
         for key in [DeviceKey.openFolders, DeviceKey.recentPages, DeviceKey.keptPages, DeviceKey.foldedRows, DeviceKey.lastAddress] { defaults.removeObject(forKey: key) }
         await leave()
     }
@@ -110,6 +111,9 @@ import SwiftUI
     let seen: SeenSources
     let sharing: SharingRoom
     let inbox: Inbox
+    let asks: AskRoom
+    let automations: AutomationRoom
+    let webhooks: WebhookRoom
     /// What people say about the pages that were open.
     @ObservationIgnored private var talks: [String: PageThreads] = [:]
     /// Rows whose parts do not show.
@@ -126,6 +130,11 @@ import SwiftUI
         seen = SeenSources(store: store, hub: hub)
         sharing = SharingRoom(hub: hub)
         inbox = Inbox(hub: hub)
+        asks = AskRoom(hub: hub)
+        automations = AutomationRoom(hub: hub)
+        webhooks = WebhookRoom(hub: hub)
+        asks.localModel = LocalModelBox.read()
+        asks.chosenId = defaults.string(forKey: DeviceKey.askModel)
         foldedRows = defaults.stringArray(forKey: DeviceKey.foldedRows) ?? []
         openFolders = Set(defaults.stringArray(forKey: DeviceKey.openFolders) ?? [])
         recentPages = defaults.stringArray(forKey: DeviceKey.recentPages) ?? []
@@ -150,6 +159,17 @@ import SwiftUI
         case .notification: Task { await inbox.read(.inbox) }
         default: break
         }
+    }
+
+    /// Which AI answers, on this device.
+    func chooseAI(_ id: String) {
+        asks.chosenId = id
+        defaults.set(id, forKey: DeviceKey.askModel)
+    }
+
+    func setLocalModel(_ model: LocalModel?) {
+        LocalModelBox.write(model)
+        asks.localModel = model
     }
 
     func toggleFolder(_ id: String) { setFolder(id, isOpen: !openFolders.contains(id)) }

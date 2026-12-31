@@ -19,6 +19,12 @@ public enum BodyLink {
         return !scheme.hasPrefix("http") || url.host?.isEmpty == false
     }
 
+    /// The button that an address stands for.
+    public static func buttonId(_ address: String?) -> String? {
+        guard let address, address.hasPrefix(button), address.count > button.count else { return nil }
+        return String(address.dropFirst(button.count))
+    }
+
     /// Makes an address of what the user has typed. That of a memo loses its site, so that the hub finds what points to the memo.
     public static func read(_ text: String) -> String? {
         let isHost = text.range(of: #"^[^\s/?#:@]+\.[^\s/?#:@.]{2,}([/?#:].*)?$"#, options: .regularExpression) != nil

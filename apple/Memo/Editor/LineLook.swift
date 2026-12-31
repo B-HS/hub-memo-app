@@ -102,6 +102,8 @@ nonisolated extension NSAttributedString.Key {
     static let lineLook = NSAttributedString.Key("net.gumyo.memo.line")
     /// Letters of code within a line, which stand in a box.
     static let codeBox = NSAttributedString.Key("net.gumyo.memo.code")
+    /// The name of a button. The value says whether its work is still going on.
+    static let buttonBox = NSAttributedString.Key("net.gumyo.memo.button")
 }
 
 nonisolated extension OptionColor {

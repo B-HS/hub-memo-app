@@ -35,6 +35,7 @@ nonisolated final class LineFragment: NSTextLayoutFragment {
         inContext(context) {
             for box in look.boxes { draw(box, place) }
             drawCodeBoxes(at: point)
+            drawButtonBoxes(at: point)
             if look.hasRule { fill(.border, CGRect(x: place.origin + look.left, y: place.bottom + 6, width: width - look.left - look.right, height: 1)) }
             if look.isDivider {
                 fill(.border, CGRect(x: place.origin + look.left, y: place.top + 11, width: width - look.left - look.right, height: 1))
@@ -131,6 +132,25 @@ nonisolated final class LineFragment: NSTextLayoutFragment {
             fill(.border, CGRect(x: frame.maxX - 1, y: top, width: 1, height: frame.height))
             if box.top != nil { fill(.border, CGRect(x: frame.minX, y: top, width: frame.width, height: 1)) }
             if box.bottom != nil { fill(.border, CGRect(x: frame.minX, y: bottom - 1, width: frame.width, height: 1)) }
+        }
+    }
+
+    static let buttonPadding = 10.0
+    private static let buttonHeight = 24.0
+
+    private func drawButtonBoxes(at point: CGPoint) {
+        for line in textLineFragments {
+            line.attributedString.enumerateAttribute(.buttonBox, in: line.characterRange) { value, range, _ in
+                guard value != nil else { return }
+                let (start, end) = (line.locationForCharacter(at: range.lowerBound).x, line.locationForCharacter(at: range.upperBound).x)
+                let bounds = line.typographicBounds
+                let left = point.x + bounds.minX + start - Self.buttonPadding
+                let right = point.x + bounds.minX + (end > start ? end : bounds.width)
+                let frame = CGRect(x: left, y: point.y + bounds.midY - Self.buttonHeight / 2, width: max(0, right - left), height: Self.buttonHeight)
+                fill(.background, frame)
+                Tone.border.platform.setStroke()
+                PlatformPath.rounded(frame.insetBy(dx: 0.5, dy: 0.5), 0).stroke()
+            }
         }
     }
 
