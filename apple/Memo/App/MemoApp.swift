@@ -1,5 +1,6 @@
 import MemoKit
 import SwiftUI
+@preconcurrency import UserNotifications
 
 @main struct MemoApp: App {
     #if os(macOS)
@@ -27,15 +28,67 @@ import SwiftUI
     }
 }
 
-final class AppDelegate: NSObject {}
+/// Hears of notifications, which only a delegate does.
+final class AppDelegate: NSObject {
+    private func listen() { UNUserNotificationCenter.current().delegate = self }
+    private func take(_ token: Data) { if case .signedIn(let session)? = AppModel.current?.phase { session.alerts.take(token) } }
+}
 
 #if os(macOS)
     extension AppDelegate: NSApplicationDelegate {
+        func applicationDidFinishLaunching(_ notification: Notification) { listen() }
         func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+        func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) { take(deviceToken) }
+        func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) { Task { await AppModel.current?.hearSilentNews() } }
     }
 #else
-    extension AppDelegate: UIApplicationDelegate {}
+    extension AppDelegate: UIApplicationDelegate {
+        func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+            listen()
+            return true
+        }
+
+        func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) { take(deviceToken) }
+
+        func application(
+            _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+            fetchCompletionHandler finish: @escaping (UIBackgroundFetchResult) -> Void
+        ) {
+            Task {
+                await AppModel.current?.hearSilentNews()
+                finish(.newData)
+            }
+        }
+    }
 #endif
+
+extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
+    /// The user may be in another memo, so it shows in the app as well.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler show: @escaping (UNNotificationPresentationOptions) -> Void
+    ) { show([.banner, .list, .sound]) }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler finish: @escaping () -> Void) {
+        let about = response.notification.request.content.userInfo
+        if let act = AlertRoom.Act(rawValue: response.actionIdentifier), let scheduleId = about["scheduleId"] as? String {
+            Task {
+                await AppModel.current?.perform(act, on: scheduleId)
+                finish()
+            }
+            return
+        }
+        // The system finds a window for the address, or opens one.
+        let route = (about["pageId"] as? String).map { MemoRoute.page(PagePlace(pageId: $0)) } ?? .inbox
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier, let url = URL(string: "\(MemoRoute.scheme):\(route.address)") {
+            #if os(macOS)
+                NSWorkspace.shared.open(url)
+            #else
+                UIApplication.shared.open(url)
+            #endif
+        }
+        finish()
+    }
+}
 
 /// Everything in one window.
 struct RootView: View {
@@ -74,6 +127,7 @@ private struct SessionView: View {
     var body: some View {
         FloatingHost { MemoShell() }
             .modifier(LockWatch())
+            .modifier(AlertUpkeep())
             .environment(navigator)
             .onAppear {
                 if let dialog = Sample.dialog { navigator.dialog = dialog }

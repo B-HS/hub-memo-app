@@ -26,5 +26,20 @@
         "reason": "open your locked notes",
         "openFirst": "Open a locked note with the password once, and then turn this on.",
         "withFailed": "The key could not be kept on this device. Check that the device has a passcode."
+    },
+    "alerts": {
+        "here": "Notifications on this device",
+        "thisDevice": "This device",
+        "kind": "How it rings",
+        "kindHint": "From iOS 26.1 an alarm rings until you turn it off, even on a silent iPhone. Other devices show a notification.",
+        "kindOf": {
+            "notification": "Notification",
+            "alarm": "Alarm"
+        },
+        "status": {
+            "on": "Reminders and news arrive while the app is closed. Reminders ring without a connection too.",
+            "off": "The system asks whether you allow it when you turn this on.",
+            "denied": "Notifications of this app are blocked in the system settings. Allow them there to turn this on."
+        }
     }
 }

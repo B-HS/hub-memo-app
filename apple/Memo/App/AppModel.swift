@@ -9,6 +9,8 @@ import SwiftUI
     }
 
     static let group = "group.net.gumyo.memo"
+    /// For what the system starts by itself, such as a button of a notification.
+    private(set) static weak var current: AppModel?
 
     private(set) var phase = Phase.launching
     /// Why the user was signed out, or could not sign in.
@@ -25,6 +27,7 @@ import SwiftUI
         self.defaults = defaults
         language = defaults.string(forKey: DeviceKey.language).flatMap(Language.init) ?? .preferred
         theme = defaults.string(forKey: DeviceKey.theme).flatMap(Theme.init) ?? .system
+        Self.current = self
     }
 
     /// Begins with memos that are open already.
@@ -34,6 +37,21 @@ import SwiftUI
         language = defaults.string(forKey: DeviceKey.language).flatMap(Language.init) ?? .preferred
         theme = defaults.string(forKey: DeviceKey.theme).flatMap(Theme.init) ?? .system
         phase = .signedIn(session)
+        Self.current = self
+    }
+
+    /// Does what the user has pressed in a notification or an alarm. The app may have been started only for that.
+    func perform(_ act: AlertRoom.Act, on scheduleId: String) async {
+        await launch()
+        if case .signedIn(let session) = phase { await session.alerts.perform(act, on: scheduleId) }
+    }
+
+    /// The hub has woken the app, because something rings at another time than before.
+    func hearSilentNews() async {
+        await launch()
+        guard case .signedIn(let session) = phase else { return }
+        await session.store.sync()
+        await session.alerts.arm()
     }
 
     /// Where the memos of a user lie, for the app and its widgets.
@@ -83,6 +101,7 @@ import SwiftUI
     /// Signs out and deletes the memos of the user from this device.
     func signOut() async throws {
         guard case .signedIn(let session) = phase else { return }
+        await session.alerts.forget()
         try await hub.signOut()
         session.keyGuard.forget()
         hub.forgetSession()
@@ -110,6 +129,7 @@ import SwiftUI
     var fileNews = 0
     /// Opens the locked memos with a finger or a face.
     let keyGuard: KeyGuard
+    let alerts: AlertRoom
     let looks: DeviceLooks
     let smartLists: SmartLists
     let seen: SeenSources
@@ -138,6 +158,7 @@ import SwiftUI
         seen = SeenSources(store: store, hub: hub)
         sharing = SharingRoom(hub: hub)
         inbox = Inbox(hub: hub)
+        alerts = AlertRoom(hub: hub, store: store, inbox: inbox, defaults: defaults)
         asks = AskRoom(hub: hub)
         automations = AutomationRoom(hub: hub)
         webhooks = WebhookRoom(hub: hub)

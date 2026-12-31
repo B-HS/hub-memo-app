@@ -43,6 +43,7 @@ if [ "$kind" = mac ]; then
     take mac-over light /app/p/release -size 1360x860 -over trip
     take mac-rail light /app/p/release -size 1360x860 -memo-sidebar YES
     take mac-lock light /app/p/trip -size 1360x860 -dialog lock
+    take mac-settings-alerts light /app/settings/notifications -size 1360x860
     take mac-settings-lock light /app/settings/lock -size 1360x860
     take mac-search light /app/all -size 1360x860 -dialog search
     take mac-smart light /app/all -size 1360x860 -dialog smart

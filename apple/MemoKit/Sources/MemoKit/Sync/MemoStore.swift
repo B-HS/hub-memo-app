@@ -42,6 +42,10 @@ public struct MemoStoreDelays: Sendable {
     public private(set) var settings = MemoSettings()
     public private(set) var waitingCount = 0
     public private(set) var connection = Connection.online
+    /// Counts how often the hub has told that something rings at another time than before.
+    public private(set) var scheduleNews = 0
+    /// Up to which change of the hub this device has read.
+    public private(set) var changeSeq = 0
     /// The hub takes longer than usual.
     public private(set) var isSlow = false
 
@@ -271,6 +275,8 @@ public struct MemoStoreDelays: Sendable {
             let answer = try await api.readChanges(after: cursor)
             hasMore = answer.hasMore
             cursor = answer.nextCursor
+            changeSeq = Self.readSeq(answer.nextCursor) ?? knownSeq
+            if answer.hasSchedules { scheduleNews += 1 }
             let fromOthers = confirmed.take(answer.received, leaving: answer.leftSpaceIds)
             let pages = answer.parts.pages + fromOthers.pages
             knownIds.formUnion(pages.map(\.id))
@@ -379,6 +385,13 @@ public struct MemoStoreDelays: Sendable {
     public func sendEverything() async throws {
         await sync()
         if connection != .online { throw URLError(.notConnectedToInternet) }
+    }
+
+    /// The hub puts the number of the last change before everything else in its cursor.
+    private static func readSeq(_ cursor: String) -> Int? {
+        let text = cursor.replacing("-", with: "+").replacing("_", with: "/")
+        let data = Data(base64Encoded: text + String(repeating: "=", count: (4 - text.count % 4) % 4))
+        return data.flatMap { Int(String(decoding: $0.prefix { $0 != UInt8(ascii: ";") }, as: UTF8.self)) }
     }
 
     /// The number of the last change of the hub that this device has.

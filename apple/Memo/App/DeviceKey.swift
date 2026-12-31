@@ -18,6 +18,8 @@ enum DeviceKey {
     static let textScale = "memo-text-size"
     static let askModel = "memo-ask-model"
     static let opensWithBody = "memo-lock-biometry"
+    static let device = "memo-device-id"
+    static let refusesAlerts = "memo-alerts-off"
     static let exchangeRates = "memo-exchange-rates"
 }
 
