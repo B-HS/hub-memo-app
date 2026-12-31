@@ -55,7 +55,7 @@
             }
         }
 
-        private static func day(_ days: Int) -> JSON { .string(Day.adding(days, to: Day.today)) }
+        private nonisolated static func day(_ days: Int) -> JSON { .string(Day.adding(days, to: Day.today)) }
         private static func moment(_ minutes: Double) -> JSON { .string(Moment.write(Date(timeIntervalSinceNow: -minutes * 60))) }
 
         private static let events: [JSON] = {
