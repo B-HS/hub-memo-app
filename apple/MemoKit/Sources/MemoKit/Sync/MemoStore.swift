@@ -5,6 +5,7 @@ public struct MemoStoreDelays: Sendable {
     var retry = [5.0, 15, 30, 60]
     var body = BodyDelays()
     var live = LiveDelays()
+    var presence = PresenceDelays()
     var files = FileDelays()
     /// After the hub told of a change. What this device has sent itself is answered by then.
     var news = 1.5
@@ -61,6 +62,8 @@ public struct MemoStoreDelays: Sendable {
     private let delays: MemoStoreDelays
     private let bodies: BodyStore
     private let live: LiveListener
+    /// Who else is on the pages that are open.
+    public let presence: Presence
 
     @ObservationIgnored private var histories: [String: PageHistory] = [:]
     @ObservationIgnored private var confirmed: PageMap = [:]
@@ -102,7 +105,11 @@ public struct MemoStoreDelays: Sendable {
         bodies = BodyStore(api: api, database: database, delays: delays.body)
         files = FileStore(api: api, database: database, delays: delays.files)
         let clientId = UUID().uuidString.lowercased()
-        live = LiveListener(delays: delays.live) { api.listen(to: $0, clientId: clientId) }
+        let live = LiveListener(delays: delays.live) { api.listen(to: $0, clientId: clientId) }
+        self.live = live
+        presence = Presence(clientId: clientId, delays: delays.presence, isHearing: { [weak live] in live?.isHearing($0) ?? false }) {
+            (try? await api.sendPresence(clientId, on: $0, $1)) ?? 0
+        }
 
         bodies.getPage = { [weak self] in self?.confirmed[$0] }
         bodies.sync = { [weak self] in await self?.sync($0) }
@@ -111,6 +118,7 @@ public struct MemoStoreDelays: Sendable {
         bodies.onSent = { [weak self] in self?.learnSent($0, pageId: $1) }
         bodies.onRefused = { [weak self] in self?.onRefused($0) }
         live.onEvent = { [weak self] in self?.hear($0) }
+        live.onConnect = { [weak self] in self?.presence.handleConnect($0) }
         live.onLost = { [weak self] in
             guard let self else { return }
             Task { await self.sync() }
@@ -148,6 +156,9 @@ public struct MemoStoreDelays: Sendable {
         case .document(let pageId, let revision, let schemaVersion, let update):
             Task { await bodies.receiveLive(pageId, revision: revision, schemaVersion: schemaVersion, update: update) }
             return
+        case .presence(let userId, let clientId, let pageId, let state):
+            let peer = Peer(clientId: clientId, userId: userId, cursor: state.flatMap(Presence.readCursor))
+            return presence.hear(peer, on: pageId, hasLeft: state == nil)
         default: return onLiveEvent(event)
         }
         readNewsSoon()
@@ -466,6 +477,7 @@ public struct MemoStoreDelays: Sendable {
         isHidden = false
         guard isStarted else { return }
         live.wake()
+        presence.wake()
         files.wake()
         Task { await sync() }
     }
@@ -474,6 +486,7 @@ public struct MemoStoreDelays: Sendable {
     public func hide() async {
         isHidden = true
         live.pause()
+        presence.pause()
         await storing?.value
         await bodies.leaveVersions()
         await sync(.bodies)
@@ -482,6 +495,7 @@ public struct MemoStoreDelays: Sendable {
 
     public func stop() {
         isStarted = false
+        presence.stop()
         live.stop()
         bodies.stop()
         files.stop()

@@ -9,7 +9,7 @@ public struct CsvTable: Hashable, Sendable {
     private static let korean = String.Encoding(rawValue: 0x8000_0940)
 
     public let head: String
-    public let lines: [String]
+    public private(set) var lines: [String]
     public let separator: Character
 
     /// Reads a file that is in UTF-8 or comes from Excel on a Korean computer. `nil` for anything else.
@@ -72,5 +72,14 @@ public struct CsvTable: Hashable, Sendable {
             size += length
         }
         return pieces.map { (([head] + $0).joined(separator: "\n"), $0.count) }
+    }
+}
+
+extension CsvTable {
+    /// Lines without a word do not become rows.
+    var withoutEmptyLines: CsvTable {
+        var table = self
+        table.lines = lines.filter { cells($0).contains { !$0.allSatisfy(\.isWhitespace) } }
+        return table
     }
 }
