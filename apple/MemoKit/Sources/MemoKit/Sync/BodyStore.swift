@@ -32,32 +32,47 @@ import Observation
     @ObservationIgnored fileprivate let versionDelay = Delay()
     @ObservationIgnored fileprivate var onEdit: () -> Void = {}
     @ObservationIgnored private var held: [Data]?
-    @ObservationIgnored private var listeners: [UUID: (BodyChange?) -> Void] = [:]
+    @ObservationIgnored private var listeners: [UUID: (part: Body?, call: (BodyChange?) -> Void)] = [:]
 
     init(pageId: String) {
         self.pageId = pageId
         core = Self.empty
     }
 
+    /// A text that is only looked at, such as an earlier state of a memo.
+    public init(viewing core: Body, of pageId: String) {
+        self.pageId = pageId
+        self.core = core
+        status = .ready
+    }
+
     private static var empty: Body {
         do { return try Body.open(updates: []) } catch { fatalError("An empty text cannot be read: \(error)") }
     }
 
-    /// Calls `listener` with what has changed elsewhere, or with `nil` when everything is to be read again.
-    public func listen(_ id: UUID, _ listener: @escaping (BodyChange?) -> Void) { listeners[id] = listener }
+    /// Calls `listener` with what has changed elsewhere, or with `nil` when everything is to be read again. `part` is a cell or a column whose
+    /// lines the listener has. A part that is open goes on being the same `Body`.
+    public func listen(_ id: UUID, to part: Body? = nil, _ listener: @escaping (BodyChange?) -> Void) { listeners[id] = (part, listener) }
     public func stopListening(_ id: UUID) { listeners[id] = nil }
 
-    private func tell(_ change: BodyChange?, except id: UUID? = nil) {
-        for (listenerId, listener) in listeners where listenerId != id { listener(change) }
+    /// `change` is what is different in `part`. Everyone who has other lines finds out what is different in those.
+    private func tell(_ change: BodyChange, in part: Body?, except id: UUID? = nil) {
+        let whole = part == nil ? change : core.refresh()
+        for (listenerId, listener) in listeners where listenerId != id {
+            if listener.part === part { listener.call(change) } else {
+                let change = listener.part?.refresh() ?? whole
+                if change.splice != nil { listener.call(change) }
+            }
+        }
     }
 
-    /// Changes the text. The one who does so gets the change back, and the others hear of it.
+    /// Changes the text, or a part of it. The one who does so gets the change back, and the others hear of it.
     @discardableResult
-    public func edit(as id: UUID? = nil, _ work: (Body) throws -> BodyChange) rethrows -> BodyChange {
-        let change = try work(core)
+    public func edit(_ part: Body? = nil, as id: UUID? = nil, _ work: (Body) throws -> BodyChange) rethrows -> BodyChange {
+        let change = try work(part ?? core)
         guard let update = change.update else { return change }
         unstored.append(update)
-        tell(change, except: id)
+        tell(change, in: part, except: id)
         onEdit()
         return change
     }
@@ -78,7 +93,7 @@ import Observation
         for update in updates {
             do {
                 let change = try core.apply(update: update)
-                if change.splice != nil { tell(change) }
+                if change.splice != nil { tell(change, in: nil) }
             } catch {
                 Log.error("받은 본문을 읽지 못했다", error)
             }
@@ -90,7 +105,7 @@ import Observation
         core = Self.empty
         (revision, unstored, held, isVersionDue, refusal, status) = (0, [], nil, false, nil, .loading)
         versionDelay.cancel()
-        tell(nil)
+        for listener in listeners.values { listener.call(nil) }
     }
 }
 

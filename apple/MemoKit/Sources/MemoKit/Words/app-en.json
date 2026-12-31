@@ -1,6 +1,9 @@
 {
     "back": "Back",
     "forward": "Forward",
+    "settings": "Settings…",
+    "printFailed": "The memo could not be made ready to print. Try again.",
+    "openInWindow": "Open in a new window",
     "newWindow": "New Window",
     "login": {
         "account": "GitHub, Google account",
@@ -9,5 +12,8 @@
         "failed": "Could not sign you in",
         "networkFailed": "Could not reach the server. Check your network connection.",
         "tryAgainLater": "Please try again in a moment."
-    }
+    },
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "mapSearchHint": "Search sends the name you wrote to Apple Maps."
 }

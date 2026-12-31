@@ -59,6 +59,15 @@
         "allMemos": "すべてのメモ",
         "allTags": "すべてのタグ",
         "appDescription": "メモ、フォルダー、チェックリストを一か所にまとめるメモ帳",
+        "appLogin": {
+            "title": "メモアプリにログイン",
+            "description": "このブラウザで使っているアカウントでメモアプリに入ります。",
+            "hint": "メモアプリをこのアカウントで開きます。別のアカウントを使うには、ログアウトしてもう一度ログインしてください。",
+            "open": "メモアプリを開く",
+            "failed": "アプリを開くコードを受け取れませんでした。接続を確認して、もう一度お試しください。",
+            "brokenTitle": "アプリからやり直してください",
+            "brokenDescription": "アプリが送る値がアドレスにありません。メモアプリでもう一度ログインを選んでください。"
+        },
         "archive": "アーカイブ",
         "archiveEmptyDescription": "削除せずに一覧から片付けたいメモやフォルダをアーカイブできます。",
         "archiveEmptyTitle": "アーカイブはありません",
@@ -156,6 +165,7 @@
         "blockMoveUp": "上へ移動",
         "blockName": {
             "blockquote": "引用",
+            "articleQuote": "ブックマークから引用",
             "bookmark": "ブックマーク",
             "bulletList": "リスト",
             "codeBlock": "コード",
@@ -1495,7 +1505,6 @@
             "accessGranted": "アクセスのリクエストが承認されました",
             "automation": "オートメーション {name}: {text}",
             "automationFailed": "オートメーションが失敗しました: {name}",
-            "webhook": "届かないためオフになりました。アドレスを確認してください。",
             "other": "新しいお知らせがあります"
         },
         "reminderComplete": "完了",
@@ -1521,7 +1530,6 @@
             "access_request": "権限のリクエスト",
             "assigned": "担当の割り当て",
             "automation": "自動化",
-            "webhook": "Webhookがオフになりました",
             "test": "テスト通知が届きました",
             "other": "新しいお知らせ"
         },
@@ -3202,5 +3210,20 @@
         "themeDark": "ダーク",
         "themeLight": "ライト",
         "themeSystem": "システム"
+    },
+    "articlePicker": {
+        "title": "ブックマークから引用",
+        "description": "trend でブックマークした記事をカードとして入れます。",
+        "search": "ブックマークを探す",
+        "empty": "ブックマークした記事がありません。先に trend でブックマークしてください。",
+        "none": "一致するブックマークがありません。",
+        "failed": "記事を読み込めませんでした。接続を確認してもう一度お試しください。",
+        "loadFailed": "ブックマークを読み込めませんでした",
+        "moreFailed": "続きのブックマークを読み込めませんでした",
+        "loadHint": "接続を確認してもう一度お試しください。",
+        "retry": "再試行",
+        "more": "もっと見る",
+        "loading": "読み込み中",
+        "end": "最後のブックマークです"
     }
 }

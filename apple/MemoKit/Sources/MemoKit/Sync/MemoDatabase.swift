@@ -253,6 +253,75 @@ public actor MemoDatabase {
         }
     }
 
+    // MARK: - Files
+
+    private static let keptFiles = 400
+    private var filesFolder: URL { folder.appending(path: "files", directoryHint: .isDirectory) }
+
+    /// The file and where its content is, and notes that it was used.
+    func readFile(_ id: String) throws -> (file: StoredFile, url: URL)? {
+        let database = try open()
+        guard let file: StoredFile = try database.read("SELECT content FROM files WHERE id = ?", [.text(id)], { $0.data(0) }).first.flatMap(Self.decode)
+        else { return nil }
+        let url = filesFolder.appending(path: file.fileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        try database.run("UPDATE files SET usedAt = ? WHERE id = ?", [.integer(Int(Date().timeIntervalSince1970)), .text(id)])
+        return (file, url)
+    }
+
+    /// Stores a file. The ones of the hub that were not used for the longest time go when there are too many.
+    func keep(_ file: StoredFile, _ content: NewFile.Content, isMoved: Bool = false) throws -> URL {
+        let database = try open()
+        try FileManager.default.createDirectory(at: filesFolder, withIntermediateDirectories: true)
+        let url = filesFolder.appending(path: file.fileName)
+        if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+        switch content {
+        case .data(let data): try data.write(to: url, options: .atomic)
+        case .file(let source) where isMoved: try FileManager.default.moveItem(at: source, to: url)
+        case .file(let source): try FileManager.default.copyItem(at: source, to: url)
+        }
+        try write(file, in: database)
+        let old: [String] = try database.read(
+            "SELECT id FROM files WHERE isWaiting = 0 ORDER BY usedAt DESC LIMIT -1 OFFSET ?", [.integer(Self.keptFiles)]) { $0.text(0) }
+        try removeFiles(old)
+        return url
+    }
+
+    private func write(_ file: StoredFile, in database: SQLite) throws {
+        try database.run(
+            "INSERT OR REPLACE INTO files (id, isWaiting, usedAt, content) VALUES (?, ?, ?, ?)",
+            [.text(file.id), .integer(file.isWaiting ? 1 : 0), .integer(Int(Date().timeIntervalSince1970)), Self.encode(file)])
+    }
+
+    func listWaitingFiles() throws -> [String] {
+        try open().read("SELECT id FROM files WHERE isWaiting = 1 ORDER BY usedAt, id") { $0.text(0) }
+    }
+
+    /// The hub has the content now. A large one can go, unless it is on the screen, and then goes with the next ones.
+    func markSent(_ id: String) throws {
+        guard var (file, _) = try readFile(id) else { return }
+        file.isWaiting = false
+        try write(file, in: open())
+    }
+
+    /// Deletes the copies of files that the hub has as well.
+    func removeFiles(_ ids: [String]) throws {
+        let database = try open()
+        for id in ids {
+            guard let file: StoredFile = try database.read("SELECT content FROM files WHERE id = ? AND isWaiting = 0", [.text(id)], { $0.data(0) }).first
+                .flatMap(Self.decode)
+            else { continue }
+            try database.run("DELETE FROM files WHERE id = ?", [.text(id)])
+            try? FileManager.default.removeItem(at: filesFolder.appending(path: file.fileName))
+        }
+    }
+
+    /// Large files that the hub has as well do not stay.
+    func removeLargeFiles() throws {
+        let files: [StoredFile] = try open().read("SELECT content FROM files WHERE isWaiting = 0") { $0.data(0) }.compactMap(Self.decode)
+        try removeFiles(files.filter { !$0.info.isKept }.map(\.id))
+    }
+
     // MARK: - Other things
 
     func readVault() throws -> JSON? { try Self.note(.vault, in: open()) }
