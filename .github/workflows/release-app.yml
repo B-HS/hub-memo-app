@@ -42,4 +42,4 @@ jobs:
                   DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
                   DEVELOPER_ID_PASSWORD: ${{ secrets.DEVELOPER_ID_PASSWORD }}
                   MEMO_RELEASE_TOKEN: ${{ secrets.MEMO_RELEASE_TOKEN }}
-              run: for platform in $PLATFORMS; do apple/scripts/release.sh "$platform" "$BUILD"; done
+              run: for platform in $PLATFORMS; do apple/scripts/release.sh "$platform" "$((BUILD + 100))"; done

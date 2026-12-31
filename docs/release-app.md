@@ -4,7 +4,7 @@ App Store와 TestFlight는 쓰지 않는다. iPhone은 Ad Hoc(등록한 기기�
 
 ## 순서
 
-1. 앱의 버전을 올릴 때는 `apple/Memo.xcodeproj`의 `MARKETING_VERSION`을 바꾼다. 빌드 번호는 Actions의 실행 번호라서 고칠 것이 없다.
+1. 앱의 버전을 올릴 때는 `apple/Memo.xcodeproj`의 `MARKETING_VERSION`을 바꾼다. 빌드 번호는 Actions의 실행 번호에 100을 더한 값이라서 고칠 것이 없다. Mac에서 직접 만들어 먼저 올린 번호(1부터)와 겹치면 hub가 거절하기 때문이다.
 2. Actions > **Release the app** > Run workflow. iPhone과 Mac을 차례로 만든다. 하나만 만들 수도 있다.
 3. 메모 웹의 설정 > 앱에서 설치한다. iPhone은 Safari로 열어야 설치를 묻는다.
 
