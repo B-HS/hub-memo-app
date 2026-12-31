@@ -38,7 +38,6 @@ jobs:
                   swift --version
             - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
             - run: apple/scripts/core-linux.sh
-            - run: swift test --package-path apple/MemoKit
+            - run: swift test --package-path apple/MemoKit -Xlinker -L"$LD_LIBRARY_PATH"
               env:
-                  LIBRARY_PATH: ${{ github.workspace }}/target/release
                   LD_LIBRARY_PATH: ${{ github.workspace }}/target/release
