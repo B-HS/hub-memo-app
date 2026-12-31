@@ -3,17 +3,20 @@
 set -eu
 export TZ=Asia/Seoul SIMCTL_CHILD_TZ=Asia/Seoul
 kind=$1 app=$2 out=$3
+# Only the pictures whose name has this in it.
+only=${PICTURES:-.} device=${DEVICE:-booted}
 mkdir -p "$out"
 
 take() {
     name=$1 theme=$2 address=$3
     shift 3
+    echo "$name" | grep -qE "$only" || return 0
     if [ "$kind" = mac ]; then
         perl -e 'alarm 25; exec @ARGV' "$app/Contents/MacOS/Memo" -sample YES -open "$address" -memo-theme "$theme" -memo-locale ko -picture "$out/$name.png" "$@" || echo "no picture: $name"
     else
-        xcrun simctl launch --terminate-running-process booted net.gumyo.memo -sample YES -open "$address" -memo-theme "$theme" -memo-locale ko "$@"
+        xcrun simctl launch --terminate-running-process "$device" net.gumyo.memo -sample YES -open "$address" -memo-theme "$theme" -memo-locale ko "$@"
         sleep 4
-        xcrun simctl io booted screenshot "$out/$name.png"
+        xcrun simctl io "$device" screenshot "$out/$name.png"
     fi
 }
 
