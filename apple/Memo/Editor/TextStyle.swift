@@ -260,18 +260,34 @@ private struct StyleBox: View {
     }
 
     private var fields: some View {
-        let style = editor.state.style
-        return VStack(alignment: .leading, spacing: 16) {
-            ColorRow(label: words("style.ink"), noneLabel: words("style.default"), value: style.ink) { editor.setLetters("color", $0?.rawValue) }
-            ColorRow(label: words("format.highlight"), noneLabel: words("style.none"), value: style.marker) { editor.setMarker($0) }
-            ColorRow(label: words("style.paint"), noneLabel: words("style.none"), value: style.paint) { editor.setPaint($0) }
-            field("style.font", style.font, fonts) { editor.setLetters("fontFamily", $0) }
-            field("style.size", style.size, sizes) { editor.setLetters("fontSize", $0) }
-            field("style.align", style.align, aligns) { editor.setLine("textAlign", $0) }
-            field("style.direction", style.direction, directions) { editor.setLine("dir", $0) }
-            if let list = style.list { field("style.list", style.listStyle, signs(of: list)) { editor.setListStyle($0) } }
+        VStack(alignment: .leading, spacing: 16) {
+            colors
+            letters
+            lines
         }
         .padding(12)
+    }
+
+    @ViewBuilder private var colors: some View {
+        let style = editor.state.style
+        ColorRow(label: words("style.ink"), noneLabel: words("style.default"), value: style.ink) { (color: OptionColor?) in
+            editor.setLetters("color", color?.rawValue)
+        }
+        ColorRow(label: words("format.highlight"), noneLabel: words("style.none"), value: style.marker) { (color: OptionColor?) in editor.setMarker(color) }
+        ColorRow(label: words("style.paint"), noneLabel: words("style.none"), value: style.paint) { (color: OptionColor?) in editor.setPaint(color) }
+    }
+
+    @ViewBuilder private var letters: some View {
+        let style = editor.state.style
+        field("style.font", style.font, fonts) { (font: String?) in editor.setLetters("fontFamily", font) }
+        field("style.size", style.size, sizes) { (size: String?) in editor.setLetters("fontSize", size) }
+    }
+
+    @ViewBuilder private var lines: some View {
+        let style = editor.state.style
+        field("style.align", style.align, aligns) { (align: String?) in editor.setLine("textAlign", align) }
+        field("style.direction", style.direction, directions) { (direction: String?) in editor.setLine("dir", direction) }
+        if let list = style.list { field("style.list", style.listStyle, signs(of: list)) { (sign: String?) in editor.setListStyle(sign) } }
     }
 
     private func field(
