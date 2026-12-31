@@ -104,7 +104,7 @@ struct ViewContent: View {
         let step = view.view.type == .feed ? Self.feedStep : Self.step
         let limit = limits[key] ?? step
         let isTree = view.view.type != .gallery && view.view.type != .feed
-        let lines = rowLines(rows, relation: isTree ? view.source.parentProperty : nil, foldedIds: session.foldedRows)
+        let lines = rowLines(rows, relation: isTree ? view.source.parentProperty : nil, foldedIds: Set(session.foldedRows))
         switch view.view.type {
         case .table: DatabaseTable(label: label, view: view, lines: lines, rows: rows, drag: drag, colors: colors, values: values)
         case .gallery: DatabaseGallery(view: view, shown: Array(rows.prefix(limit)), rows: rows, drag: drag, colors: colors)

@@ -61,7 +61,7 @@ struct GridWriting: Equatable {
 
         func updateNSView(_ view: GridTextView, context: Context) {
             view.rules = self
-            view.font = .memo(12, .regular, isMono ? .mono : .sans)
+            view.font = (isMono ? TextFace.mono : .sans).platformFont(12)
             view.textColor = Tone.ink.platform
             view.insertionPointColor = Tone.ink.platform
             view.backgroundColor = Tone.popover.platform

@@ -34,7 +34,7 @@ nonisolated enum ArtRequest: Hashable, Sendable {
 
     static let shared = ArtRoom()
     private static let limit = 500
-    /// Dots for each point. Pictures between letters are drawn by the text system, which leaves a page of a PDF out.
+    /// Dots for each point, which is enough for a printed page.
     private static let scale = 3.0
     private static let firstSize = CGSize(width: 1600, height: 1200)
 

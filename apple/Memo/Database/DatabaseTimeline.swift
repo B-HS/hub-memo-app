@@ -108,7 +108,7 @@ struct DatabaseTimeline: View {
         let texts = DayText(words: words)
         let parents = calendar.periodStarts(from: track.firstDay, length: track.length, parentUnit)
         return HStack(spacing: 0) {
-            if titleWidth > 0 { Tone.background.frame(width: titleWidth).overlay(alignment: .trailing) { Hairline(isVertical: true) }.sticksToSide().zIndex(1) }
+            if titleWidth > 0 { Rectangle().fill(.background).frame(width: titleWidth).overlay(alignment: .trailing) { Hairline(isVertical: true) }.sticksToSide().zIndex(1) }
             ZStack(alignment: .topLeading) {
                 ForEach(Array(parents.enumerated()), id: \.element) { index, day in
                     let end = index + 1 < parents.count ? track.offset(parents[index + 1]) : track.width

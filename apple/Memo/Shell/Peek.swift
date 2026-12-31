@@ -9,7 +9,7 @@ struct Peek: Equatable {
     let place: Place
 
     /// Below this there is no room for another column.
-    static let minWidth = 1024.0
+    nonisolated static let minWidth = 1024.0
     static let maxWidth = 576.0
 }
 

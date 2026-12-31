@@ -64,6 +64,8 @@ enum Sample {
                 for (page, body) in pages {
                     if let body { await hub.put(page, body) } else { await hub.put(page) }
                 }
+                for row in SampleDatabase.rows(makeRow) { await hub.put(row, makeBody(row.id == "row-books" ? [("taskList!", "소설"), ("taskList", "요리책"), ("taskList", "사진첩")] : [("paragraph", "")])) }
+                await hub.put(SampleDatabase.structure)
                 for (version, body) in versions { await hub.put(version, body, of: "trip") }
                 await hub.put(MemoActivity(kind: .renamed, userName: "김메모", at: moment(daysAgo: 0, hour: 6)), of: "trip")
                 await session.store.start()
@@ -159,8 +161,14 @@ enum Sample {
             return page
         }
 
+        private static func makeRow(_ id: String, _ title: String, _ position: String, _ values: [String: JSON]) -> MemoPage {
+            page(id, title, in: SampleDatabase.id, at: position, daysAgo: 1) { ($0.sourceId, $0.values) = (SampleDatabase.rowSourceId, values) }
+        }
+
         private static var pages: [(MemoPage, Body?)] {
             [
+                (page(SampleDatabase.id, "이사 준비", .database, in: "home", at: "n", symbol: "table-2"), nil),
+                (page("move-memo", "이사 메모", in: "home", at: "o", daysAgo: 1), makeBlocks(SampleDatabase.blocks)),
                 (page("work", "회사", .folder, at: "V", symbol: "briefcase", color: .blue), nil),
                 (page("meetings", "회의", .folder, in: "work", at: "V"), nil),
                 (page("home", "집", .folder, at: "k", symbol: "house", color: .orange), nil),

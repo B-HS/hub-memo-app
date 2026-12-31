@@ -256,39 +256,6 @@ private struct VerificationForm: View {
     private func verify(_ day: String?) { onChange(.verification(RowVerification(until: day, by: store.userId, at: Moment.now))) }
 }
 
-/// A field that opens a calendar to choose a day in.
-struct DayBox: View {
-    let label: String
-    let day: String?
-    let onChange: (String) -> Void
-    @State private var isOpen = false
-
-    var body: some View {
-        Button { isOpen.toggle() } label: {
-            HStack(spacing: 8) {
-                Text(verbatim: day.map(Moment.brief(day:)) ?? label).text(.xs, .regular, day == nil ? .sans : .mono).lineLimit(1)
-                    .foregroundStyle(day == nil ? Tone.mutedInk : .ink)
-                Spacer(minLength: 0)
-                Icon(.calendar, size: 14).foregroundStyle(.mutedInk)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 32)
-            .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(isOpen ? Tone.ring : .field) }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityValue(day ?? "")
-        .box(isPresented: $isOpen) {
-            MonthCalendar(selected: day) { day in
-                isOpen = false
-                onChange(day)
-            }
-            .frame(width: 256)
-        }
-    }
-}
-
 /// The files of a cell. A new one shows up when it has arrived at the hub.
 private struct FileListForm: View {
     let rowId: String

@@ -51,6 +51,14 @@ if [ "$kind" = mac ]; then
     take mac-settings light /app/settings/general -size 1360x860
     take mac-settings-dark dark /app/settings/writing -size 1360x860
     take mac-connect light /app/settings/connect -size 1360x1000
+    for view in table board calendar timeline gallery list chart feed form dashboard; do
+        take "mac-db-$view" light "/app/p/moving?view=view-$view" -size 1360x860
+    done
+    take mac-db-dark dark "/app/p/moving?view=view-board" -size 1360x860
+    take mac-db-row light "/app/p/moving?view=view-table&row=row-books" -size 1500x860
+    take mac-db-page light /app/p/row-books -size 1500x860
+    take mac-db-memo light /app/p/move-memo -size 1360x1000
+    take mac-tasks light /app/tasks -size 1360x860
 else
     take "$4-home" light /app
     take "$4-list" light /app/all
@@ -68,4 +76,11 @@ else
     take "$4-general" light /app/settings/general
     take "$4-attachments" light /app/files
     take "$4-library" light /app/library
+    take "$4-db-table" light /app/p/moving
+    take "$4-db-board" light "/app/p/moving?view=view-board"
+    take "$4-db-calendar" light "/app/p/moving?view=view-calendar"
+    take "$4-db-form" light "/app/p/moving?view=view-form"
+    take "$4-db-row" light /app/p/row-books
+    take "$4-db-memo" light /app/p/move-memo
+    take "$4-tasks" light /app/tasks
 fi

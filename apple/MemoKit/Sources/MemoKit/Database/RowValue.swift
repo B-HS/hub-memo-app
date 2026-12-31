@@ -144,7 +144,7 @@ public indirect enum MadeValue: Hashable, Sendable {
     case text(String), number(Double), checkbox(Bool), date(MemoDate), person(String), page(String)
     case list([MadeValue])
 
-    init?(_ json: JSON) {
+    public init?(_ json: JSON) {
         guard let (key, value) = json.object?.first else { return nil }
         let found: MadeValue? = switch key {
         case "text": value.string.map(MadeValue.text)

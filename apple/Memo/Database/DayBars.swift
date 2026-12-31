@@ -53,7 +53,7 @@ struct BarFrame<Content: View>: View {
         }
         .onTapGesture(perform: onPress)
         .actionMenu(actions)
-        .modifier(BarDragging(kind: .move, bar: self))
+        .modifier(dragging(.move))
         .overlay(alignment: .leading) { if isStart { handle(.start) } }
         .overlay(alignment: .trailing) { if isEnd { handle(.end) } }
         .frame(height: Self.height)
@@ -78,33 +78,38 @@ struct BarFrame<Content: View>: View {
         .allowsHitTesting(false)
     }
 
+    private func dragging(_ kind: BarChange.Kind) -> BarDragging { BarDragging(kind: kind, id: id, drag: drag, finder: finder, onMove: onMove) }
+
     @ViewBuilder private func handle(_ kind: BarChange.Kind) -> some View {
         if onMove != nil, !Platform.isTouched {
-            Hovering { Rectangle().fill($0 ? Tone.ink.faded(0.2) : .clear).contentShape(.rect) }.frame(width: 6).resizePointer().modifier(BarDragging(kind: kind, bar: self))
+            Hovering { Rectangle().fill($0 ? Tone.ink.faded(0.2) : .clear).contentShape(.rect) }.frame(width: 6).resizePointer().modifier(dragging(kind))
         }
     }
+}
 
-    /// Fingers scroll, so they have the menu for this.
-    private struct BarDragging: ViewModifier {
-        let kind: BarChange.Kind
-        let bar: BarFrame
+/// Moves a bar, or one end of it. Fingers scroll, so they have the menu for this.
+private struct BarDragging: ViewModifier {
+    let kind: BarChange.Kind
+    let id: String
+    let drag: BarDrag
+    let finder: DayFinder?
+    let onMove: ((BarChange) -> Void)?
 
-        func body(content: Content) -> some View {
-            if let onMove = bar.onMove, let finder = bar.finder, !Platform.isTouched {
-                content.highPriorityGesture(
-                    DragGesture(minimumDistance: 4, coordinateSpace: .named(finder.space))
-                        .onChanged { move in
-                            guard let from = finder.day(move.startLocation), let to = finder.day(move.location) else { return }
-                            (bar.drag.id, bar.drag.change) = (bar.id, BarChange(kind, days: to - from))
-                        }
-                        .onEnded { _ in
-                            let change = bar.drag.change
-                            (bar.drag.id, bar.drag.change) = (nil, nil)
-                            if let change, change.days != 0 { onMove(change) }
-                        })
-            } else {
-                content
-            }
+    func body(content: Content) -> some View {
+        if let onMove, let finder, !Platform.isTouched {
+            content.highPriorityGesture(
+                DragGesture(minimumDistance: 4, coordinateSpace: .named(finder.space))
+                    .onChanged { move in
+                        guard let from = finder.day(move.startLocation), let to = finder.day(move.location) else { return }
+                        (drag.id, drag.change) = (id, BarChange(kind, days: to - from))
+                    }
+                    .onEnded { _ in
+                        let change = drag.change
+                        (drag.id, drag.change) = (nil, nil)
+                        if let change, change.days != 0 { onMove(change) }
+                    })
+        } else {
+            content
         }
     }
 }
@@ -315,12 +320,13 @@ struct RowBarView: View {
     @Environment(\.words) private var words
 
     private var canMove: Bool { !view.isReadOnly && dates.canMove }
+    private var fill: Tone { color?.rowFill ?? (isBeside ? Tone.mutedInk.faded(0.4) : Tone.card) }
     private var properties: [MemoProperty] { planeSize.width < 640 ? [] : view.properties.filter { $0.id != dates.start.id && $0.id != dates.end?.id && page.value(of: $0) != nil } }
 
     var body: some View {
         BarFrame(
-            drag: drag, id: page.id, isStart: isStart, isEnd: isEnd, isOpened: page.id == view.openedRowId, fill: color?.rowFill ?? (isBeside ? .mutedInk.faded(0.4) : .card),
-            line: isBeside && color == nil ? .mutedInk : .border, actions: { listActions() }, onPress: { view.onRowOpen(page.id) }, onMove: canMove ? move : nil
+            drag: drag, id: page.id, isStart: isStart, isEnd: isEnd, isOpened: page.id == view.openedRowId, fill: fill,
+            line: isBeside && color == nil ? Tone.mutedInk : .border, actions: listActions, onPress: { view.onRowOpen(page.id) }, onMove: canMove ? { move($0) } : nil
         ) { isHovered in
             if isBeside {
                 Color.clear.overlay(alignment: .leading) { GeometryReader { room in label(isHovered).fixedSize().frame(height: room.size.height).offset(x: room.size.width) } }

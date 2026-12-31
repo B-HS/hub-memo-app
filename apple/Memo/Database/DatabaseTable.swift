@@ -475,7 +475,7 @@ struct DatabaseTable: View {
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    Tone.background.frame(width: Self.checkWidth)
+                    Rectangle().fill(.background).frame(width: Self.checkWidth)
                     if let first = columns.first { cell(first) }
                 }
                 .sticksToSide(isFrozen)

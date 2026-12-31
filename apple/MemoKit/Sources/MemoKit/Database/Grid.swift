@@ -30,6 +30,11 @@ public struct GridBounds: Hashable, Sendable {
     public var rows: ClosedRange<Int>
     public var columns: ClosedRange<Int>
 
+    public init(rows: ClosedRange<Int>, columns: ClosedRange<Int>) {
+        self.rows = rows
+        self.columns = columns
+    }
+
     public func contains(_ row: Int, _ column: Int) -> Bool { rows.contains(row) && columns.contains(column) }
 }
 

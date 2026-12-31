@@ -7,6 +7,8 @@
         private var files: [String: (info: FileInfo, content: URL)] = [:]
         public private(set) var pages: PageMap = [:]
         var bodies: [String: (body: Body, revision: Int)] = [:]
+        private var structure = MemoStructure()
+        private var structureSeq = 0
         var seq = 0
         var settings = MemoSettings()
         var isAway = false
@@ -30,6 +32,13 @@
             var page = page
             page.seq = seq
             pages[page.id] = page
+            tell(.changed(seq: seq))
+        }
+
+        /// Keeps the databases with their views. They are answered as a whole when one of them is new.
+        public func put(_ structure: MemoStructure) {
+            seq += 1
+            (self.structure, structureSeq) = (structure, seq)
             tell(.changed(seq: seq))
         }
 
@@ -87,6 +96,7 @@
             let json: JSON = [
                 "pages": try JSON(encoding: Array(part)), "values": .object(try Dictionary(part.map { ($0.id, try JSON(encoding: $0.values)) }) { $1 }),
                 "deleted": .array(gone.map { ["entity": "page", "id": .string($0.id)] }),
+                "sources": known < structureSeq ? .array(structure.sources.map(\.raw)) : [], "views": known < structureSeq ? .array(structure.views.map(\.raw)) : [],
                 "nextCursor": .string("\(hasMore ? part.last!.seq : seq)"), "hasMore": .bool(hasMore),
             ]
             return try json.read() ?? { throw HubError.invalidResponse }()

@@ -73,7 +73,7 @@ struct FormBarButtons: View {
 /// What a form asks, beside what those see who answer it. Where there is no room for both, the user goes from one to the other.
 struct FormPane: View {
     private static let editorWidth = 384.0
-    private static let minWidthForBoth = 768.0
+    private nonisolated static let minWidthForBoth = 768.0
 
     let source: MemoSource
     let view: MemoView

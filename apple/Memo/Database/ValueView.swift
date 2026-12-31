@@ -2,7 +2,7 @@ import MemoKit
 import SwiftUI
 
 extension PropertyType {
-    var icon: IconName {
+    nonisolated var icon: IconName {
         switch self {
         case .title: .type
         case .text: .text
@@ -31,11 +31,11 @@ extension PropertyType {
 
 extension MemoProperty {
     /// What a rollup or a formula comes to looks like the property that it is.
-    var icon: IconName { (madeBy ?? type)?.icon ?? .text }
+    nonisolated var icon: IconName { (madeBy ?? type)?.icon ?? .text }
 }
 
 extension ViewType {
-    var icon: IconName {
+    nonisolated var icon: IconName {
         switch self {
         case .table: .table2
         case .board: .columns3
@@ -60,7 +60,7 @@ extension OptionColor {
 /// A small name in a frame. It gets shorter where there is less room.
 private struct Chip<Mark: View>: View {
     let name: String
-    var maxWidth: Double? = nil
+    var maxWidth: CGFloat? = nil
     @ViewBuilder let mark: () -> Mark
 
     var body: some View {

@@ -26,7 +26,7 @@ private struct DashboardCommands {
 /// Several views of a database on one screen, with conditions that hold for all of them.
 struct DashboardPane: View {
     private static let gap = 12.0
-    private static let space = "dashboard"
+    private nonisolated static let space = "dashboard"
 
     let dashboard: MemoView
     /// The tabs of the database.

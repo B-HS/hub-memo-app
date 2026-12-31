@@ -58,36 +58,38 @@ nonisolated final class InlineLabel: NSTextAttachment {
 
     private var padding: Double { isBoxed ? 4 : 0 }
 
-    override func attachmentBounds(
-        for attributes: [NSAttributedString.Key: Any], location: any NSTextLocation, textContainer: NSTextContainer?, proposedLineFragment: CGRect,
-        position: CGPoint
-    ) -> CGRect {
+    /// The room that it takes, from the line that the letters stand on.
+    var room: CGRect {
         if let art { return CGRect(x: 0, y: -art.depth, width: art.size.width, height: art.size.height) }
         let size = text.size()
         let height = isBoxed ? 18 : ceil(size.height)
         return CGRect(x: 0, y: font.descender - (height - size.height) / 2, width: ceil(size.width) + 2 * padding + bellWidth, height: height)
     }
 
+    func draw(in rect: CGRect) {
+        if let art { return art.draw(in: rect) }
+        if isBoxed {
+            Tone.muted.platform.setFill()
+            PlatformPath.rounded(rect, 2).fill()
+        }
+        text.draw(at: CGPoint(x: rect.minX + padding, y: rect.minY + (rect.height - text.size().height) / 2))
+        if hasBell { Self.drawBell(in: CGRect(x: rect.maxX - padding - 12, y: rect.midY - 6, width: 12, height: 12)) }
+    }
+
+    override func attachmentBounds(
+        for attributes: [NSAttributedString.Key: Any], location: any NSTextLocation, textContainer: NSTextContainer?, proposedLineFragment: CGRect,
+        position: CGPoint
+    ) -> CGRect { room }
+
     override func image(
         for bounds: CGRect, attributes: [NSAttributedString.Key: Any], location: any NSTextLocation, textContainer: NSTextContainer?
     ) -> PlatformImage? {
-        if let art { return art.image }
-        let text = text
-        let draw = { [isBoxed, padding, hasBell] (rect: CGRect) in
-            if isBoxed {
-                Tone.muted.platform.setFill()
-                PlatformPath.rounded(rect, 2).fill()
-            }
-            text.draw(at: CGPoint(x: padding, y: (rect.height - text.size().height) / 2))
-            if hasBell { Self.drawBell(in: CGRect(x: rect.maxX - padding - 12, y: (rect.height - 12) / 2, width: 12, height: 12)) }
-        }
         #if os(macOS)
-            return NSImage(size: bounds.size, flipped: true) { rect in
-                draw(rect)
-                return true
-            }
+            // The line draws it.
+            return NSImage(size: bounds.size)
         #else
-            return UIGraphicsImageRenderer(size: bounds.size).image { _ in draw(CGRect(origin: .zero, size: bounds.size)) }
+            if let art { return art.image }
+            return UIGraphicsImageRenderer(size: bounds.size).image { _ in draw(in: CGRect(origin: .zero, size: bounds.size)) }
         #endif
     }
 }

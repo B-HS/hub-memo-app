@@ -561,7 +561,7 @@ private struct BarChart: View {
         ZStack(alignment: .topLeading) {
             ForEach(Array(drawing.lines.enumerated()), id: \.offset) { _, line in
                 VerticalLine().stroke(line.tone, style: StrokeStyle(lineWidth: 1, dash: [3, 3])).frame(width: 1).offset(x: x(line.value))
-                Text(verbatim: line.text).text(.xxs).monospacedDigit().fixedSize().padding(.horizontal, 4).background(.background.faded(0.8)).frame(width: 0, alignment: .trailing).offset(x: x(line.value), y: -20)
+                Text(verbatim: line.text).text(.xxs).monospacedDigit().fixedSize().padding(.horizontal, 4).background(Tone.background.faded(0.8)).frame(width: 0, alignment: .trailing).offset(x: x(line.value), y: -20)
             }
         }
         .frame(maxHeight: .infinity)

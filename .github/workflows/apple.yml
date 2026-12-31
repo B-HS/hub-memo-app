@@ -65,7 +65,7 @@ jobs:
                   xcrun simctl spawn "$id" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
                   xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100
                   xcodebuild test-without-building $FLAGS -destination "id=$id" > test-phone.log 2>&1 || failed=1
-                  grep -E '✘|✔|error:|Fatal|Test run' test-phone.log | sort -u | head -80
+                  grep -E '✘|✔|↳|error:|Fatal|Test run' test-phone.log | sort -u | cut -c1-600 | head -90
                   exit ${failed:-0}
             - name: Pictures on the phone
               if: github.event_name == 'push' && steps.phone.outcome == 'success'

@@ -67,7 +67,7 @@ extension View {
         _ drag: RowDrag, id: String, accepts: @escaping (RowDrag.Origin) -> Bool, isAfter: @escaping (CGPoint) -> Bool = { _ in false },
         onDrop: @escaping (RowDrag.Origin) -> Void
     ) -> some View {
-        onDrop(of: [DraggedPages.type], delegate: RowDropDelegate(id: id, drag: drag, accepts: accepts, isAfter: isAfter, onDrop: onDrop))
+        self.onDrop(of: [DraggedPages.type], delegate: RowDropDelegate(id: id, drag: drag, accepts: accepts, isAfter: isAfter, onDrop: onDrop))
     }
 
     /// Lets a row change its place among its neighbors. A line shows on which side it would go.
