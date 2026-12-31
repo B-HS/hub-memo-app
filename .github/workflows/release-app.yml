@@ -1,0 +1,45 @@
+name: Release the app
+
+# 직접 실행하면 앱을 만들고 서명해 hub 에 올린다. 설치는 메모 웹의 설정 > 앱 에서 한다.
+# 열쇠를 넣는 곳은 docs/release-app.md 에 있다. Mac 의 1분은 Linux 의 10배라서 한 작업에서 차례로 만든다.
+on:
+    workflow_dispatch:
+        inputs:
+            platforms:
+                description: 만들 것
+                type: choice
+                options: [ios macos, ios, macos]
+                default: ios macos
+
+permissions:
+    contents: read
+
+concurrency:
+    group: release-app
+
+jobs:
+    app:
+        runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
+        timeout-minutes: 45
+        env:
+            RUSTUP_TOOLCHAIN: 1.100.1
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - run: rustup toolchain install 1.100.1 --profile minimal --target aarch64-apple-darwin --target aarch64-apple-ios
+            # 저장한 뒤 ~/.cargo 를 정리하므로 직접 연결한 Mac 에서는 쓰지 않는다.
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+              if: vars.MAC_RUNNER == ''
+            - run: apple/scripts/core-apple.sh aarch64-apple-darwin aarch64-apple-ios
+            - env:
+                  PLATFORMS: ${{ inputs.platforms }}
+                  BUILD: ${{ github.run_number }}
+                  ASC_KEY: ${{ secrets.ASC_KEY }}
+                  ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+                  ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+                  APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+                  DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+                  DEVELOPER_ID_PASSWORD: ${{ secrets.DEVELOPER_ID_PASSWORD }}
+                  MEMO_RELEASE_TOKEN: ${{ secrets.MEMO_RELEASE_TOKEN }}
+              run: for platform in $PLATFORMS; do apple/scripts/release.sh "$platform" "$BUILD"; done

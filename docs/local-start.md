@@ -68,6 +68,12 @@ apple/scripts/local.sh mac -sample YES
 | `MemoWidgets/`, `Memo/Alerts/WidgetFeed.swift`, `Shared/` | 위젯, 제어 센터 단추 | 시뮬레이터 홈 화면 |
 | `Memo/Intents/` | 단축어, Siri, Spotlight | 단축어 앱 |
 | `MemoShare/`, `Memo/App/HandoffBox.swift` | 공유 시트 | Safari에서 공유 |
+| `Memo/Audio/`, `Memo/Blocks/AudioBlock.swift` | 녹음, 받아쓰기, 이어 녹음, 요약과 회의록 | 본문에서 `/녹음`. 마이크와 음성 인식을 처음 쓸 때 묻는지 |
+| `Memo/Scan/`, `Memo/Files/CameraPicker.swift` | 문서 스캔. iPhone은 시스템의 스캐너, Mac은 사진이나 가까운 iPhone | 사진 `mac-scan` |
+| `Memo/Mac/` | 메뉴 막대, 어디서나 쓰는 단축키(⌃⌥N, ⌃⌥K), 서비스 메뉴, 창을 위에 두기(⌥⌘T) | 설정 > 일반의 "이 Mac" |
+| `Memo/Files/TextReader.swift`, `Memo/Transfer/RichTextFile.swift` | 사진과 PDF의 글자 찾기, RTF와 스티커 가져오기 | 사진의 메뉴에서 "글자 복사" |
+| `Memo/Place/` | 쓴 곳과 그때의 날씨(관리자만) | 사진 `mac-origin` |
+| `apple/scripts/release.sh`, `release-app.yml` | 서명해 hub에 올리기 | [release-app.md](./release-app.md) |
 | `Memo.xcodeproj` | 확장 두 개를 손으로 더했다 | Xcode에서 열리는지. 다른 대상의 파일을 함께 쓰는 곳은 `membershipExceptions` |
 
 오류가 날 만한 곳: Swift 6의 격리(시스템이 부르는 delegate, AppIntents의 형식은 `nonisolated`), iOS와 macOS 가운데 한쪽에만 있는 API.
@@ -84,16 +90,16 @@ apple/scripts/local.sh mac -sample YES
 - **공유 시트는 먼저 기기에 적는다.** 파일이 없으면 바로 hub로 보내고, 있으면 앱을 열 때 메모가 된다.
 - **배포는 iPhone Ad Hoc, Mac Developer ID.** App Store와 TestFlight는 쓰지 않는다.
 
-hub와의 약속은 프로젝트 파일 `memo-app-native/`에 있다: `hub-contract.md`(쓴 곳, 날씨), `origin.md`, `push.md`(푸시. hub 쪽은 아직 없다), `app-builds.md`(설치 파일 올리기), `trend-quote.md`.
+hub와의 약속은 프로젝트 파일 `memo-app-native/`에 있다: `hub-contract.md`(쓴 곳, 날씨), `origin.md`, `push.md`(푸시. b-hub 쪽은 따로 만들고 있으니 여기서 만들지 않는다), `app-builds.md`(설치 파일 올리기), `trend-quote.md`.
 
 ## 남은 일
 
 위에서부터 한다.
 
 1. 첫 빌드의 오류 고치기, 앱 안의 시험 통과시키기, 바뀐 화면의 사진 보기.
-2. 앱에만 있는 기능 가운데 남은 것은 [PROCESS.md](./PROCESS.md)의 묶음 5에 있다.
-3. 메모에 쓴 곳과 날씨 남기기(관리자만).
-4. 서명과 배포 작업(`release-app.yml`), 웹 설정의 "앱" 화면(gumyo.net), hub의 푸시(b-hub).
+2. 새 기능을 실제로 써 보며 고치기: 녹음과 받아쓰기, 문서 스캔, 메뉴 막대와 단축키, 쓴 곳과 날씨. 확인할 것은 [PROCESS.md](./PROCESS.md)의 묶음 5에 있다.
+3. 서명과 배포를 진짜 열쇠로 한 번 돌리기([release-app.md](./release-app.md)).
+4. 웹 설정의 "앱" 화면(gumyo.net). hub의 푸시(b-hub)는 다른 곳에서 만들고 있으니 여기서 만들지 않는다.
 5. b-hub의 `docs/memory/memo/fe-prd.md` 9절, `features.md` 6절, `parity.md`를 Swift와 Android 없음으로 고치기.
 6. 실제 기기에서 직접 써 보기: 로그인, 한글 입력, 끌어 옮기기, 잠금, 알림이 제시간에 오는지, 위젯.
 

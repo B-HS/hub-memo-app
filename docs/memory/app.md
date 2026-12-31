@@ -69,12 +69,27 @@
 - Option 을 누른 채 메모를 열면 지금 메모 옆이나 가운데의 창에 열린다(`Peek`). Mac 에서는 새 창으로도 연다.
 - 인쇄는 메모를 종이 폭으로 한 번 더 놓고 PDF 로 만든다(`PagePrinter`). 글자는 글자로, 블록은 그림으로 들어가고 누르는 단추는 빠진다.
 
+## 앱에만 있는 것
+
+- 확장은 둘이다: `MemoWidgets`(위젯, 제어 센터 단추)와 `MemoShare`(공유 시트). `Shared/` 를 함께 쓰고, `EXTENSION` 조건으로 앱에만 있는 부분을 뺀다. 앱과는 앱 그룹의 폴더로 주고받는다.
+- 위젯은 앱이 적어 둔 `widgets.json` 만 읽는다. 잠긴 메모의 글은 거기에 없다.
+- 공유 시트와 서비스 메뉴가 받은 것은 `Handoff` 로 먼저 기기에 적는다. hub 가 받은 뒤에 지우므로 연결이 없어도 잃지 않는다.
+- 리마인더는 `AlertPlan` 이 가까운 50개를 골라 기기에 건다. 새 소식은 hub 가 Apple 을 거쳐 보낸다.
+- 잠금의 열쇠는 이 기기의 키체인에만 두고, 여는 데 Touch ID 나 Face ID 를 묻는다(`KeyGuard`).
+- 녹음(`Recorder`)은 화면과 따로 돈다. 본문에는 처음부터 소리 블록이 있고, 끝나면 그 블록이 진짜 파일을 얻는다. 모든 녹음은 48kHz 한 채널의 AAC 라서 이어 붙일 수 있다. 소리와 받아쓰기는 `AVAudioEngine` 하나에서 함께 받는다.
+- 받아쓰기는 되는 언어면 기기에서만 한다. 안 되면 Apple 로 보내기 전에 묻는다. 잠긴 메모에서는 받아쓰지 않는다. hub 가 글을 평문으로 받기 때문이다.
+- 스캔은 iPhone 에서 시스템의 스캐너를, 그 밖에서는 `ScanDialog` 를 쓴다. 모서리는 Vision 이 찾고 펴는 것은 Core Image 가 한다.
+- 사진, 그림, 스캔, PDF 의 글자는 처음 보여 준 기기가 읽어 `memo_file.text` 로 보낸다(`TextReader`). 내 메모의 것만이고 잠긴 메모는 뺀다.
+- Mac 의 어디서나 쓰는 단축키는 Carbon 의 `RegisterEventHotKey` 다. 손쉬운 사용 권한 없이 되는 길이 이것뿐이다.
+- 쓴 곳(`origin`)과 날씨는 관리자만. 날씨는 앱이 켜져 있는 동안만 메모리에 둔다. iPhone 은 WeatherKit 에, Mac 은 hub 에 묻고, 날씨 옆에는 늘 Apple Weather 표시가 있다.
+
 ## 견본
 
 개발용 빌드에 `-sample YES` 을 주면 메모리에만 있는 hub 로 견본 메모를 연다. CI 는 이것으로 화면 사진을 찍는다(`apple/scripts/pictures.sh`). 배포용 빌드에는 들어가지 않는다.
 
 ## CI
 
-- macOS 러너는 Linux 의 열 배쯤 비싸다. PR 에서는 두 플랫폼의 빌드와 Mac 의 시험만 하고, `ci/` 로 시작하는 브랜치에 올리면 시뮬레이터의 시험과 화면 사진까지 한다.
+- macOS 러너는 Linux 의 열 배쯤 비싸다. 그래서 Mac 의 작업은 PR 이나 push 로 돌지 않고, 쌓은 PR 의 맨 위 브랜치에서 직접 한 번 실행한다. 저장소 변수 `MAC_RUNNER` 에 라벨을 넣으면 직접 연결한 Mac 이 대신한다.
+- 설치할 앱은 `release-app.yml` 이 만든다([release-app.md](../release-app.md)).
 - 사진은 `Print the pictures` 의 기록에 base64 로 남는다.
 - `MemoKit` 의 시험은 Linux 에서 한다. Apple 의 SDK 는 Mac 밖에서 쓸 수 없으므로 화면 코드는 Mac 러너에서만 빌드한다.
