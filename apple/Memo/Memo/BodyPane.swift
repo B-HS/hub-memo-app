@@ -76,7 +76,7 @@ struct BodyPane: View {
             content(page, canEdit: canEdit)
             if isWriting, let editor { BodyKeyboardBar(editor: editor) } else { foot(page) }
         }
-        .background(.background)
+        .background(Tone.background)
         .onChange(of: memoBody?.status, initial: true) { prepare(page) }
         .onChange(of: canEdit, initial: true) { editor?.isEditable = canEdit }
         .onChange(of: page.style, initial: true) { prepare(page) }

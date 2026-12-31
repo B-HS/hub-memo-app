@@ -97,7 +97,7 @@ struct MenuRows: View {
 
 /// What a menu stands in. A long one scrolls.
 struct MenuFrame<Items: View>: View {
-    var width: Double?
+    var width: CGFloat?
     @ViewBuilder let items: () -> Items
     @State private var height = 0.0
 
@@ -117,7 +117,7 @@ struct MenuFrame<Items: View>: View {
 struct BoxMenu<Items: View, Label: View>: View {
     var place = FloatingPlace.below
     var alignsEnd = true
-    var width: Double?
+    var width: CGFloat?
     @ViewBuilder let items: () -> Items
     @ViewBuilder let label: (Bool) -> Label
     @State private var isOpen = false

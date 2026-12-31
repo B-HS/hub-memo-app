@@ -247,7 +247,7 @@ struct LineStyler {
         return attributes
     }
 
-    static func font(_ size: Double, _ weight: TextWeight, _ face: TextFace, isItalic: Bool = false) -> PlatformFont {
+    nonisolated static func font(_ size: Double, _ weight: TextWeight, _ face: TextFace, isItalic: Bool = false) -> PlatformFont {
         let font = face.platformFont(size, weight)
         guard isItalic || face == .mono else { return font }
         // The mono font has no Korean letters, and none of the fonts leans by itself.

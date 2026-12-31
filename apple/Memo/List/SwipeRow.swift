@@ -22,12 +22,12 @@ struct SwipeRow<Content: View>: View {
                 .clipped()
                 .gesture(
                     SidePan(
+                        isEnabled: !actions.isEmpty,
                         onChange: { distance in dragged = min(0, max(-width - 24, (isOpen ? -width : 0) + distance)) },
                         onEnd: { speed in
                             let isWide = -offset > width * (isOpen ? 0.7 : 0.3)
                             move(abs(speed) > 400 ? speed < 0 : isWide)
-                        }),
-                    isEnabled: !actions.isEmpty)
+                        }))
         #else
             content().background(.card)
         #endif
@@ -68,6 +68,7 @@ struct SwipeRow<Content: View>: View {
 #if os(iOS)
     /// A pan to the side, which leaves the ones up and down to the list.
     private struct SidePan: UIGestureRecognizerRepresentable {
+        let isEnabled: Bool
         let onChange: (Double) -> Void
         let onEnd: (Double) -> Void
 
@@ -86,6 +87,8 @@ struct SwipeRow<Content: View>: View {
             recognizer.delegate = context.coordinator
             return recognizer
         }
+
+        func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) { recognizer.isEnabled = isEnabled }
 
         func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
             switch recognizer.state {

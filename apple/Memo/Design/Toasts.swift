@@ -39,38 +39,13 @@ struct Toast: Identifiable {
 
 struct ToastStack: View {
     @Environment(Toasts.self) private var toasts
-    @Environment(\.words) private var words
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
             ForEach(toasts.items) { toast in
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: toast.text).text(.xs, .semibold, lineHeight: 16).foregroundStyle(.ink)
-                        if let detail = toast.detail { Text(verbatim: detail).text(.xxs, lineHeight: 15).foregroundStyle(.mutedInk) }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if let label = toast.actionLabel {
-                        BoxButton(label, size: .sm) {
-                            toasts.hide(toast.id)
-                            toast.action()
-                        }
-                    }
-                    Button { toasts.hide(toast.id) } label: { Icon(.x, size: 12).foregroundStyle(.mutedInk).frame(width: 20, height: 20) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(words("ui.close"))
-                }
-                .padding(.leading, 12)
-                .padding(.trailing, 8)
-                .padding(.vertical, 10)
-                .overlay(alignment: .leading) { Rectangle().fill(edge(of: toast)).frame(width: 4) }
-                .background(.popover)
-                .clipShape(.rect(cornerRadius: 2))
-                .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(.border) }
-                .frame(width: 320)
-                .accessibilityElement(children: .combine)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .onAppear { AccessibilityNotification.Announcement(toast.text).post() }
+                ToastRow(toast: toast)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .onAppear { AccessibilityNotification.Announcement(toast.text).post() }
             }
         }
         .padding(16)
@@ -78,8 +53,42 @@ struct ToastStack: View {
         .animation(.easeOut(duration: 0.18), value: toasts.items.map(\.id))
         .allowsHitTesting(!toasts.items.isEmpty)
     }
+}
 
-    private func edge(of toast: Toast) -> Tone {
+private struct ToastRow: View {
+    let toast: Toast
+    @Environment(Toasts.self) private var toasts
+    @Environment(\.words) private var words
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: toast.text).text(.xs, .semibold, lineHeight: 16).foregroundStyle(.ink)
+                if let detail = toast.detail { Text(verbatim: detail).text(.xxs, lineHeight: 15).foregroundStyle(.mutedInk) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let label = toast.actionLabel {
+                BoxButton(label, size: .sm) {
+                    toasts.hide(toast.id)
+                    toast.action()
+                }
+            }
+            Button { toasts.hide(toast.id) } label: { Icon(.x, size: 12).foregroundStyle(.mutedInk).frame(width: 20, height: 20) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(words("ui.close"))
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.vertical, 10)
+        .overlay(alignment: .leading) { Rectangle().fill(edge).frame(width: 4) }
+        .background(.popover)
+        .clipShape(.rect(cornerRadius: 2))
+        .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(.border) }
+        .frame(width: 320)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var edge: Tone {
         switch toast.kind {
         case .plain: .strong
         case .success: .success

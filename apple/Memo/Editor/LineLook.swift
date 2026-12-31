@@ -3,7 +3,7 @@ import MemoKit
 import SwiftUI
 
 /// What is drawn around the letters of a line. It goes along as an attribute of them.
-final class LineLook: NSObject {
+nonisolated final class LineLook: NSObject {
     /// Something around several lines, such as a quote. Each line draws its part.
     struct Box {
         enum Kind { case quote, callout, code, paint, synced }
@@ -43,13 +43,13 @@ final class LineLook: NSObject {
     var placeholder: String?
 }
 
-extension NSAttributedString.Key {
+nonisolated extension NSAttributedString.Key {
     static let lineLook = NSAttributedString.Key("net.gumyo.memo.line")
     /// Letters of code within a line, which stand in a box.
     static let codeBox = NSAttributedString.Key("net.gumyo.memo.code")
 }
 
-extension OptionColor {
+nonisolated extension OptionColor {
     private var inkSource: Tone {
         switch self {
         case .gray: Tone(0x62748E, 0x62748E)

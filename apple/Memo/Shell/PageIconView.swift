@@ -1,7 +1,7 @@
 import MemoKit
 import SwiftUI
 
-extension PageIcon {
+nonisolated extension PageIcon {
     /// The symbols that can stand before the name of a page, by the names that the hub keeps.
     static let symbols: KeyValuePairs<String, IconName> = [
         "file-text": .fileText, "book": .book, "bookmark": .bookmark, "calendar": .calendar, "check": .circleCheck, "list-todo": .listTodo,
@@ -17,7 +17,7 @@ extension PageIcon {
     static func symbol(named name: String) -> IconName? { symbols.first { $0.key == name }?.value }
 }
 
-extension OptionColor {
+nonisolated extension OptionColor {
     /// The color of a symbol before a name.
     var symbolTone: Tone {
         switch self {

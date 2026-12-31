@@ -2,7 +2,7 @@ import MemoKit
 import SwiftUI
 
 /// Something between the letters of a line that is one letter for the caret: a tag, a date or the name of another memo.
-final class InlineLabel: NSTextAttachment {
+nonisolated final class InlineLabel: NSTextAttachment {
     let atom: JSON
     private let label: String
     private let font: PlatformFont
@@ -65,7 +65,7 @@ final class InlineLabel: NSTextAttachment {
     }
 }
 
-enum PlatformPath {
+nonisolated enum PlatformPath {
     #if os(macOS)
         static func rounded(_ rect: CGRect, _ radius: Double) -> NSBezierPath { NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius) }
     #else

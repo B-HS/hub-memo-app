@@ -38,6 +38,6 @@ final class LineProvider: NSObject, NSTextLayoutManagerDelegate {
             return nil
         }
         let place = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
-        return (place, point.x)
+        return (place, Double(point.x))
     }
 }

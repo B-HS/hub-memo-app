@@ -52,7 +52,7 @@ struct RootView: View {
         }
         .environment(\.words, Words(model.language))
         .environment(\.locale, model.language.locale)
-        .background { Rectangle().fill(.background).ignoresSafeArea() }
+        .background { Rectangle().fill(Tone.background).ignoresSafeArea() }
         .preferredColorScheme(model.theme.scheme)
         .task { await model.launch() }
         #if DEBUG && os(macOS)

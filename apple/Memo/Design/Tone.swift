@@ -136,3 +136,30 @@ nonisolated extension Tone {
     static let clear = Tone(light: Paint(0, 0), dark: Paint(0, 0))
     static let shade = Tone(light: Paint(0, 0.55), dark: Paint(0, 0.55))
 }
+
+/// Lets a view name a tone as it names the styles of the system. `background`, `clear` and `selection` mean something else there.
+nonisolated extension ShapeStyle where Self == Tone {
+    static var sidebar: Tone { Tone.sidebar }
+    static var card: Tone { Tone.card }
+    static var ink: Tone { Tone.ink }
+    static var popover: Tone { Tone.popover }
+    static var strong: Tone { Tone.strong }
+    static var onStrong: Tone { Tone.onStrong }
+    static var muted: Tone { Tone.muted }
+    static var mutedInk: Tone { Tone.mutedInk }
+    static var secondaryFill: Tone { Tone.secondaryFill }
+    static var onSecondaryFill: Tone { Tone.onSecondaryFill }
+    static var signal: Tone { Tone.signal }
+    static var onSignal: Tone { Tone.onSignal }
+    static var destructive: Tone { Tone.destructive }
+    static var warning: Tone { Tone.warning }
+    static var success: Tone { Tone.success }
+    static var info: Tone { Tone.info }
+    static var border: Tone { Tone.border }
+    static var field: Tone { Tone.field }
+    static var ring: Tone { Tone.ring }
+    static var sidebarInk: Tone { Tone.sidebarInk }
+    static var sidebarAccent: Tone { Tone.sidebarAccent }
+    static var onSidebarAccent: Tone { Tone.onSidebarAccent }
+    static var shade: Tone { Tone.shade }
+}

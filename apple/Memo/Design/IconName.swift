@@ -1,5 +1,5 @@
 /// The pictures of Lucide that the app has. `apple/scripts/icons.mjs` makes this file.
-enum IconName: String, CaseIterable {
+nonisolated enum IconName: String, CaseIterable {
     case alarmClock = "alarm-clock"
     case alignCenter = "align-center"
     case alignJustify = "align-justify"

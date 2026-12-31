@@ -123,7 +123,7 @@ private struct FloatingLayer: View {
             case .box(let anchor, let place, let alignsEnd):
                 ZStack(alignment: .topLeading) {
                     Color.clear.contentShape(.rect).onTapGesture(perform: onDismiss).accessibilityHidden(true)
-                    box(place(size, by: anchor, place, alignsEnd, in: window.size))
+                    box(self.place(size, by: anchor, place, alignsEnd, in: window.size))
                 }
             case .hint(let anchor, let place):
                 box(self.place(size, by: anchor, place, false, in: window.size)).allowsHitTesting(false)

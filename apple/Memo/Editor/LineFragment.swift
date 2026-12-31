@@ -2,18 +2,18 @@ import MemoKit
 import SwiftUI
 
 /// Draws a line of a memo with what belongs to it: the box it stands in, its bullet or checkbox, its rule.
-final class LineFragment: NSTextLayoutFragment {
+nonisolated final class LineFragment: NSTextLayoutFragment {
     private var look: LineLook? {
         guard let text = (textElement as? NSTextParagraph)?.attributedString, text.length > 0 else { return nil }
         return text.attribute(.lineLook, at: 0, effectiveRange: nil) as? LineLook
     }
 
-    private var width: Double { textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width }
+    private var width: Double { Double(textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width) }
 
     /// Where the letters are, without the spaces above and below. The place where the last line of a text would go on does not count.
     private var letters: (top: Double, bottom: Double) {
         let lines = textLineFragments.filter { $0.characterRange.length > 0 }
-        return (lines.first?.typographicBounds.minY ?? 0, lines.last?.typographicBounds.maxY ?? 0)
+        return (Double(lines.first?.typographicBounds.minY ?? 0), Double(lines.last?.typographicBounds.maxY ?? 0))
     }
 
     override var renderingSurfaceBounds: CGRect {

@@ -39,11 +39,11 @@ enum Sample {
             static func takePicture() async {
                 guard isAsked, let path = UserDefaults.standard.string(forKey: "picture") else { return }
                 try? await Task.sleep(for: .seconds(2))
-                guard let window = NSApplication.shared.windows.first(where: \.isVisible) else { return exit(1) }
+                guard let window = NSApplication.shared.windows.first(where: \.isVisible) else { exit(1) }
                 let size = UserDefaults.standard.string(forKey: "size")?.split(separator: "x").compactMap { Double($0) } ?? []
                 if size.count == 2 { window.setFrame(CGRect(x: 0, y: 0, width: size[0], height: size[1]), display: true) }
                 try? await Task.sleep(for: .seconds(2))
-                guard let view = window.contentView?.superview, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return exit(1) }
+                guard let view = window.contentView?.superview, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
                 view.cacheDisplay(in: view.bounds, to: picture)
                 try? picture.representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
                 exit(0)

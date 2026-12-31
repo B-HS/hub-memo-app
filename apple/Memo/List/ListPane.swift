@@ -25,7 +25,7 @@ struct MemoPane<Lead: View, Trail: View, End: View, Status: View, Actions: View,
             }
             .background { Rectangle().fill(.card).ignoresSafeArea(edges: .bottom) }
         }
-        .background(.background)
+        .background(Tone.background)
     }
 }
 

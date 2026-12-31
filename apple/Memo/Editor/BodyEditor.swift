@@ -294,7 +294,7 @@ protocol EditorView: AnyObject {
         perform { $0.replace(point: BodyPoint(key: line.key, at: 0), removed: UInt32(removed), text: "", marks: []) }
         let key = line.key
         switch rule {
-        case .heading(let level): perform { $0.setKind(from: key, to: key, kind: "heading", attributes: JSON(["level": level]).text) }
+        case .heading(let level): perform { $0.setKind(from: key, to: key, kind: "heading", attributes: JSON.object(["level": .number(Double(level))]).text) }
         case .list(let list): perform { $0.setList(from: key, to: key, list: list) }
         case .task(let isChecked):
             perform { $0.setList(from: key, to: key, list: "taskList") }
@@ -336,7 +336,7 @@ protocol EditorView: AnyObject {
     }
 
     func setKind(_ kind: String, level: Int = 0) {
-        performOnLines { $0.setKind(from: $1, to: $2, kind: kind, attributes: level > 0 ? JSON(["level": level]).text : "{}") }
+        performOnLines { $0.setKind(from: $1, to: $2, kind: kind, attributes: level > 0 ? JSON.object(["level": .number(Double(level))]).text : "{}") }
     }
 
     func toggleHeading(_ level: Int) { if state.kind == "heading", state.level == level { setKind("paragraph") } else { setKind("heading", level: level) } }
@@ -390,7 +390,7 @@ protocol EditorView: AnyObject {
 
     func check(_ key: String, _ isChecked: Bool) {
         let caret = view.flatMap { Range($0.chosen) }.flatMap(points)
-        perform { $0.setAttributes(key: key, attributes: JSON(["checked": isChecked]).text) }
+        perform { $0.setAttributes(key: key, attributes: JSON.object(["checked": .bool(isChecked)]).text) }
         if let (from, to) = caret, let start = text.place(of: from), let end = text.place(of: to) { choose(start..<max(start, end)) }
     }
 

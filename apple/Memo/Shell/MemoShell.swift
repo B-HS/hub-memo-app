@@ -2,7 +2,7 @@ import MemoKit
 import SwiftUI
 
 /// Which columns a window has room for, at the widths of the web app.
-enum ShellWidth {
+nonisolated enum ShellWidth {
     /// One screen at a time.
     case phone
     /// The narrow sidebar, and either the list or the memo.
