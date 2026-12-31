@@ -29,6 +29,31 @@
             text.isEditable = editor.isEditable
             text.shortcuts = shortcuts
             text.accessibilityLabel = label
+            text.slots.surroundings.values = context.environment
+        }
+    }
+
+    /// The text of a cell, a column or another part of a block. It is as high as its lines.
+    struct PartView: UIViewRepresentable {
+        let editor: BodyEditor
+        let isEditable: Bool
+
+        func makeUIView(context: Context) -> MemoTextView {
+            let text = MemoTextView(editor: editor)
+            text.isScrollEnabled = false
+            text.textContainerInset = .zero
+            editor.view = text
+            editor.showEverything()
+            return text
+        }
+
+        func updateUIView(_ text: MemoTextView, context: Context) {
+            if editor.view !== text {
+                editor.view = text
+                editor.showEverything()
+            }
+            text.isEditable = isEditable
+            text.slots.surroundings.values = context.environment
         }
     }
 
@@ -36,6 +61,7 @@
         private let editor: BodyEditor
         private let content = NSTextContentStorage()
         private let lines = LineProvider()
+        let slots: BlockSlots
         private let head = UIHostingController(rootView: AnyView(EmptyView()))
         private var headView = AnyView(EmptyView())
         private var headHeight = 0.0
@@ -46,6 +72,7 @@
 
         init(editor: BodyEditor) {
             self.editor = editor
+            slots = BlockSlots(editor: editor)
             let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
             container.widthTracksTextView = true
             container.lineFragmentPadding = 0
@@ -54,6 +81,7 @@
             content.addTextLayoutManager(layout)
             super.init(frame: .zero, textContainer: container)
             layout.delegate = lines
+            content.delegate = lines
             delegate = self
 
             backgroundColor = .clear
@@ -65,9 +93,11 @@
             smartInsertDeleteType = .no
             allowsEditingTextAttributes = false
             tintColor = Tone.ink.platform
-            head.view.backgroundColor = .clear
-            head.sizingOptions = []
-            addSubview(head.view)
+            if editor.part == nil {
+                head.view.backgroundColor = .clear
+                head.sizingOptions = []
+                addSubview(head.view)
+            }
 
             let press = UITapGestureRecognizer(target: self, action: #selector(pressMarker))
             press.delegate = self
@@ -92,6 +122,10 @@
         }
 
         override func layoutSubviews() {
+            if editor.part != nil {
+                super.layoutSubviews()
+                return placeBlocks()
+            }
             if lastInner != inner {
                 lastInner = inner
                 setHead(headView)
@@ -102,6 +136,16 @@
             head.view.frame = CGRect(x: side, y: layoutRules.top, width: inner, height: headHeight)
             super.layoutSubviews()
             onScroll(ThumbMetrics(offset: contentOffset.y, visible: bounds.height, content: contentSize.height))
+            placeBlocks()
+        }
+
+        func placeBlocks() {
+            guard let textLayoutManager, bounds.width > 0 else { return }
+            let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
+            slots.place(in: self, textLayoutManager, origin: origin, visible: bounds.offsetBy(dx: -origin.x, dy: -origin.y))
+            guard editor.part != nil else { return }
+            textLayoutManager.ensureLayout(for: textLayoutManager.documentRange)
+            editor.setHeight(Double(textLayoutManager.usageBoundsForTextContainer.height))
         }
 
         // MARK: - Typing
@@ -137,6 +181,7 @@
             let flags = command.modifierFlags
             if command.input == "\r", flags == .shift { return editor.breakSoftly() }
             if command.input == "\t" {
+                if !editor.state.isInItem, editor.block?.step(from: editor, by: flags == .shift ? -1 : 1) == true { return }
                 if editor.state.isInItem || flags == .shift { return editor.indent(isDeeper: flags != .shift) }
                 return editor.insert("\t")
             }
@@ -162,8 +207,13 @@
         // MARK: - Presses
 
         @objc private func pressMarker(_ recognizer: UITapGestureRecognizer) {
-            guard let (start, x) = lines.line(at: place(of: recognizer.location(in: self)), in: self) else { return }
-            if editor.press(at: x, line: editor.text.index(at: start)) { UISelectionFeedbackGenerator().selectionChanged() }
+            marker(at: recognizer.location(in: self))?()
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
+
+        private func marker(at point: CGPoint) -> (() -> Void)? {
+            guard let (start, x) = lines.line(at: place(of: point), in: self) else { return nil }
+            return editor.pressMarker(at: x, of: textContainer.size.width, line: editor.text.index(at: start))
         }
 
         private func place(of point: CGPoint) -> CGPoint { CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top) }
@@ -173,8 +223,7 @@
         /// Takes a press only where something can be pressed, so that every other one moves the caret.
         override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard recognizer.delegate === self, recognizer is UITapGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
-            guard let (start, x) = lines.line(at: place(of: recognizer.location(in: self)), in: self) else { return false }
-            return editor.isMarker(at: x, line: editor.text.index(at: start))
+            return marker(at: recognizer.location(in: self)) != nil
         }
 
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { true }
@@ -199,7 +248,29 @@
         var isComposing: Bool { markedTextRange != nil }
         func change(_ work: () -> Void) { content.performEditingTransaction(work) }
         func setTyping(_ attributes: [NSAttributedString.Key: Any]) { typingAttributes = attributes }
-        func showCaret() { scrollRangeToVisible(selectedRange) }
+        func setCaretHidden(_ isHidden: Bool) { tintColor = (isHidden ? Tone.clear : .ink).platform }
+
+        func showCaret() {
+            guard editor.part != nil else { return scrollRangeToVisible(selectedRange) }
+            guard let end = selectedTextRange?.end, let page = editor.root.view as? UITextView, page.window != nil else { return }
+            page.scrollRectToVisible(page.convert(caretRect(for: end), from: self).insetBy(dx: 0, dy: -12), animated: false)
+        }
+
+        func showTop(of range: Range<Int>) {
+            guard let page = (editor.root.view as? UITextView), let frame = frame(of: range) else { return }
+            page.layoutIfNeeded()
+            let place = page.convert(frame, from: nil).minY - 16
+            page.setContentOffset(CGPoint(x: 0, y: min(max(0, page.contentSize.height - page.bounds.height), max(0, place))), animated: true)
+        }
+
+        func frame(of range: Range<Int>) -> CGRect? {
+            guard let start = position(from: beginningOfDocument, offset: range.lowerBound) else { return nil }
+            guard !range.isEmpty, let end = position(from: start, offset: range.count), let letters = textRange(from: start, to: end) else {
+                return convert(caretRect(for: start), to: nil)
+            }
+            return convert(firstRect(for: letters), to: nil)
+        }
+
         func takeFocus() { becomeFirstResponder() }
         func leaveFocus() { resignFirstResponder() }
     }

@@ -20,6 +20,7 @@ take() {
 if [ "$kind" = mac ]; then
     take mac-light light /app/p/release -size 1360x860
     take mac-dark dark /app/p/release -size 1360x860
+    take mac-blocks light /app/p/blocks -size 1360x1240
     take mac-narrow light /app/p/trip -size 900x700
     take mac-search light /app/all -size 1360x860 -dialog search
 else
@@ -27,5 +28,6 @@ else
     take "$4-list" light /app/all
     take "$4-memo" light /app/p/release
     take "$4-memo-dark" dark /app/p/release
+    take "$4-blocks" light /app/p/blocks
     take "$4-search" light /app/all -dialog search
 fi

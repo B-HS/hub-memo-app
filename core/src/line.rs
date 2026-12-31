@@ -136,6 +136,16 @@ impl Line {
         self.path.iter().any(|container| container.key == key)
     }
 
+    /// The line in other surroundings. Of what it lies in, the first `depth` things are left behind.
+    pub fn moved_into(mut self, outer: &[Container], depth: usize) -> Self {
+        let mut inner = self.path.split_off(depth.min(self.path.len()));
+        if let Some(list) = inner.first_mut().and_then(|container| container.list.as_mut()) {
+            list.key = None;
+        }
+        self.path = [outer, &inner].concat();
+        self
+    }
+
     /// The letters before and after a place.
     pub fn split_letters(&self, at: usize) -> (Vec<Node>, Vec<Node>) {
         let (mut before, mut after) = (Vec::new(), Vec::new());

@@ -24,7 +24,27 @@ nonisolated final class LineLook: NSObject {
         case fold(isOpen: Bool)
     }
 
+    /// A place for a view of its own, which goes along with the line.
+    struct Slot: Hashable {
+        enum Kind: Hashable { case block, codeHead, codeFoot, calloutIcon }
+
+        let kind: Kind
+        /// The line, or the callout whose first line this is.
+        let key: String
+        /// Beside the text of the line.
+        var left: Double
+        var right: Double
+        /// How far below the top of the letters it begins, or below their bottom with `isBelow`.
+        var top: Double
+        var height: Double
+        var isBelow = false
+        var width: Double?
+
+        var id: String { "\(kind) \(key)" }
+    }
+
     var boxes: [Box] = []
+    var slots: [Slot] = []
     var marker: Marker?
     /// The item, or the block that folds, which a press on the marker changes.
     var markerKey: String?
@@ -34,12 +54,11 @@ nonisolated final class LineLook: NSObject {
     var before = 0.0
     var after = 0.0
     var lineHeight = 24.0
-    /// The picture at the start of a callout, with the place where its box begins.
-    var icon: (icon: PageIcon?, left: Double)?
     var hasRule = false
     var isDivider = false
-    /// Stands in the place of something that the app does not show.
-    var notice: String?
+    /// A heading that can hide what is below it has a mark at its end.
+    var foldEnd: Bool?
+    var isHidden = false
     var placeholder: String?
 }
 

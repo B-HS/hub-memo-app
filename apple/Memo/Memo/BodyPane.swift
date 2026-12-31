@@ -62,7 +62,7 @@ struct BodyPane: View {
     private func memo(_ page: MemoPage) -> some View {
         let isTrashed = page.trashedAt != nil
         let canEdit = !isTrashed && !page.isReadOnly && page.isEditable && !page.isLocked
-        let isWriting = width == .phone && editor?.isFocused == true
+        let isWriting = width == .phone && editor?.isWriting == true
 
         return VStack(spacing: 0) {
             PageBar {
@@ -72,9 +72,9 @@ struct BodyPane: View {
             } end: {
                 bar(page, isTrashed: isTrashed)
             }
-            if canEdit, width != .phone, let editor { BodyToolbar(editor: editor) }
+            if canEdit, width != .phone, let editor { BodyToolbar(editor: editor.active) }
             content(page, canEdit: canEdit)
-            if isWriting, let editor { BodyKeyboardBar(editor: editor) } else { foot(page) }
+            if isWriting, let editor { BodyKeyboardBar(editor: editor.active) } else { foot(page) }
         }
         .background(Tone.background)
         .onChange(of: memoBody?.status, initial: true) { prepare(page) }
@@ -111,8 +111,7 @@ struct BodyPane: View {
 
     private func styler(_ page: MemoPage) -> LineStyler {
         LineStyler(
-            font: page.style?.font ?? .standard, scale: page.style?.isSmall == true ? 0.875 : 1, placeholder: words("bodyPlaceholder"),
-            noticeText: words("blockUnsupported")
+            font: page.style?.font ?? .standard, scale: page.style?.isSmall == true ? 0.875 : 1, placeholder: words("bodyPlaceholder")
         ) { [store, words] id in store.pages[id].map { words.name(of: $0) } }
     }
 

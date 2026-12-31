@@ -149,7 +149,7 @@ private struct ActionMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Floating.space)) } action: { frame = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
             #if os(macOS)
                 .overlay { RightClickArea(onClick: open) }
             #else

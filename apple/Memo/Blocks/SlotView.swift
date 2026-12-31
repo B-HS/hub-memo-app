@@ -1,0 +1,73 @@
+import MemoKit
+import SwiftUI
+
+/// The view that stands in a place of a line.
+struct SlotView: View {
+    let slot: LineLook.Slot
+    let model: BlockModel
+
+    var body: some View {
+        switch slot.kind {
+        case .block: BlockView(model: model)
+        case .codeHead: CodeHead(model: model)
+        case .codeFoot: CodeFoot(model: model)
+        case .calloutIcon: CalloutIcon(model: model)
+        }
+    }
+}
+
+/// A block that is no text of its own.
+struct BlockView: View {
+    let model: BlockModel
+
+    var body: some View {
+        content.overlay { if model.isChosen { Rectangle().strokeBorder(.ring).padding(-1).allowsHitTesting(false) } }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.kind {
+        case "table": TableBlock(model: model)
+        case "columnList": ColumnsBlock(model: model)
+        case "tabList": TabsBlock(model: model)
+        case "tableOfContents": ContentsBlock(model: model)
+        case "breadcrumb": BreadcrumbBlock(model: model)
+        case "childPage", "pageLink": PageBlock(model: model)
+        case "bookmark": BookmarkBlock(model: model)
+        default: PlainCard(model: model)
+        }
+    }
+}
+
+/// A block that is shown by its name only.
+struct PlainCard: View {
+    private static let icons: [String: IconName] = [
+        "blockMath": .squareFunction, "image": .image, "video": .video, "audio": .mic, "file": .file, "drawing": .pencil, "embed": .appWindow, "map": .mapPin,
+    ]
+
+    let model: BlockModel
+    @Environment(\.words) private var words
+
+    var body: some View {
+        let values = ["title", "name", "caption", "latex", "url"].lazy.compactMap { model.attributes[$0].string }
+        let kind = Self.icons[model.kind] == nil ? "unsupported" : model.kind
+        HStack(spacing: 8) {
+            Icon(Self.icons[model.kind] ?? .circleHelp, size: 14)
+            Text(verbatim: values.first { !$0.isEmpty } ?? words("blockCard.\(kind)")).text(.xs, lineHeight: 20)
+        }
+        .foregroundStyle(.mutedInk)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.card)
+        .overlay { Rectangle().strokeBorder(.border) }
+        .padding(.vertical, 2)
+    }
+}
+
+/// The text of a part of a block.
+struct PartText: View {
+    let editor: BodyEditor
+
+    var body: some View {
+        PartView(editor: editor, isEditable: editor.isEditable).frame(height: editor.height)
+    }
+}

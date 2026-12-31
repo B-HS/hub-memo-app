@@ -262,6 +262,7 @@ terminal
 text
 text-cursor-input
 text-search
+text-wrap
 train-front
 trash-2
 triangle-alert

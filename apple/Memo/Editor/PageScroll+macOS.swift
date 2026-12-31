@@ -41,6 +41,30 @@
             page.text.isEditable = editor.isEditable
             page.text.shortcuts = shortcuts
             page.text.setAccessibilityLabel(label)
+            page.text.slots.surroundings.values = context.environment
+        }
+    }
+
+    /// The text of a cell, a column or another part of a block. It is as high as its lines.
+    struct PartView: NSViewRepresentable {
+        let editor: BodyEditor
+        let isEditable: Bool
+
+        func makeNSView(context: Context) -> MemoTextView {
+            let text = MemoTextView(editor: editor)
+            text.isVerticallyResizable = false
+            editor.view = text
+            editor.showEverything()
+            return text
+        }
+
+        func updateNSView(_ text: MemoTextView, context: Context) {
+            if editor.view !== text {
+                editor.view = text
+                editor.showEverything()
+            }
+            text.isEditable = isEditable
+            text.slots.surroundings.values = context.environment
         }
     }
 
@@ -124,6 +148,7 @@
         private func tellMetrics() {
             guard let clip = enclosingScrollView?.contentView else { return }
             onScroll(ThumbMetrics(offset: clip.bounds.minY, visible: clip.bounds.height, content: frame.height))
+            text.placeBlocks()
         }
 
         /// A press below the text goes on writing at its end.
@@ -137,10 +162,12 @@
         private let editor: BodyEditor
         private let content = NSTextContentStorage()
         private let lines = LineProvider()
+        let slots: BlockSlots
         var shortcuts = ShortcutSet.notes
 
         init(editor: BodyEditor) {
             self.editor = editor
+            slots = BlockSlots(editor: editor)
             let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
             container.widthTracksTextView = true
             container.lineFragmentPadding = 0
@@ -149,6 +176,8 @@
             content.addTextLayoutManager(layout)
             super.init(frame: .zero, textContainer: container)
             layout.delegate = lines
+            content.delegate = lines
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
 
             isVerticallyResizable = true
             isHorizontallyResizable = false
@@ -171,6 +200,26 @@
         }
 
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:)") }
+
+        // MARK: - Layout
+
+        override func layout() {
+            super.layout()
+            placeBlocks()
+        }
+
+        override func setFrameSize(_ size: NSSize) {
+            super.setFrameSize(size)
+            if editor.part != nil { placeBlocks() }
+        }
+
+        func placeBlocks() {
+            guard let textLayoutManager, bounds.width > 0 else { return }
+            slots.place(in: self, textLayoutManager, origin: textContainerOrigin, visible: editor.part == nil ? visibleRect : bounds)
+            guard editor.part != nil else { return }
+            textLayoutManager.ensureLayout(for: textLayoutManager.documentRange)
+            editor.setHeight(Double(textLayoutManager.usageBoundsForTextContainer.height))
+        }
 
         // MARK: - Typing
 
@@ -195,8 +244,28 @@
         }
 
         override func deleteBackward(_ sender: Any?) { if !editor.removeBackward() { super.deleteBackward(sender) } }
-        override func insertTab(_ sender: Any?) { if editor.state.isInItem { editor.indent(isDeeper: true) } else { editor.insert("\t") } }
-        override func insertBacktab(_ sender: Any?) { editor.indent(isDeeper: false) }
+        override func insertTab(_ sender: Any?) {
+            if editor.state.isInItem { return editor.indent(isDeeper: true) }
+            if editor.block?.step(from: editor, by: 1) != true { editor.insert("\t") }
+        }
+
+        override func insertBacktab(_ sender: Any?) {
+            if !editor.state.isInItem, editor.block?.step(from: editor, by: -1) == true { return }
+            editor.indent(isDeeper: false)
+        }
+
+        override func moveUp(_ sender: Any?) { move(isUp: true) { super.moveUp(sender) } }
+        override func moveDown(_ sender: Any?) { move(isUp: false) { super.moveDown(sender) } }
+        override func moveLeft(_ sender: Any?) { move(isUp: true) { super.moveLeft(sender) } }
+        override func moveRight(_ sender: Any?) { move(isUp: false) { super.moveRight(sender) } }
+
+        /// Goes from the edge of a part to what is around it, and from the text into a block with parts.
+        private func move(isUp: Bool, _ move: () -> Void) {
+            let before = selectedRange()
+            move()
+            if selectedRange() == before, before.length == 0 { editor.block?.leave(editor, isUp: isUp) }
+            if selectedRange() != before, let block = editor.blockAtCaret, !block.parts.isEmpty { block.focusFirst(atEnd: isUp) }
+        }
         override func insertLineBreak(_ sender: Any?) { editor.breakSoftly() }
 
         override func keyDown(with event: NSEvent) {
@@ -246,19 +315,41 @@
 
         override func mouseDown(with event: NSEvent) {
             let point = convert(event.locationInWindow, from: nil)
-            if let (start, x) = lines.line(at: point, in: self), editor.press(at: x, line: editor.text.index(at: start)) { return }
+            if let (start, x) = lines.line(at: point, in: self),
+                let press = editor.pressMarker(at: x, of: bounds.width, line: editor.text.index(at: start))
+            {
+                return press()
+            }
             super.mouseDown(with: event)
+        }
+
+        override func mouseMoved(with event: NSEvent) {
+            super.mouseMoved(with: event)
+            guard editor.part == nil, let (start, _) = lines.line(at: convert(event.locationInWindow, from: nil), in: self) else { return editor.hover(nil) }
+            let line = editor.text.lines[editor.text.index(at: start)]
+            editor.hover(line.isHeading && line.path.isEmpty ? line.key : nil)
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            super.mouseExited(with: event)
+            editor.hover(nil)
         }
 
         override func becomeFirstResponder() -> Bool {
             let isDone = super.becomeFirstResponder()
-            if isDone { editor.isFocused = true }
+            if isDone {
+                editor.isFocused = true
+                editor.didChoose()
+            }
             return isDone
         }
 
         override func resignFirstResponder() -> Bool {
             let isDone = super.resignFirstResponder()
-            if isDone { editor.isFocused = false }
+            if isDone {
+                editor.isFocused = false
+                editor.didChoose()
+            }
             return isDone
         }
     }
@@ -279,7 +370,26 @@
         }
 
         func setTyping(_ attributes: [NSAttributedString.Key: Any]) { typingAttributes = attributes }
+        func setCaretHidden(_ isHidden: Bool) { insertionPointColor = (isHidden ? Tone.clear : .ink).platform }
+
+        func frame(of range: Range<Int>) -> CGRect? {
+            guard let window, let content = window.contentView else { return nil }
+            let frame = content.convert(window.convertFromScreen(firstRect(forCharacterRange: NSRange(range), actualRange: nil)), from: nil)
+            return content.isFlipped ? frame : CGRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height)
+        }
+
         func showCaret() { scrollRangeToVisible(selectedRange()) }
+
+        func showTop(of range: Range<Int>) {
+            scrollRangeToVisible(NSRange(range))
+            guard let scroll = enclosingScrollView, let frame = frame(of: range), let content = window?.contentView else { return }
+            let clip = scroll.contentView
+            let top = frame.minY - content.convert(clip.convert(clip.bounds, to: nil), from: nil).minY
+            let most = max(0, (scroll.documentView?.frame.height ?? 0) - clip.bounds.height)
+            clip.scroll(to: CGPoint(x: 0, y: min(most, max(0, clip.bounds.minY + top - 16))))
+            scroll.reflectScrolledClipView(clip)
+        }
+
         func takeFocus() { window?.makeFirstResponder(self) }
         func leaveFocus() { window?.makeFirstResponder(nil) }
     }

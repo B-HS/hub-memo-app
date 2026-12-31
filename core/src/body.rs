@@ -1,8 +1,12 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{
+    Arc, Mutex, MutexGuard, PoisonError,
+    atomic::{AtomicU64, Ordering},
+};
 
 use serde_json::{Map, Value};
 use yrs::{
-    Doc, Options, ReadTxn, StateVector, Transact, UndoManager, Update, XmlElementRef, XmlFragmentRef,
+    Doc, Options, ReadTxn, StateVector, Transact, UndoManager, Update, XmlElementRef, XmlFragment, XmlFragmentRef, XmlOut,
+    branch::Branch,
     undo::Options as UndoOptions,
     updates::{decoder::Decode, encoder::Encode},
 };
@@ -92,7 +96,19 @@ pub struct BodyChange {
     pub caret: Option<BodyPoint>,
 }
 
-/// The text of a memo, which several devices can change at the same time.
+/// Something in a block that has lines of its own, such as a cell or a column.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct BodyPart {
+    /// Stays the same while the part is in the document, wherever it moves in its block.
+    pub id: String,
+    /// The way to it from the block, as the numbers of the elements.
+    pub path: Vec<u32>,
+    pub kind: String,
+    /// JSON.
+    pub attributes: String,
+}
+
+/// The text of a memo, which several devices can change at the same time. The lines of a part are a `Body` as well, in the same document.
 #[derive(uniffi::Object)]
 pub struct Body {
     state: Mutex<State>,
@@ -103,8 +119,11 @@ struct State {
     root: XmlFragmentRef,
     lines: Vec<Line>,
     elements: Vec<Option<XmlElementRef>>,
-    undo: UndoManager,
+    undo: Arc<Mutex<UndoManager>>,
     updates: Arc<Mutex<Vec<Vec<u8>>>>,
+    /// Counts the changes of the document, and `seen` those that `lines` has.
+    changes: Arc<AtomicU64>,
+    seen: u64,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -123,8 +142,13 @@ impl Body {
         }
         let collected = Arc::new(Mutex::new(Vec::new()));
         let collector = Arc::clone(&collected);
-        doc.observe_update_v1(LOCAL, move |_, event| lock(&collector).push(event.update.clone()))
-            .map_err(|_| BodyError::Unreadable)?;
+        let changes = Arc::new(AtomicU64::new(0));
+        let counter = Arc::clone(&changes);
+        doc.observe_update_v1(LOCAL, move |_, event| {
+            counter.fetch_add(1, Ordering::Relaxed);
+            lock(&collector).push(event.update.clone());
+        })
+        .map_err(|_| BodyError::Unreadable)?;
         let mut undo = UndoManager::with_options(UndoOptions::default());
         undo.expand_scope(&doc, &root);
         undo.include_origin(LOCAL);
@@ -133,11 +157,51 @@ impl Body {
             root,
             lines: Vec::new(),
             elements: Vec::new(),
-            undo,
+            undo: Arc::new(Mutex::new(undo)),
             updates: collected,
+            changes,
+            seen: 0,
         };
         state.read();
         Ok(Self { state: Mutex::new(state) })
+    }
+
+    /// What in a block has lines of its own.
+    pub fn parts(&self, key: String) -> Vec<BodyPart> {
+        let state = lock(&self.state);
+        let Some(element) = state.element(&key) else { return Vec::new() };
+        let mut parts = Vec::new();
+        find_parts(&state.doc.transact(), element, &mut Vec::new(), &mut parts);
+        parts
+    }
+
+    /// The lines of a part, to be read and changed like those of a whole text.
+    pub fn open_part(&self, key: String, id: String) -> Option<Arc<Self>> {
+        let state = lock(&self.state);
+        let element = state.element(&key)?;
+        let part = find_part(&state.doc.transact(), element, &id)?;
+        let root: &XmlFragmentRef = part.as_ref();
+        let mut part = State {
+            doc: state.doc.clone(),
+            root: root.clone(),
+            lines: Vec::new(),
+            elements: Vec::new(),
+            undo: Arc::clone(&state.undo),
+            updates: Arc::clone(&state.updates),
+            changes: Arc::clone(&state.changes),
+            seen: 0,
+        };
+        part.read();
+        Some(Arc::new(Self { state: Mutex::new(part) }))
+    }
+
+    /// Finds out what has changed through another part of the document.
+    pub fn refresh(&self) -> BodyChange {
+        let mut state = lock(&self.state);
+        if state.is_current() {
+            return BodyChange::nothing();
+        }
+        state.settle(None)
     }
 
     pub fn lines(&self) -> Vec<BodyLine> {
@@ -274,6 +338,51 @@ impl Body {
         Ok(lock(&self.state).change(true, |draft| draft.insert_object(&key, block)))
     }
 
+    /// Exchanges a block that is no text, or puts any block in the place of a line. What is the same in both stays as it is in the document.
+    pub fn exchange_block(&self, key: String, block: String) -> Result<BodyChange, BodyError> {
+        let block = read_block(&block)?;
+        Ok(lock(&self.state).change(true, |draft| draft.exchange_object(&key, block)))
+    }
+
+    /// The blocks that some lines make, as a JSON array. The first `depth` things that the lines lie in are left out.
+    pub fn blocks(&self, from: String, to: String, depth: u32) -> String {
+        let state = lock(&self.state);
+        let find = |key: &str| state.lines.iter().position(|line| line.key == key);
+        let (Some(start), Some(end)) = (find(&from), find(&to)) else {
+            return "[]".to_owned();
+        };
+        let lines: Vec<_> = state.lines[start..(end + 1).max(start)]
+            .iter()
+            .map(|line| line.clone().moved_into(&[], depth as usize))
+            .collect();
+        Value::Array(build(&lines).iter().map(Node::to_json).collect()).to_string()
+    }
+
+    /// Puts blocks, a JSON array, in the place of some lines.
+    pub fn exchange_blocks(&self, from: String, to: String, depth: u32, blocks: String) -> Result<BodyChange, BodyError> {
+        let lines = read_lines(&blocks, false)?;
+        Ok(lock(&self.state).change(true, |draft| draft.exchange_lines(&from, &to, depth as usize, lines)))
+    }
+
+    /// Puts blocks, a JSON array, behind a line. They get new names, so that a copy is no second one of the same.
+    pub fn insert_blocks(&self, key: String, depth: u32, blocks: String) -> Result<BodyChange, BodyError> {
+        let lines = read_lines(&blocks, true)?;
+        Ok(lock(&self.state).change(true, |draft| draft.insert_lines(&key, depth as usize, lines)))
+    }
+
+    /// Moves lines before the line `before`, or to the end. What they lie in from `depth` on goes along, and the first `target_depth` things
+    /// that the line `before` lies in are around them then.
+    pub fn move_lines(&self, from: String, to: String, depth: u32, before: Option<String>, target_depth: u32) -> BodyChange {
+        lock(&self.state).change(true, |draft| {
+            draft.move_lines(&from, &to, depth as usize, before.as_deref(), target_depth as usize)
+        })
+    }
+
+    /// Takes a block away.
+    pub fn remove_block(&self, key: String) -> BodyChange {
+        lock(&self.state).change(true, |draft| draft.remove_line(&key))
+    }
+
     /// Puts an empty line at the end.
     pub fn append_paragraph(&self) -> BodyChange {
         lock(&self.state).change(true, |draft| {
@@ -284,22 +393,22 @@ impl Body {
 
     pub fn undo(&self) -> BodyChange {
         let mut state = lock(&self.state);
-        state.undo.undo_blocking();
+        lock(&state.undo).undo_blocking();
         state.settle(None)
     }
 
     pub fn redo(&self) -> BodyChange {
         let mut state = lock(&self.state);
-        state.undo.redo_blocking();
+        lock(&state.undo).redo_blocking();
         state.settle(None)
     }
 
     pub fn can_undo(&self) -> bool {
-        lock(&self.state).undo.can_undo()
+        lock(&lock(&self.state).undo).can_undo()
     }
 
     pub fn can_redo(&self) -> bool {
-        lock(&self.state).undo.can_redo()
+        lock(&lock(&self.state).undo).can_redo()
     }
 }
 
@@ -324,12 +433,62 @@ fn apply(doc: &Doc, update: &[u8]) -> Result<(), BodyError> {
     doc.transact_mut().apply_update(update).map_err(|_| BodyError::Unreadable)
 }
 
+fn has_lines(kind: &str) -> bool {
+    matches!(kind, "column" | "tab" | "tableCell" | "tableHeader" | "syncedBlock")
+}
+
+fn part_id(element: &XmlElementRef) -> String {
+    format!("{:?}", AsRef::<Branch>::as_ref(element).id())
+}
+
+fn find_parts<T: ReadTxn>(transaction: &T, element: &XmlElementRef, path: &mut Vec<u32>, parts: &mut Vec<BodyPart>) {
+    let node = Node::read_shallow(transaction, element);
+    if has_lines(&node.kind) {
+        parts.push(BodyPart {
+            id: part_id(element),
+            path: path.clone(),
+            kind: node.kind.as_ref().to_owned(),
+            attributes: write_attributes(&node.attributes),
+        });
+        return;
+    }
+    let children = element.children(transaction).filter_map(|child| match child {
+        XmlOut::Element(child) => Some(child),
+        _ => None,
+    });
+    for (child, index) in children.zip(0..) {
+        path.push(index);
+        find_parts(transaction, &child, path, parts);
+        path.pop();
+    }
+}
+
+fn find_part<T: ReadTxn>(transaction: &T, element: &XmlElementRef, id: &str) -> Option<XmlElementRef> {
+    if part_id(element) == id {
+        return Some(element.clone());
+    }
+    element.children(transaction).find_map(|child| match child {
+        XmlOut::Element(child) => find_part(transaction, &child, id),
+        _ => None,
+    })
+}
+
 impl State {
+    fn element(&self, key: &str) -> Option<&XmlElementRef> {
+        let index = self.lines.iter().position(|line| line.key == key)?;
+        self.elements[index].as_ref()
+    }
+
+    fn is_current(&self) -> bool {
+        self.seen == self.changes.load(Ordering::Relaxed)
+    }
+
     fn nodes(&self) -> Vec<Node> {
         Node::read_all(&self.doc.transact(), &self.root)
     }
 
     fn read(&mut self) {
+        self.seen = self.changes.load(Ordering::Relaxed);
         let (lines, elements) = flatten(&self.doc.transact(), &self.root);
         self.lines = lines;
         self.elements = elements;
@@ -367,7 +526,11 @@ impl State {
             transaction: &mut transaction,
         }
         .update_element(&element, &wanted);
+        let was_current = self.is_current();
         drop(transaction);
+        if was_current {
+            self.seen = self.changes.load(Ordering::Relaxed);
+        }
         self.lines[index] = line;
         BodyChange {
             update: self.take_updates(),
@@ -381,17 +544,19 @@ impl State {
     }
 
     fn change(&mut self, is_own_step: bool, change: impl FnOnce(&mut Draft) -> Option<Point>) -> BodyChange {
+        // What was written in a part of a block is not in the lines of the block yet, and must not be overwritten with what it was before.
+        let told = self.lines.clone();
+        if !self.is_current() {
+            self.read();
+        }
         let mut draft = Draft { lines: self.lines.clone() };
         let caret = change(&mut draft);
         if caret.is_none() || draft.lines == self.lines {
-            return BodyChange {
-                caret: caret.map(Into::into),
-                ..BodyChange::nothing()
-            };
+            return self.settle_from(&told, caret);
         }
         draft.repair();
         if is_own_step {
-            self.undo.reset();
+            lock(&self.undo).reset();
         }
         let wanted = build(&draft.lines);
         let mut transaction = self.doc.transact_mut_with(LOCAL);
@@ -401,15 +566,20 @@ impl State {
         .rewrite(&self.root, &wanted);
         drop(transaction);
         if is_own_step {
-            self.undo.reset();
+            lock(&self.undo).reset();
         }
-        self.settle(caret)
+        self.read();
+        self.settle_from(&told, caret)
     }
 
     /// Finds out what is different now.
     fn settle(&mut self, caret: Option<Point>) -> BodyChange {
         let before = std::mem::take(&mut self.lines);
         self.read();
+        self.settle_from(&before, caret)
+    }
+
+    fn settle_from(&self, before: &[Line], caret: Option<Point>) -> BodyChange {
         let after = &self.lines;
         let start = before.iter().zip(after).take_while(|(one, other)| one == other).count();
         let end = before[start..]
@@ -495,6 +665,59 @@ fn read_marks(marks: &[BodyMark]) -> Vec<Mark> {
         .collect();
     marks.sort_by(|one, other| one.kind.cmp(&other.kind));
     marks
+}
+
+/// Reads blocks as lines. Those of a whole new text get names of their own.
+fn read_lines(json: &str, is_renamed: bool) -> Result<Vec<Line>, BodyError> {
+    let Ok(Value::Array(blocks)) = serde_json::from_str(json) else {
+        return Err(BodyError::InvalidBlock);
+    };
+    let mut nodes = Vec::new();
+    for block in &blocks {
+        let mut node = Node::from_json(block).ok_or(BodyError::InvalidBlock)?;
+        name_all(&mut node, is_renamed);
+        nodes.push(node);
+    }
+    let doc = Doc::with_options(Options::default());
+    let root = doc.get_or_insert_xml_fragment(ROOT);
+    let mut transaction = doc.transact_mut();
+    Rewriter {
+        transaction: &mut transaction,
+    }
+    .rewrite(&root, &nodes);
+    Ok(flatten(&transaction, &root).0)
+}
+
+/// The blocks that have a name in the contract.
+fn has_name(kind: &str) -> bool {
+    !matches!(
+        kind,
+        "text"
+            | "bulletList"
+            | "orderedList"
+            | "taskList"
+            | "detailsSummary"
+            | "detailsContent"
+            | "columnList"
+            | "column"
+            | "tableRow"
+            | "tableCell"
+            | "tableHeader"
+            | "hardBreak"
+            | "inlineMath"
+            | "pageMention"
+            | "dateMention"
+            | "tag"
+    )
+}
+
+fn name_all(node: &mut Node, is_renamed: bool) {
+    if has_name(&node.kind) && (is_renamed || node.id().is_none()) {
+        node.attributes.insert(ID.to_owned(), Value::from(new_id()));
+    }
+    for child in &mut node.children {
+        name_all(child, is_renamed);
+    }
 }
 
 fn read_block(json: &str) -> Result<Node, BodyError> {

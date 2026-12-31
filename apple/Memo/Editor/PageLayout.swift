@@ -19,7 +19,15 @@ final class PageScroller {
 }
 
 /// Gives the text its fragments, and finds the line under a point.
-final class LineProvider: NSObject, NSTextLayoutManagerDelegate {
+final class LineProvider: NSObject, NSTextLayoutManagerDelegate, NSTextContentStorageDelegate {
+    /// Lines that are folded take no room at all.
+    nonisolated func textContentManager(
+        _ manager: NSTextContentManager, shouldEnumerate element: NSTextElement, options: NSTextContentManager.EnumerationOptions
+    ) -> Bool {
+        guard let text = (element as? NSTextParagraph)?.attributedString, text.length > 0 else { return true }
+        return (text.attribute(.lineLook, at: 0, effectiveRange: nil) as? LineLook)?.isHidden != true
+    }
+
     func textLayoutManager(
         _ manager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in element: NSTextElement
     ) -> NSTextLayoutFragment { LineFragment(textElement: element, range: element.elementRange) }

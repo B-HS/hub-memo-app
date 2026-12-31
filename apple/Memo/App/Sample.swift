@@ -77,6 +77,7 @@ enum Sample {
                 (page("home", "집", .folder, at: "k", symbol: "house", color: .orange), nil),
                 (page("read", "읽을거리", .folder, at: "s", symbol: "book", color: .green), nil),
                 (page("release", "가을 업데이트 준비", in: "work", at: "V", hour: 0.4) { $0.isPinned = true }, release),
+                (page("blocks", "부엌 고치기", in: "home", at: "g", daysAgo: 12), blocks),
                 (page("weekly", "주간 회의", in: "meetings", at: "V", hour: 2), makeBody([("heading2", "오늘 정한 것"), ("bulletList", "검색 결과를 두 줄로 보여 준다"), ("bulletList", "다음 회의는 목요일 오후 3시")])),
                 (page("trip", "제주 여행", in: "home", at: "V", hour: 5) { $0.favoritePosition = "V" }, makeBody([("paragraph", "비행기는 금요일 오전 9시 20분."), ("taskList!", "숙소 예약"), ("taskList", "렌터카 예약"), ("taskList", "우산 챙기기")])),
                 (page("groceries", "장보기", in: "home", at: "k", daysAgo: 1), makeBody([("taskList", "우유"), ("taskList", "달걀 한 판"), ("taskList!", "대파")])),
@@ -108,6 +109,57 @@ enum Sample {
             mark(body, lines[0].key, "10월 둘째 주", "bold")
             mark(body, lines[0].key, "남은 일은 아래에", "highlight", ["color": "yellow"])
             mark(body, lines[lines.count - 1].key, "배포 문서", "link", ["href": "https://example.com/deploy"])
+            return body
+        }
+
+        private static func text(_ text: String) -> JSON { ["type": "paragraph", "content": .array(text.isEmpty ? [] : [["type": "text", "text": .string(text)]])] }
+
+        private static func row(_ cells: [String], isHeader: Bool = false) -> JSON {
+            ["type": "tableRow", "content": .array(cells.map { ["type": isHeader ? "tableHeader" : "tableCell", "content": [text($0)]] })]
+        }
+
+        /// A memo with blocks of many kinds.
+        private static var blocks: Body {
+            func heading(_ words: String) -> JSON {
+                ["type": "heading", "attrs": ["level": 2], "content": [["type": "text", "text": .string(words)]]]
+            }
+            let content: [JSON] = [
+                ["type": "tableOfContents"],
+                ["type": "callout", "attrs": ["icon": "🔧", "background": "yellow"], "content": [text("전기 공사는 3월 둘째 주 화요일. 그날은 냉장고를 꺼 둔다.")]],
+                heading("견적"),
+                [
+                    "type": "table",
+                    "content": [
+                        row(["항목", "업체", "금액", "메모"], isHeader: true), row(["싱크대", "한빛 주방", "1,850,000원", "상판은 인조 대리석, 설거지통은 하나짜리로 넓게"]),
+                        row(["타일", "동네 타일", "420,000원", "흰색 무광"]), row(["조명", "직접", "96,000원", ""]),
+                    ],
+                ],
+                heading("할 일"),
+                [
+                    "type": "columnList",
+                    "content": [
+                        ["type": "column", "content": [text("먼저"), ["type": "taskList", "content": [
+                            ["type": "taskItem", "attrs": ["checked": true], "content": [text("치수 재기")]], ["type": "taskItem", "attrs": ["checked": false], "content": [text("업체 고르기")]],
+                        ]]]],
+                        ["type": "column", "content": [text("나중에"), ["type": "bulletList", "content": [
+                            ["type": "listItem", "content": [text("커튼 바꾸기")]], ["type": "listItem", "content": [text("의자 두 개 더")]],
+                        ]]]],
+                    ],
+                ],
+                [
+                    "type": "tabList",
+                    "content": [
+                        ["type": "tab", "attrs": ["id": "one", "title": "색"], "content": [text("문짝은 연한 회색, 손잡이는 검은색.")]],
+                        ["type": "tab", "attrs": ["id": "two", "title": "치수"], "content": [text("가로 2,400mm, 깊이 600mm.")]],
+                    ],
+                ],
+                ["type": "details", "content": [["type": "detailsSummary", "content": [["type": "text", "text": "지난번 공사에서 배운 것"]]], ["type": "detailsContent", "content": [text("방수는 이틀 말린다.")]]]],
+                ["type": "codeBlock", "attrs": ["language": "swift"], "content": [["type": "text", "text": "let total = prices.reduce(0, +) // 원\nprint(\"합계: \\(total)\")"]]],
+                ["type": "bookmark", "attrs": ["url": "https://example.com/kitchen/lighting", "title": "부엌 조명 고르는 법", "description": "작업대 위는 밝게, 식탁 위는 따뜻하게. 색온도와 높이를 정하는 순서를 사진과 함께 설명합니다."]],
+                text(""),
+            ]
+            guard let body = try? Body.open(updates: []), let key = body.lines().first?.key else { preconditionFailure("an empty text always opens") }
+            _ = try? body.exchangeBlocks(from: key, to: key, depth: 0, blocks: JSON.array(content).text)
             return body
         }
 

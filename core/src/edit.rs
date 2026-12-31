@@ -512,6 +512,76 @@ impl Draft {
         Some(Point::new(&id, 1))
     }
 
+    /// Puts a block that is no text where a line is, under the name of the line.
+    pub fn exchange_object(&mut self, key: &str, mut object: Node) -> Option<Point> {
+        let index = self.find(key)?;
+        object.attributes.insert(ID.to_owned(), Value::from(key));
+        let line = &mut self.lines[index];
+        *line = Line {
+            kind: object.kind.clone(),
+            attributes: object.attributes.clone(),
+            object: Some(object),
+            ..Line::paragraph(key.to_owned(), std::mem::take(&mut line.path))
+        };
+        Some(Point::new(key, 0))
+    }
+
+    pub fn remove_line(&mut self, key: &str) -> Option<Point> {
+        let index = self.find(key)?;
+        self.lines.remove(index);
+        if self.lines.is_empty() {
+            return Some(self.insert_paragraph(0, &[], false));
+        }
+        if let Some(before) = index.checked_sub(1) {
+            let before = &self.lines[before];
+            return Some(Point::new(&before.key, before.length()));
+        }
+        Some(Point::new(&self.lines[0].key, 0))
+    }
+
+    /// Puts other lines in the place of some. They lie in the first `depth` things that the old ones lie in.
+    pub fn exchange_lines(&mut self, from: &str, to: &str, depth: usize, added: Vec<Line>) -> Option<Point> {
+        let (start, end) = (self.find(from)?, self.find(to)?);
+        let outer = self.lines[start].path.get(..depth)?.to_vec();
+        let count = added.len();
+        self.lines
+            .splice(start..=end, added.into_iter().map(|line| line.moved_into(&outer, 0)));
+        if self.lines.is_empty() {
+            return Some(self.insert_paragraph(0, &[], false));
+        }
+        let first = &self.lines[start.min(self.lines.len() - 1)];
+        let at = if count == 0 { 0 } else { first.length() };
+        Some(Point::new(&first.key, at))
+    }
+
+    /// Puts lines behind a line, in the first `depth` things that it lies in.
+    pub fn insert_lines(&mut self, key: &str, depth: usize, added: Vec<Line>) -> Option<Point> {
+        let index = self.find(key)?;
+        let outer = self.lines[index].path.get(..depth)?.to_vec();
+        let last = added.last()?;
+        let caret = Point::new(&last.key, if last.is_text() { last.length() } else { 1 });
+        self.lines
+            .splice((index + 1)..=index, added.into_iter().map(|line| line.moved_into(&outer, 0)));
+        Some(caret)
+    }
+
+    /// Moves lines before another one, or to the end. What they lie in from `depth` on goes along with them.
+    pub fn move_lines(&mut self, from: &str, to: &str, depth: usize, before: Option<&str>, target_depth: usize) -> Option<Point> {
+        let (start, end) = (self.find(from)?, self.find(to)?);
+        let target = before.map_or(Some(self.lines.len()), |key| self.find(key))?;
+        if (start..=end).contains(&target) || end < start {
+            return None;
+        }
+        let outer = match self.lines.get(target) {
+            Some(line) => line.path.get(..target_depth)?.to_vec(),
+            None => Vec::new(),
+        };
+        let moved: Vec<_> = self.lines.drain(start..=end).map(|line| line.moved_into(&outer, depth)).collect();
+        let place = if target > end { target - moved.len() } else { target };
+        self.lines.splice(place..place, moved);
+        Some(Point::new(from, 0))
+    }
+
     /// Lines can lose what they lie in, such as the text of an item that was deleted. What was below it moves up then.
     pub fn repair(&mut self) {
         let mut closed: HashSet<String> = HashSet::new();

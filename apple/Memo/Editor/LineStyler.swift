@@ -2,16 +2,54 @@ import MemoCore
 import MemoKit
 import SwiftUI
 
+/// What the look of lines depends on beside the text itself, on this device only.
+struct LineStates {
+    /// How high the views of blocks have turned out to be, by the name of their slot.
+    var heights: [String: Double] = [:]
+    /// The blocks that fold and show what is in them.
+    var openDetails: Set<String> = []
+    var foldedHeadings: Set<String> = []
+    /// Codes of which only the picture that they describe shows.
+    var hiddenCodes: Set<String> = []
+    /// The heading under the pointer.
+    var hoveredHeading: String?
+    /// The lines that nothing of is shown.
+    var hidden: Set<String> = []
+
+    /// Finds the lines that lie in something that is folded.
+    static func findHidden(in lines: [BodyLine], openDetails: Set<String>, foldedHeadings: Set<String>) -> Set<String> {
+        var hidden: Set<String> = []
+        var foldedLevel: Int?
+        for line in lines {
+            if line.path.isEmpty, line.isHeading {
+                if let level = foldedLevel, line.level <= level { foldedLevel = nil }
+                if foldedLevel == nil, foldedHeadings.contains(line.key) {
+                    foldedLevel = line.level
+                    continue
+                }
+            }
+            let isInClosed = line.path.contains { container in
+                container.kind == "details" && !openDetails.contains(container.key) && line.key != "\(container.key):summary"
+            }
+            if foldedLevel != nil || isInClosed { hidden.insert(line.key) }
+        }
+        return hidden
+    }
+}
+
 /// Makes letters with their look out of the lines of a text, at the sizes of the web app.
 struct LineStyler {
-    private static let gap = 6.0
+    static let gap = 6.0
     private static let listIndent = 24.0
 
     var font = PageFont.standard
     /// How large letters are, 1 being the usual size.
     var scale = 1.0
     var placeholder: String?
-    var noticeText = ""
+    /// The text stands in the cell of a table, where letters are smaller.
+    var isCell = false
+    var isHeaderCell = false
+    var states = LineStates()
     /// Names a memo that the text points to.
     var getPageName: (String) -> String? = { _ in nil }
 
@@ -46,10 +84,10 @@ struct LineStyler {
             case "callout":
                 let paint = OptionColor(container.values["background"])?.paint ?? .muted
                 opened.append((.callout, left, right, paint.mixed(0.14, with: .card), 11, isFirst, isLast))
-                if isFirst { look.icon = (PageIcon(container.values["icon"]), left + 13) }
+                if isFirst { look.slots.append(LineLook.Slot(kind: .calloutIcon, key: container.key, left: left + 13, right: 0, top: 0, height: 24, width: 24)) }
                 (left, right) = (left + 47, right + 13)
             case "details":
-                if isFirst { (look.marker, look.markerKey) = (.fold(isOpen: true), container.key) }
+                if isFirst { (look.marker, look.markerKey) = (.fold(isOpen: states.openDetails.contains(container.key)), container.key) }
                 left += 18
             case "syncedBlock":
                 opened.append((.synced, left, right, .clear, 0, isFirst, isLast))
@@ -60,8 +98,13 @@ struct LineStyler {
             default: break
             }
         }
+        let codeFoot = states.heights["codeFoot \(line.key)"] ?? 0
         if line.isCode {
+            let isHidden = states.hiddenCodes.contains(line.key)
             opened.append((.code, left, right, .muted.faded(0.3), 9, true, true))
+            look.slots.append(LineLook.Slot(kind: .codeHead, key: line.key, left: left + 1, right: right + 1, top: isHidden ? -28 : -37, height: 28))
+            look.slots.append(
+                LineLook.Slot(kind: .codeFoot, key: line.key, left: left + 1, right: right + 1, top: isHidden ? 0 : 8, height: codeFoot, isBelow: true))
             (left, right) = (left + 13, right + 13)
         } else if let paint = OptionColor(line.values["background"])?.paint {
             opened.append((.paint, left, right, paint.faded(0.18), 0, true, true))
@@ -70,8 +113,8 @@ struct LineStyler {
 
         var (above0, below0) = (0.0, 0.0)
         for box in opened.reversed() {
-            if box.isFirst { above0 += box.inset }
-            if box.isLast { below0 += box.inset }
+            if box.isFirst { above0 += box.inset + (box.kind == .code ? 28 : 0) }
+            if box.isLast { below0 += box.inset + (box.kind == .code ? codeFoot : 0) }
             look.boxes.insert(
                 LineLook.Box(
                     kind: box.kind, left: box.left, right: box.right, fill: box.fill, top: box.isFirst ? above0 : nil, bottom: box.isLast ? below0 : nil),
@@ -88,23 +131,42 @@ struct LineStyler {
                 look.hasRule = true
                 below0 += 7
             }
-        case "codeBlock": look.lineHeight = 20 * scale
+            if line.path.isEmpty, !isCell {
+                let isFolded = states.foldedHeadings.contains(line.key)
+                if isFolded || Platform.isTouched || states.hoveredHeading == line.key { look.foldEnd = isFolded }
+                right += 24
+            }
+        case "codeBlock":
+            let isHidden = states.hiddenCodes.contains(line.key)
+            look.lineHeight = isHidden ? 0.01 : 20 * scale
+            if isHidden { (above0, below0) = (above0 - 9, below0 - 8) }
         case "horizontalRule":
             look.isDivider = true
             look.lineHeight = 23
         default:
-            look.lineHeight = (isQuoted ? 20 : 24) * scale
+            look.lineHeight = (isQuoted || isCell ? 20 : 24) * scale
             if line.isObject {
-                look.notice = noticeText
-                look.lineHeight = 40
+                let height = states.heights["block \(line.key)"] ?? Self.usualHeight(of: line.kind)
+                look.slots.append(LineLook.Slot(kind: .block, key: line.key, left: left, right: right, top: 0, height: height))
+                look.lineHeight = height
             }
         }
 
         (look.left, look.right) = (left, right)
         look.before = above0 + (above == nil ? 0 : Self.gap)
         look.after = below0
+        look.isHidden = states.hidden.contains(line.key)
         if lines.count == 1, line.length == 0, line.kind == "paragraph", line.path.isEmpty { look.placeholder = placeholder }
         return look
+    }
+
+    /// How much room a block gets until its view is there.
+    private static func usualHeight(of kind: String) -> Double {
+        switch kind {
+        case "image", "video", "drawing", "map", "embed": 280
+        case "table", "columnList", "tabList": 120
+        default: 40
+        }
     }
 
     private func marker(of item: BodyContainer) -> LineLook.Marker {
@@ -157,7 +219,24 @@ struct LineStyler {
             }
         }
         text.append(NSAttributedString(string: "\n", attributes: base))
+        if line.isCode { color(text, line) }
         return text
+    }
+
+    private func color(_ text: NSMutableAttributedString, _ line: BodyLine) {
+        if states.hiddenCodes.contains(line.key) { return text.addAttribute(.foregroundColor, value: Tone.clear.platform, range: NSRange(location: 0, length: text.length)) }
+        let code = line.shown.replacingOccurrences(of: BodyRun.lineBreak, with: "\n")
+        for (range, word) in CodeColors.read(code, line.values["language"].string) where range.upperBound < text.length {
+            let tone: Tone = switch word {
+            case .comment: .mutedInk
+            case .keyword: OptionColor.purple.ink
+            case .string: OptionColor.green.ink
+            case .number: OptionColor.orange.ink
+            case .name: OptionColor.blue.ink
+            case .removed: OptionColor.red.ink
+            }
+            text.addAttribute(.foregroundColor, value: tone.platform, range: NSRange(range))
+        }
     }
 
     private func size(of line: BodyLine) -> (size: Double, weight: TextWeight, face: TextFace) {
@@ -165,6 +244,7 @@ struct LineStyler {
         case "heading": (line.level == 1 ? 18 : line.level == 2 ? 16 : 14, .semibold, face)
         case "codeBlock": (12, .regular, .mono)
         case "detailsSummary": (14, .medium, face)
+        case _ where isCell: (12, .regular, face)
         default: (line.path.contains { $0.kind == "blockquote" } ? 12 : 14, .regular, face)
         }
     }
@@ -193,7 +273,7 @@ struct LineStyler {
         }
 
         let ink = OptionColor(line.values["color"]) ?? line.path.reversed().lazy.compactMap { OptionColor($0.values["color"]) }.first
-        let isMuted = line.path.contains { $0.kind == "blockquote" } || line.isChecked
+        let isMuted = isHeaderCell || line.path.contains { $0.kind == "blockquote" } || line.isChecked || line.isHeading && states.foldedHeadings.contains(line.key)
         let font = Self.font(size * scale, weight, face)
         var attributes: [NSAttributedString.Key: Any] = [
             .font: font, .paragraphStyle: paragraph, .lineLook: look,
