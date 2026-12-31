@@ -143,11 +143,10 @@ private struct SessionView: View {
     init(route: MemoRoute) { _navigator = State(initialValue: Navigator(route: route)) }
 
     var body: some View {
-        FloatingHost { MemoShell() }
+        FloatingHost { MemoShell().modifier(HandoffBox()) }
             .modifier(LockWatch())
             .modifier(AlertUpkeep())
             .modifier(WidgetFeed())
-            .modifier(HandoffBox())
             .environment(navigator)
             .onAppear {
                 if let dialog = Sample.dialog { navigator.dialog = dialog }
