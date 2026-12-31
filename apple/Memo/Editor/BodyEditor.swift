@@ -43,6 +43,10 @@ protocol EditorView: AnyObject {
         var isOnBlock = false
         /// Where the link of the caret leads.
         var link: String?
+        var style = TextStyle()
+        /// The text has a checklist, or headings that can fold.
+        var hasChecklist = false
+        var hasHeadings = false
     }
 
     let body: MemoBody
@@ -75,7 +79,7 @@ protocol EditorView: AnyObject {
     private(set) var naturalWidth = 0.0
     @ObservationIgnored private let id = UUID()
     /// The marks that the next letters get, when the user has just chosen them.
-    @ObservationIgnored private var typingMarks: [BodyMark]?
+    @ObservationIgnored var typingMarks: [BodyMark]?
     @ObservationIgnored private var typedLine: Int?
     @ObservationIgnored private var isApplying = false
     @ObservationIgnored private var lastCaret = 0
@@ -387,7 +391,7 @@ protocol EditorView: AnyObject {
         return false
     }
 
-    private func points(_ range: Range<Int>) -> (from: BodyPoint, to: BodyPoint)? {
+    func points(_ range: Range<Int>) -> (from: BodyPoint, to: BodyPoint)? {
         guard let from = text.point(at: range.lowerBound), let to = text.point(at: min(range.upperBound, text.end)) else { return nil }
         return (from, to)
     }
@@ -555,7 +559,7 @@ protocol EditorView: AnyObject {
         }
     }
 
-    private var chosenKeys: (from: String, to: String)? {
+    var chosenKeys: (from: String, to: String)? {
         guard let view, let range = Range(view.chosen) else { return nil }
         let indexes = text.lines(in: range)
         guard !indexes.isEmpty else { return nil }
@@ -722,7 +726,7 @@ protocol EditorView: AnyObject {
         return place > lastCaret ? after ?? before : before ?? after
     }
 
-    private func updateTyping() {
+    func updateTyping() {
         guard let view, !view.isComposing, !text.lines.isEmpty else { return }
         let index = text.index(at: view.chosen.location)
         let end = text.range(of: index).upperBound
@@ -731,7 +735,7 @@ protocol EditorView: AnyObject {
         view.setTyping(looks.attributes(of: typingMarks ?? text.marks(at: view.chosen.location), on: base, text.lines[index]))
     }
 
-    private func updateState() {
+    func updateState() {
         guard let view, let range = Range(view.chosen), !text.lines.isEmpty else { return }
         let indexes = text.lines(in: range)
         let line = text.lines[indexes.lowerBound]
@@ -747,6 +751,9 @@ protocol EditorView: AnyObject {
         next.canIndent = line.path.last { $0.list != nil }.map { $0.place > 0 } ?? false
         next.marks = marks(in: range, indexes)
         next.link = text.link(at: range.lowerBound)?.address
+        next.style = readStyle(at: range)
+        next.hasChecklist = text.lines.contains(where: \.isTask)
+        next.hasHeadings = part == nil && text.lines.contains { $0.isHeading && $0.path.isEmpty }
         for (key, block) in blocks { block.isChosen = isFocused && indexes.contains { text.lines[$0].key == key && text.lines[$0].isObject } }
         view.setCaretHidden(next.isOnBlock && range.isEmpty)
         if next != state { state = next }

@@ -102,8 +102,8 @@ import Testing
     @Test func aBoxIsTicked() async throws {
         let typist = try await open([("taskList", "우유"), ("taskList", "달걀")])
         let second = typist.editor.text.start(of: 1)
-        let press = typist.editor.pressMarker(at: 8, of: 700, line: typist.editor.text.index(at: second))
-        try #require(press)()
+        let press = try #require(typist.editor.pressMarker(at: 8, of: 700, line: typist.editor.text.index(at: second)))
+        press()
         #expect(typist.editor.text.lines.map(\.isChecked) == [false, true])
         #expect(typist.isTrue)
     }

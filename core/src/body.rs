@@ -1,6 +1,6 @@
 use std::sync::{
     Arc, Mutex, MutexGuard, PoisonError,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 use serde_json::{Map, Value};
@@ -121,6 +121,8 @@ struct State {
     elements: Vec<Option<XmlElementRef>>,
     undo: Arc<Mutex<UndoManager>>,
     updates: Arc<Mutex<Vec<Vec<u8>>>>,
+    /// Several changes are one step for the user meanwhile.
+    is_step_open: Arc<AtomicBool>,
     /// Counts the changes of the document, and `seen` those that `lines` has.
     changes: Arc<AtomicU64>,
     seen: u64,
@@ -159,6 +161,7 @@ impl Body {
             elements: Vec::new(),
             undo: Arc::new(Mutex::new(undo)),
             updates: collected,
+            is_step_open: Arc::new(AtomicBool::new(false)),
             changes,
             seen: 0,
         };
@@ -188,6 +191,7 @@ impl Body {
             elements: Vec::new(),
             undo: Arc::clone(&state.undo),
             updates: Arc::clone(&state.updates),
+            is_step_open: Arc::clone(&state.is_step_open),
             changes: Arc::clone(&state.changes),
             seen: 0,
         };
@@ -325,7 +329,14 @@ impl Body {
         lock(&self.state).change(true, |draft| draft.set_attributes(&key, &attributes))
     }
 
-    /// Gives letters a mark with the attributes in JSON, or takes it away with `None`.
+    /// Changes the list that an item is in.
+    pub fn set_list_attributes(&self, item: String, attributes: String) -> BodyChange {
+        let attributes = read_attributes(&attributes);
+        lock(&self.state).change(true, |draft| draft.set_list_attributes(&item, &attributes))
+    }
+
+    /// Gives letters a mark with the attributes in JSON, or takes it away with `None`. The attributes of `textStyle` come to those that letters
+    /// have already, and `null` takes one away.
     pub fn set_mark(&self, from: BodyPoint, to: BodyPoint, kind: String, attributes: Option<String>) -> BodyChange {
         let attributes = attributes.map(|attributes| read_attributes(&attributes));
         lock(&self.state).change(true, |draft| draft.set_mark(&from.into(), &to.into(), &kind, attributes.as_ref()))
@@ -389,6 +400,19 @@ impl Body {
             let end = draft.lines.len();
             Some(draft.insert_paragraph(end, &[], false))
         })
+    }
+
+    /// Everything until `end_step` is undone at once.
+    pub fn begin_step(&self) {
+        let state = lock(&self.state);
+        lock(&state.undo).reset();
+        state.is_step_open.store(true, Ordering::Relaxed);
+    }
+
+    pub fn end_step(&self) {
+        let state = lock(&self.state);
+        state.is_step_open.store(false, Ordering::Relaxed);
+        lock(&state.undo).reset();
     }
 
     pub fn undo(&self) -> BodyChange {
@@ -555,6 +579,7 @@ impl State {
             return self.settle_from(&told, caret);
         }
         draft.repair();
+        let is_own_step = is_own_step && !self.is_step_open.load(Ordering::Relaxed);
         if is_own_step {
             lock(&self.undo).reset();
         }

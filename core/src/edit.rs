@@ -7,6 +7,8 @@ use crate::{
     node::{ID, Mark, Node},
 };
 
+const TEXT_STYLE: &str = "textStyle";
+
 /// A place in the text. In front of something that is no text it is 0, and after it 1.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Point {
@@ -430,6 +432,8 @@ impl Draft {
 
     /// Changes what a block has beside its text. `null` takes something away.
     pub fn set_attributes(&mut self, key: &str, changes: &Map<String, Value>) -> Option<Point> {
+        // An item and its text have one name. Where letters stand belongs to the text.
+        let is_of_text = changes.keys().all(|name| matches!(name.as_str(), "textAlign" | "dir"));
         let change = |attributes: &mut Map<String, Value>| {
             for (name, value) in changes.iter().filter(|(name, _)| *name != ID) {
                 if value.is_null() {
@@ -441,7 +445,7 @@ impl Draft {
         };
         let mut is_found = false;
         for line in &mut self.lines {
-            for container in line.path.iter_mut().filter(|container| container.key == key) {
+            for container in line.path.iter_mut().filter(|container| !is_of_text && container.key == key) {
                 change(&mut container.attributes);
                 is_found = true;
             }
@@ -455,6 +459,23 @@ impl Draft {
             }
         }
         Some(Point::new(key, 0))
+    }
+
+    pub fn set_list_attributes(&mut self, item: &str, changes: &Map<String, Value>) -> Option<Point> {
+        let is_own = |container: &&mut Container| container.key == item;
+        let list = self.lines.iter_mut().flat_map(|line| &mut line.path).find(is_own)?.list.clone()?;
+        for own in self
+            .lines
+            .iter_mut()
+            .flat_map(|line| &mut line.path)
+            .filter_map(|container| container.list.as_mut())
+        {
+            if own.key == list.key {
+                own.attributes.extend(changes.clone());
+                own.attributes.retain(|_, value| !value.is_null());
+            }
+        }
+        Some(Point::new(item, 0))
     }
 
     /// Gives letters a mark, or takes it away with `None`.
@@ -472,11 +493,20 @@ impl Draft {
             middle.set_letters(line.split_letters(last).0);
             let (_, mut middle) = middle.split_letters(first);
             for node in middle.iter_mut().filter(|node| node.is_text()) {
+                let mut wanted = attributes.cloned();
+                if let Some(wanted) = wanted.as_mut().filter(|_| kind == TEXT_STYLE) {
+                    if let Some(mark) = node.marks.iter().find(|mark| mark.kind == kind) {
+                        for (name, value) in &mark.attributes {
+                            wanted.entry(name).or_insert_with(|| value.clone());
+                        }
+                    }
+                    wanted.retain(|_, value| !value.is_null());
+                }
                 node.marks.retain(|mark| mark.kind != kind);
-                if let Some(attributes) = attributes {
+                if let Some(attributes) = wanted.filter(|wanted| kind != TEXT_STYLE || !wanted.is_empty()) {
                     node.marks.push(Mark {
                         kind: kind.to_owned(),
-                        attributes: attributes.clone(),
+                        attributes,
                     });
                     node.marks.sort_by(|one, other| one.kind.cmp(&other.kind));
                 }

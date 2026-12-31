@@ -157,3 +157,24 @@ fn a_block_goes_into_columns() {
     assert_eq!(body.lines()[0].kind, "columnList");
     assert_eq!(texts(&body, &body.lines()[0].key), ["a", ""]);
 }
+
+#[test]
+fn looks_are_changed_in_one_step() {
+    let body = written(&["abcd"]);
+    let key = body.lines()[0].key.clone();
+    let at = |at| BodyPoint { key: key.clone(), at };
+    let style = |attributes: &str| Some(attributes.to_owned());
+    body.begin_step();
+    body.set_mark(at(0), at(3), "textStyle".to_owned(), style(r#"{"color":"red"}"#));
+    body.set_mark(at(1), at(4), "textStyle".to_owned(), style(r#"{"fontFamily":"mono"}"#));
+    body.set_mark(at(0), at(1), "textStyle".to_owned(), style(r#"{"color":null}"#));
+    body.end_step();
+    let runs: Vec<_> = body.lines()[0].runs.iter().map(|run| (run.text.clone(), run.marks.len())).collect();
+    assert_eq!(runs, [("a".to_owned(), 0), ("bc".to_owned(), 1), ("d".to_owned(), 1)]);
+    assert!(body.lines()[0].runs[1].marks[0].attributes.contains("red"));
+    body.undo();
+    assert_eq!(body.lines()[0].runs.len(), 1);
+    body.set_list(key.clone(), key.clone(), Some("bulletList".to_owned()));
+    body.set_list_attributes(key.clone(), r#"{"style":"dash"}"#.to_owned());
+    assert_eq!(body.lines()[0].path[0].list_attributes, r#"{"style":"dash"}"#);
+}
