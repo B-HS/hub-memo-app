@@ -1,12 +1,13 @@
 @preconcurrency import AVFoundation
+import MemoKit
 @preconcurrency import Speech
 
 /// Writes what the microphone hears into a file, and gives it to whoever writes down speech. It gets the sound on a thread of the system.
 nonisolated final class SoundWriter: @unchecked Sendable {
     /// Every recording has the same form, so that one can follow another.
-    private static let settings: [String: Any] = [
-        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 96_000,
-    ]
+    private static var settings: [String: Any] {
+        [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 96_000]
+    }
 
     private let lock = NSLock()
     private var file: AVAudioFile?

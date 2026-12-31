@@ -32,7 +32,7 @@ public struct PageOrigin: Hashable, Sendable {
 }
 
 /// The weather at a place at some time.
-public struct Weather: Decodable, Hashable, Sendable {
+public struct PlaceWeather: Decodable, Hashable, Sendable {
     public var at: String
     /// As WeatherKit names it.
     public var condition: String
@@ -75,7 +75,7 @@ public enum Sky: String, CaseIterable, Sendable {
 
 extension HubClient {
     /// The place goes in the body, so that no address and no log has it.
-    public func readWeather(at position: MapPosition, _ moment: String) async throws -> Weather {
+    public func readWeather(at position: MapPosition, _ moment: String) async throws -> PlaceWeather {
         try await send(
             .post, "/api/memo/weather", body: ["latitude": .number(position.latitude), "longitude": .number(position.longitude), "at": .string(moment)])
     }

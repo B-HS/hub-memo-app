@@ -22,7 +22,7 @@
 
         static func openApp() {
             NSApp.activate()
-            if !NSApp.windows.contains(where: { $0.isVisible && !($0 is NSPanel) }) { AppLink.open(.home) }
+            if !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) { AppLink.open(.home) }
         }
 
         private init(_ act: HotKeyAct, _ model: AppModel) {

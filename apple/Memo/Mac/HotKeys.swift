@@ -63,18 +63,11 @@
             self.onPress = onPress
             guard handler == nil else { return }
             var kind = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-            InstallEventHandler(
-                GetApplicationEventTarget(),
-                { _, event, _ in
-                    var id = EventHotKeyID()
-                    GetEventParameter(
-                        event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
-                    let number = id.id
-                    MainActor.assumeIsolated { if let act = HotKeyAct(rawValue: number) { HotKeys.shared.onPress(act) } }
-                    return noErr
-                }, 1, &kind, nil, &handler)
+            InstallEventHandler(GetApplicationEventTarget(), hearHotKey, 1, &kind, nil, &handler)
             hold()
         }
+
+        fileprivate func press(_ number: UInt32) { if let act = HotKeyAct(rawValue: number) { onPress(act) } }
 
         /// Whether the system has given all of them. Another app can have the same.
         @discardableResult
@@ -96,6 +89,15 @@
             for ref in held.values { UnregisterEventHotKey(ref) }
             held = [:]
         }
+    }
+
+    /// The system calls it on the main thread. It has to be a plain function, because C knows no actors.
+    nonisolated private func hearHotKey(_ next: EventHandlerCallRef?, _ event: EventRef?, _ data: UnsafeMutableRawPointer?) -> OSStatus {
+        var id = EventHotKeyID()
+        GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
+        let number = id.id
+        MainActor.assumeIsolated { HotKeys.shared.press(number) }
+        return noErr
     }
 
     /// Takes the next keys that are pressed.

@@ -1,11 +1,12 @@
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import ImageIO
 import SwiftUI
 import Vision
 
 /// A photo of a page.
-nonisolated struct ScanPage: Identifiable, Equatable, Sendable {
-    enum Filter: String, CaseIterable, Sendable { case color, grayscale, bw, photo }
+nonisolated struct ScanPage: Identifiable, Equatable, @unchecked Sendable {
+    nonisolated enum Filter: String, CaseIterable, Sendable { case color, grayscale, bw, photo }
 
     /// The whole photo without its edge, for a photo in which no paper was found.
     private static let whole = [CGPoint(x: 0.06, y: 0.06), CGPoint(x: 0.94, y: 0.06), CGPoint(x: 0.94, y: 0.94), CGPoint(x: 0.06, y: 0.94)]
@@ -28,7 +29,7 @@ nonisolated enum ScanPress {
     /// The longer side of A4 in points.
     private static let pageLength = 842.0
     private static let quality = 0.85
-    private static let context = CIContext()
+    nonisolated(unsafe) private static let context = CIContext()
 
     @concurrent static func makePage(_ photo: CGImage, _ filter: ScanPage.Filter) async -> ScanPage {
         var page = ScanPage(photo: photo, filter: filter)

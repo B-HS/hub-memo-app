@@ -1,7 +1,7 @@
 import MemoKit
 import SwiftUI
 
-extension Weather {
+extension PlaceWeather {
     var icon: IconName {
         let isNight = isDaylight == false
         return switch sky {

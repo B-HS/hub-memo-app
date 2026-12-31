@@ -68,7 +68,7 @@ extension Whereabouts: @preconcurrency CLLocationManagerDelegate {
     /// Whether new memos get their place on this device.
     var isOn: Bool { didSet { defaults.set(!isOn, forKey: DeviceKey.hidesOrigin) } }
     /// Only as long as the app runs, since Apple lets nobody keep the weather.
-    private(set) var weather: [PageOrigin: Weather] = [:]
+    private(set) var weather: [PageOrigin: PlaceWeather] = [:]
 
     @ObservationIgnored private var asked: Set<PageOrigin> = []
     @ObservationIgnored private let whereabouts = Whereabouts()
@@ -105,19 +105,19 @@ extension Whereabouts: @preconcurrency CLLocationManagerDelegate {
 
     private static func key(_ origin: PageOrigin) -> PageOrigin { PageOrigin(at: origin.at, spot: origin.spot) }
 
-    func weather(of origin: PageOrigin) -> Weather? { weather[Self.key(origin)] }
+    func weather(of origin: PageOrigin) -> PlaceWeather? { weather[Self.key(origin)] }
 
     /// Asks once. Without an answer the weather stays away.
     func ask(_ origin: PageOrigin) async {
         let key = Self.key(origin)
         guard isAllowed(), asked.insert(key).inserted else { return }
-        if Sample.isAsked { return weather[key] = Weather(at: origin.at, condition: "MostlyClear", temperature: -3.2, isDaylight: true) }
+        if Sample.isAsked { return weather[key] = PlaceWeather(at: origin.at, condition: "MostlyClear", temperature: -3.2, isDaylight: true) }
         if case .known(let id) = origin.spot { await PlaceFinder.shared.look(up: id) }
         guard let position = PlaceFinder.shared.position(of: origin.spot) else { return }
         weather[key] = await find(position, origin.at)
     }
 
-    private func find(_ position: MapPosition, _ moment: String) async -> Weather? {
+    private func find(_ position: MapPosition, _ moment: String) async -> PlaceWeather? {
         #if os(iOS)
             if let found = await findHere(position, moment) { return found }
         #endif
@@ -126,13 +126,13 @@ extension Whereabouts: @preconcurrency CLLocationManagerDelegate {
     }
 
     #if os(iOS)
-        private func findHere(_ position: MapPosition, _ moment: String) async -> Weather? {
+        private func findHere(_ position: MapPosition, _ moment: String) async -> PlaceWeather? {
             guard let date = Moment.read(moment) else { return nil }
             let hour = Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 3600).rounded(.down) * 3600)
             let place = CLLocation(latitude: position.latitude, longitude: position.longitude)
             guard let found = try? await WeatherService.shared.weather(for: place, including: .hourly(startDate: hour, endDate: hour.addingTimeInterval(3600))).forecast.first
             else { return nil }
-            return Weather(
+            return PlaceWeather(
                 at: moment, condition: found.condition.rawValue, temperature: found.temperature.converted(to: .celsius).value, isDaylight: found.isDaylight)
         }
     #endif
