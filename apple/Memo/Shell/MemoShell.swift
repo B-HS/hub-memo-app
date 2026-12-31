@@ -32,6 +32,12 @@ struct MemoShell: View {
     static let listWidth = 320.0
 
     @State private var width = ShellWidth.wide
+    @State private var hasSidePane = false
+    @AppStorage(DeviceKey.isSidebarCollapsed) private var isWideCollapsed = false
+    /// A window without room for the whole sidebar starts with the narrow one. What the user chose for wide windows is kept.
+    @State private var isTightCollapsed = true
+    /// Whether the list can stay when something stands beside the memo.
+    @State private var hasRoomForAll = false
     @Commands private var commands
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -41,37 +47,73 @@ struct MemoShell: View {
         content
             .environment(\.shellWidth, width)
             .onGeometryChange(for: ShellWidth.self) { ShellWidth($0.size.width) } action: { width = $0 }
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 1280 } action: { hasRoomForAll = $0 }
+            .onGeometryChange(for: Bool.self) { $0.size.width >= Peek.minWidth } action: { hasSidePane = $0 }
             .foregroundStyle(.ink)
+            .modifier(PeekDialogs(page: hasPeekBeside ? nil : peeked, width: width))
             .modifier(MemoDialogs())
             .focusedSceneValue(\.memoCommands, commands)
             .navigationTitle(title)
     }
 
     private var title: String {
-        if case .page(let place) = navigator.route, let page = store.pages[place.pageId] { return words.name(of: page) }
+        switch navigator.route {
+        case .page(let place): if let page = store.pages[place.pageId] { return words.name(of: page) }
+        case .start: return words("home.title")
+        case .library: return words("library.title")
+        case .settings(let section, _): return section.map { words("settingsPage.name.\($0.rawValue)") } ?? words("settings")
+        default: break
+        }
         return words.title(of: store.pages.view(for: navigator.route), in: store.pages)
     }
+
+    /// Where the user is in the settings.
+    private var settings: SettingsPlace? {
+        guard case .settings(let section, _) = navigator.route else { return nil }
+        return SettingsPlace(section: section)
+    }
+
+    private var peeked: MemoPage? {
+        guard let peek = navigator.peek, peek.pageId != pageId, let page = store.pages[peek.pageId], page.kind == .page else { return nil }
+        return page
+    }
+
+    private var hasPeekBeside: Bool { navigator.peek?.place == .side && hasSidePane }
 
     private var pageId: String? {
         guard case .page(let place) = navigator.route else { return nil }
         return place.pageId
     }
 
+    /// What shows of the history of the memo.
+    private var history: HistoryPlace? {
+        guard case .page(let place) = navigator.route, let page = store.pages[place.pageId], page.kind == .page, !page.isDatabase else { return nil }
+        return place.history
+    }
+
     @ViewBuilder private var content: some View {
         let view = store.pages.view(for: navigator.route)
+        let hasBody = settings == nil ? pageId != nil && history != .list : settings?.section != nil
         if width == .phone {
-            PhoneShell(view: view, pageId: pageId)
+            PhoneShell(view: view, pageId: pageId, history: history, settings: settings)
         } else {
             HStack(spacing: 0) {
-                SidebarColumn(isTight: width != .wide)
+                let isCollapsed = width == .wide ? $isWideCollapsed : $isTightCollapsed
+                SidebarColumn(isCollapsed: isCollapsed)
                 VStack(spacing: 0) {
-                    HeaderBar()
+                    HeaderBar(isCollapsed: isCollapsed)
                     HStack(spacing: 0) {
-                        if width.hasList || pageId == nil {
-                            ListColumn(view: view, selectedId: pageId).frame(width: width.hasList ? Self.listWidth : nil)
-                            if width.hasList { Hairline(isVertical: true) }
+                        if navigator.route.isWholeScreen {
+                            WholeScreen(route: navigator.route)
+                        } else {
+                            if width.hasList && !(hasPeekBeside && peeked != nil && !hasRoomForAll) || !hasBody {
+                                ListColumn(view: view, selectedId: pageId, history: history, settings: settings)
+                                    .frame(width: width.hasList ? Self.listWidth : nil)
+                                if width.hasList { Hairline(isVertical: true) }
+                            }
+                            if width.hasList || hasBody { BodyColumn(view: view, pageId: pageId, history: history, settings: settings) }
                         }
-                        if width.hasList || pageId != nil { BodyColumn(view: view, pageId: pageId) }
+                        if hasPeekBeside, let peeked { PeekColumn(page: peeked) }
                     }
                 }
             }
@@ -82,12 +124,51 @@ struct MemoShell: View {
     }
 }
 
+struct SettingsPlace: Equatable { let section: SettingsSection? }
+
+extension MemoRoute {
+    /// Whether the screen needs the room of the list too.
+    fileprivate var isWholeScreen: Bool {
+        switch self {
+        case .start, .library: true
+        default: false
+        }
+    }
+}
+
+private struct WholeScreen: View {
+    let route: MemoRoute
+
+    var body: some View {
+        switch route {
+        case .library(let library): LibraryPane(library: library)
+        default: StartPane()
+        }
+    }
+}
+
 struct ListColumn: View {
     let view: ListView
     let selectedId: String?
+    var history: HistoryPlace?
+    var settings: SettingsPlace?
+    @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+
+    /// The file whose memo is open.
+    private var selectedFileId: String? {
+        guard case .page(let place) = navigator.route else { return nil }
+        return place.fileId
+    }
 
     var body: some View {
-        if case .pages(let pages) = view {
+        if let settings {
+            SettingsList(section: settings.section)
+        } else if case .files(let kind) = view {
+            FilesPane(kindName: kind, selectedId: selectedFileId).id(view)
+        } else if let history, let page = selectedId.flatMap({ store.pages[$0] }) {
+            HistoryPane(page: page, view: view, selected: history).id("history \(page.id)")
+        } else if case .pages(let pages) = view {
             ListPane(view: pages, selectedId: selectedId).id(pages)
         } else {
             ListPane(view: .all, selectedId: selectedId)
@@ -98,29 +179,56 @@ struct ListColumn: View {
 struct BodyColumn: View {
     let view: ListView
     let pageId: String?
+    var history: HistoryPlace?
+    var settings: SettingsPlace?
+    @Environment(MemoStore.self) private var store
 
-    var body: some View { BodyPane(view: view, pageId: pageId).id(pageId) }
+    var body: some View {
+        if let settings {
+            let section = settings.section ?? SettingsSection.shown[0]
+            SettingsPane(section: section).id(section)
+        } else if case .version(let id)? = history, let page = pageId.flatMap({ store.pages[$0] }) {
+            VersionPane(page: page, view: view, versionId: id).id(page.id)
+        } else {
+            BodyPane(view: view, pageId: pageId).id(pageId)
+        }
+    }
 }
 
 /// One of the three on a phone: the folders, a list or a memo.
 private struct PhoneShell: View {
     let view: ListView
     let pageId: String?
+    let history: HistoryPlace?
+    let settings: SettingsPlace?
     @Environment(Navigator.self) private var navigator
     @State private var dragged = 0.0
 
     private var parent: MemoRoute? {
         switch navigator.route {
         case .home: nil
+        case .page(let place) where history != nil:
+            .page(PagePlace(pageId: place.pageId, view: place.view, history: history == .list ? nil : .list))
         case .page: .list(view)
+        case .settings(_?, _): .settings(nil, webhookId: nil)
         default: .home
         }
     }
 
     var body: some View {
         ZStack {
-            if let pageId {
-                BodyColumn(view: view, pageId: pageId).transition(.move(edge: .trailing))
+            if navigator.route.isWholeScreen {
+                WholeScreen(route: navigator.route).transition(.move(edge: .trailing))
+            } else if let settings {
+                if settings.section == nil {
+                    ListColumn(view: view, selectedId: nil, settings: settings).transition(.move(edge: .trailing))
+                } else {
+                    BodyColumn(view: view, pageId: nil, settings: settings).transition(.move(edge: .trailing))
+                }
+            } else if let pageId, history == .list {
+                ListColumn(view: view, selectedId: pageId, history: history).transition(.move(edge: .trailing))
+            } else if let pageId {
+                BodyColumn(view: view, pageId: pageId, history: history).transition(.move(edge: .trailing))
             } else if navigator.route == .home {
                 PhoneFolders()
             } else {
@@ -142,17 +250,30 @@ private struct PhoneShell: View {
                         })
             }
         }
-        .animation(.easeOut(duration: 0.18), value: navigator.route)
+        .animation(.easeOut(duration: 0.18), value: navigator.route.screen)
+    }
+}
+
+extension MemoRoute {
+    /// The same for changes that stay on the screen, such as what the table of everything is sorted by.
+    fileprivate var screen: MemoRoute {
+        switch self {
+        case .library: .library(Library())
+        case .list(.pages(.tags)): .list(.pages(.tags(TagsView())))
+        case .list(.files): .list(.files(kind: nil))
+        default: self
+        }
     }
 }
 
 private struct PhoneFolders: View {
     @Commands private var commands
+    @Environment(Navigator.self) private var navigator
     @Environment(\.words) private var words
 
     var body: some View {
         VStack(spacing: 0) {
-            PageBar(words.brand)
+            PageBar(words.brand, end: { BarIconButton(words("files"), .paperclip, width: 48) { navigator.open(.list(.files(kind: nil))) } })
             ThinScroll { SidebarNav() }
             Hairline()
             HStack(spacing: 0) {
@@ -171,17 +292,27 @@ extension Words {
 
 /// The bar over the list and the memo, with what works over all memos at its end.
 private struct HeaderBar: View {
+    @Binding var isCollapsed: Bool
     @Environment(Navigator.self) private var navigator
     @Environment(\.words) private var words
+
+    private var isInFiles: Bool {
+        switch navigator.route {
+        case .list(.files): true
+        case .page(let place): if case .files? = place.view { true } else { false }
+        default: false
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
+                if isCollapsed, !SidebarColumn.canHoldToggle { SidebarToggle(isCollapsed: $isCollapsed).padding(.leading, SidebarColumn.buttonsBesideRail).padding(.trailing, 4) }
                 BarIconButton(words("app.back"), .chevronLeft, line: .none) { navigator.goBack() }.disabled(navigator.past.isEmpty)
                 BarIconButton(words("app.forward"), .chevronRight, line: .none) { navigator.goForward() }.disabled(navigator.future.isEmpty)
                 Hairline(isVertical: true)
                 Color.clear.contentShape(.rect).windowDrag()
-                BarButton(words("search"), icon: .search, shortcut: "⌘K") { navigator.dialog = .search }
+                BarButton(words("files"), icon: .paperclip, hasSelection: isInFiles) { navigator.open(.list(.files(kind: nil))) }
             }
             .frame(height: BarHeight.bar - 1)
             Hairline()
@@ -201,61 +332,14 @@ extension View {
     }
 }
 
-/// The sidebar beside the columns. The user chooses how wide it is, or that only its pictures show.
-private struct SidebarColumn: View {
-    private static let widths = 200.0...420.0
-    private static let standardWidth = 256.0
-    private static let railWidth = 48.0
-    #if os(macOS)
-        /// Where the buttons of the window are.
-        private static let windowButtons = 72.0
-    #else
-        private static let windowButtons = 0.0
-    #endif
-
-    /// Starts narrow. What the user chose for wide windows is kept.
-    let isTight: Bool
-    @AppStorage(DeviceKey.sidebarWidth) private var storedWidth = Self.standardWidth
-    @AppStorage(DeviceKey.isSidebarCollapsed) private var isWideCollapsed = false
-    @State private var isTightCollapsed = true
-    @State private var dragStart: Double?
+/// The button that leaves only the pictures of the sidebar.
+private struct SidebarToggle: View {
+    @Binding var isCollapsed: Bool
     @Environment(\.words) private var words
 
-    private var isCollapsed: Bool { isTight ? isTightCollapsed : isWideCollapsed }
-
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    if !isCollapsed || Self.windowButtons == 0 { toggle }
-                    if !isCollapsed {
-                        Text(verbatim: words.brand.uppercased()).text(.xs, .semibold, .mono).foregroundStyle(.ink).lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                }
-                .padding(.horizontal, 8)
-                .padding(.leading, isCollapsed ? 0 : Self.windowButtons)
-                .frame(maxWidth: .infinity, minHeight: BarHeight.bar - 1, maxHeight: BarHeight.bar - 1)
-                .windowDrag()
-                Hairline()
-                if isCollapsed, Self.windowButtons > 0 {
-                    toggle.frame(height: BarHeight.bar - 1)
-                    Hairline()
-                }
-                ThinScroll { SidebarNav(isCollapsed: isCollapsed) }
-                Hairline()
-                SidebarFooter(isCollapsed: isCollapsed)
-            }
-            .frame(width: (isCollapsed ? max(Self.railWidth, Self.windowButtons) : storedWidth) - 1)
-            Hairline(isVertical: true).overlay { if !isCollapsed { handle } }
-        }
-        .background { Rectangle().fill(.sidebar).ignoresSafeArea() }
-        .animation(dragStart == nil ? .easeOut(duration: 0.18) : nil, value: isCollapsed)
-    }
-
-    private var toggle: some View {
         Button {
-            if isTight { isTightCollapsed.toggle() } else { isWideCollapsed.toggle() }
+            isCollapsed.toggle()
         } label: {
             Hovering { isHovered in
                 Icon(isCollapsed ? .panelLeftOpen : .panelLeftClose)
@@ -269,6 +353,62 @@ private struct SidebarColumn: View {
         .keyboardShortcut("b", modifiers: .command)
         .help(words(isCollapsed ? "menuExpand" : "menuCollapse"))
         .accessibilityLabel(words(isCollapsed ? "menuExpand" : "menuCollapse"))
+    }
+}
+
+/// The sidebar beside the columns. The user chooses how wide it is, or that only its pictures show.
+private struct SidebarColumn: View {
+    private static let widths = 200.0...420.0
+    private static let standardWidth = 256.0
+    private static let railWidth = 48.0
+    #if os(macOS)
+        /// Where the buttons of the window are.
+        private static let windowButtons = 72.0
+    #else
+        private static let windowButtons = 0.0
+    #endif
+    /// The buttons of the window leave no room for another one over the narrow sidebar.
+    static let canHoldToggle = windowButtons == 0
+    /// How far the buttons of the window reach over the bar beside the narrow sidebar.
+    static let buttonsBesideRail = windowButtons - railWidth
+
+    @Binding var isCollapsed: Bool
+    @AppStorage(DeviceKey.sidebarWidth) private var storedWidth = Self.standardWidth
+    @State private var dragStart: Double?
+    @Environment(\.words) private var words
+
+    /// The bar beside the narrow sidebar goes on over it, below the buttons of the window.
+    private var hasBar: Bool { isCollapsed && !Self.canHoldToggle }
+    private var shownWidth: Double { (isCollapsed ? Self.railWidth : storedWidth) - 1 }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    if !isCollapsed || Self.canHoldToggle { SidebarToggle(isCollapsed: $isCollapsed) }
+                    Text(verbatim: words.brand.uppercased()).text(.xs, .semibold, .mono).foregroundStyle(.ink).lineLimit(1).fixedSize()
+                        .accessibilityHidden(isCollapsed)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 8)
+                .padding(.leading, Self.windowButtons)
+                .frame(width: storedWidth - 1, height: BarHeight.bar - 1)
+                .frame(width: shownWidth, alignment: .leading)
+                .clipped()
+                .windowDrag()
+                Hairline()
+                ThinScroll {
+                    SidebarNav(isCollapsed: isCollapsed).frame(width: storedWidth - 1).frame(width: shownWidth, alignment: .leading).clipped()
+                }
+                Hairline()
+                SidebarFooter(isCollapsed: isCollapsed)
+            }
+            .frame(width: shownWidth)
+            Hairline(isVertical: true).overlay { if !isCollapsed { handle } }.padding(.top, hasBar ? BarHeight.bar - 1 : 0)
+        }
+        .background(alignment: .top) { if hasBar { Rectangle().fill(.card).frame(height: BarHeight.bar - 1) } }
+        .background { Rectangle().fill(.sidebar).ignoresSafeArea() }
+        .animation(dragStart == nil ? .easeOut(duration: 0.18) : nil, value: isCollapsed)
     }
 
     private var handle: some View {

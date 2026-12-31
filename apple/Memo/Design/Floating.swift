@@ -11,8 +11,12 @@ struct FloatingItem: Identifiable {
     enum Kind {
         /// Closes with a press anywhere else.
         case box(anchor: CGRect, place: FloatingPlace, alignsEnd: Bool)
+        /// Stands beside something and leaves every press to what is below it, as choices for what is being typed do.
+        case choices(anchor: CGRect)
         /// Stands over everything, in the middle.
         case dialog
+        /// Takes the whole screen of a phone.
+        case screen
         /// Comes up from the lower edge of a phone.
         case drawer
         /// Only tells something and takes no press.
@@ -27,8 +31,6 @@ struct FloatingItem: Identifiable {
 
 /// What stands over a window: menus, boxes and dialogs, the last one on top.
 @Observable final class Floating {
-    nonisolated static let space = "window"
-
     private(set) var items: [FloatingItem] = []
 
     func show(_ item: FloatingItem) {
@@ -64,8 +66,8 @@ struct FloatingItem: Identifiable {
 extension FloatingItem {
     var isBox: Bool {
         switch kind {
-        case .box, .hint: true
-        case .dialog, .drawer: false
+        case .box, .hint, .choices: true
+        case .dialog, .screen, .drawer: false
         }
     }
 }
@@ -103,7 +105,6 @@ struct FloatingHost<Content: View>: View {
                 .environment(floating)
                 .environment(toasts)
             }
-            .coordinateSpace(.named(Floating.space))
             .background {
                 Button("") { floating.dismissTop() }.keyboardShortcut(.cancelAction).opacity(0).disabled(floating.items.isEmpty)
                     .accessibilityHidden(true)
@@ -119,14 +120,18 @@ private struct FloatingLayer: View {
 
     var body: some View {
         GeometryReader { window in
+            // Anchors count from the corner of the screen or window, since what they belong to may stand in a view of the system.
+            let corner = window.frame(in: .global).origin
             switch item.kind {
             case .box(let anchor, let place, let alignsEnd):
                 ZStack(alignment: .topLeading) {
                     Color.clear.contentShape(.rect).onTapGesture(perform: onDismiss).accessibilityHidden(true)
-                    box(self.place(size, by: anchor, place, alignsEnd, in: window.size))
+                    box(self.place(size, by: anchor.offsetBy(dx: -corner.x, dy: -corner.y), place, alignsEnd, in: window.size))
                 }
+            case .choices(let anchor):
+                box(self.place(size, by: anchor.offsetBy(dx: -corner.x, dy: -corner.y), .below, false, in: window.size))
             case .hint(let anchor, let place):
-                box(self.place(size, by: anchor, place, false, in: window.size)).allowsHitTesting(false)
+                box(self.place(size, by: anchor.offsetBy(dx: -corner.x, dy: -corner.y), place, false, in: window.size)).allowsHitTesting(false)
             case .dialog:
                 ZStack {
                     Rectangle().fill(.shade).ignoresSafeArea().onTapGesture(perform: onDismiss).accessibilityHidden(true)
@@ -137,6 +142,8 @@ private struct FloatingLayer: View {
                         .offset(y: isShown ? 0 : 4)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .screen:
+                item.content.accessibilityAddTraits(.isModal).frame(maxWidth: .infinity, maxHeight: .infinity).opacity(isShown ? 1 : 0)
             case .drawer:
                 ZStack(alignment: .bottom) {
                     Rectangle().fill(.shade).ignoresSafeArea().onTapGesture(perform: onDismiss).accessibilityHidden(true)
@@ -190,7 +197,7 @@ private struct FloatingBox<Box: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Floating.space)) } action: { frame in
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                 anchor = frame
                 if isPresented { show() }
             }
@@ -206,7 +213,7 @@ private struct FloatingBox<Box: View>: ViewModifier {
     }
 }
 
-private struct BoxFrame<Content: View>: View {
+struct BoxFrame<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {

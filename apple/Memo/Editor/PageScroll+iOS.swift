@@ -5,7 +5,7 @@
     /// Scrolls the head of a memo and its text together. Only the part of the text that can be seen is drawn.
     struct PageScroll: UIViewRepresentable {
         let editor: BodyEditor
-        let head: AnyView
+        let parts: PageParts
         let layout: PageLayout
         let shortcuts: ShortcutSet
         let label: String
@@ -25,10 +25,57 @@
 
         func updateUIView(_ text: MemoTextView, context: Context) {
             text.layoutRules = layout
-            text.setHead(AnyView(head.environment(\.self, context.environment)))
+            text.setParts(parts.with(context.environment))
+            let isDark = context.environment.colorScheme == .dark
+            text.overrideUserInterfaceStyle = isDark ? .dark : .light
+            text.backgroundColor = layout.paper(isDark: isDark)
             text.isEditable = editor.isEditable
             text.shortcuts = shortcuts
             text.accessibilityLabel = label
+            text.slots.surroundings.values = context.environment
+        }
+    }
+
+    /// The text of a cell, a column or another part of a block. It is as high as its lines.
+    struct PartView: UIViewRepresentable {
+        let editor: BodyEditor
+        let isEditable: Bool
+
+        func makeUIView(context: Context) -> MemoTextView {
+            let text = MemoTextView(editor: editor)
+            text.isScrollEnabled = false
+            text.textContainerInset = .zero
+            editor.view = text
+            editor.showEverything()
+            return text
+        }
+
+        func updateUIView(_ text: MemoTextView, context: Context) {
+            if editor.view !== text {
+                editor.view = text
+                editor.showEverything()
+            }
+            text.isEditable = isEditable
+            text.slots.surroundings.values = context.environment
+        }
+
+        /// The text view asks for the empty row behind its last line too, which would push the text up.
+        func sizeThatFits(_ proposal: ProposedViewSize, uiView: MemoTextView, context: Context) -> CGSize? {
+            proposal.replacingUnspecifiedDimensions(by: CGSize(width: 0, height: editor.height))
+        }
+    }
+
+    extension PageLayout {
+        /// The lines of the paper, which are at the lower and the right edge of each square.
+        fileprivate func paper(isDark: Bool) -> UIColor {
+            guard let step = paperStep else { return .clear }
+            let line = Tone.ink.faded(0.09).platform.resolvedColor(with: UITraitCollection(userInterfaceStyle: isDark ? .dark : .light))
+            let square = UIGraphicsImageRenderer(size: CGSize(width: step, height: step)).image { _ in
+                line.setFill()
+                UIRectFillUsingBlendMode(CGRect(x: 0, y: step - 1, width: step, height: 1), .normal)
+                if hasColumns { UIRectFillUsingBlendMode(CGRect(x: step - 1, y: 0, width: 1, height: step), .normal) }
+            }
+            return UIColor(patternImage: square)
         }
     }
 
@@ -36,16 +83,22 @@
         private let editor: BodyEditor
         private let content = NSTextContentStorage()
         private let lines = LineProvider()
+        let slots: BlockSlots
         private let head = UIHostingController(rootView: AnyView(EmptyView()))
-        private var headView = AnyView(EmptyView())
+        private let foot = UIHostingController(rootView: AnyView(EmptyView()))
+        private var parts = PageParts()
         private var headHeight = 0.0
+        private var footHeight = 0.0
         private var lastInner = 0.0
         var layoutRules = PageLayout() { didSet { if layoutRules != oldValue { setNeedsLayout() } } }
         var shortcuts = ShortcutSet.notes
         var onScroll: (ThumbMetrics) -> Void = { _ in }
+        /// Stands by itself with every block in its place, as paper needs it.
+        var showsEverything = false
 
         init(editor: BodyEditor) {
             self.editor = editor
+            slots = BlockSlots(editor: editor)
             let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
             container.widthTracksTextView = true
             container.lineFragmentPadding = 0
@@ -54,6 +107,7 @@
             content.addTextLayoutManager(layout)
             super.init(frame: .zero, textContainer: container)
             layout.delegate = lines
+            content.delegate = lines
             delegate = self
 
             backgroundColor = .clear
@@ -65,43 +119,86 @@
             smartInsertDeleteType = .no
             allowsEditingTextAttributes = false
             tintColor = Tone.ink.platform
-            head.view.backgroundColor = .clear
-            head.sizingOptions = []
-            addSubview(head.view)
+            if editor.part == nil {
+                for host in [head, foot] {
+                    host.view.backgroundColor = .clear
+                    host.sizingOptions = []
+                    host.safeAreaRegions = []
+                    addSubview(host.view)
+                }
+            }
 
             let press = UITapGestureRecognizer(target: self, action: #selector(pressMarker))
             press.delegate = self
             addGestureRecognizer(press)
+            addInteraction(UIDropInteraction(delegate: self))
         }
 
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:)") }
 
         // MARK: - Layout
 
+        /// A part is as high as its text and never scrolls, although the empty row behind its last line would let it.
+        override var contentOffset: CGPoint {
+            get { super.contentOffset }
+            set { super.contentOffset = editor.part == nil ? newValue : .zero }
+        }
+
+        override var bounds: CGRect {
+            get { super.bounds }
+            set { super.bounds = editor.part == nil ? newValue : CGRect(origin: .zero, size: newValue.size) }
+        }
+
         private var inner: Double { layoutRules.inner(of: bounds.width) }
 
-        func setHead(_ view: AnyView) {
-            headView = view
-            head.rootView = AnyView(
-                view.frame(width: inner).fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: Double.self) { $0.size.height } action: { [weak self] height in
-                        guard let self, headHeight != height else { return }
-                        headHeight = height
-                        setNeedsLayout()
-                    })
+        func setParts(_ parts: PageParts) {
+            self.parts = parts
+            head.rootView = parts.top(layoutRules, inner: inner) { [weak self] height in
+                guard let self, headHeight != height else { return }
+                headHeight = height
+                setNeedsLayout()
+            }
+            foot.view.isHidden = parts.foot == nil
+            foot.rootView = parts.bottom(inner: inner) { [weak self] height in
+                guard let self, footHeight != height else { return }
+                footHeight = height
+                setNeedsLayout()
+            }
         }
 
         override func layoutSubviews() {
+            if showsEverything {
+                super.layoutSubviews()
+                if textContainerInset != .zero { textContainerInset = .zero }
+                return placeBlocks()
+            }
+            if editor.part != nil {
+                super.layoutSubviews()
+                if contentOffset != .zero { contentOffset = .zero }
+                return placeBlocks()
+            }
             if lastInner != inner {
                 lastInner = inner
-                setHead(headView)
+                setParts(parts)
             }
             let side = (bounds.width - inner) / 2
-            let inset = UIEdgeInsets(top: layoutRules.top + headHeight + 16, left: side, bottom: layoutRules.top, right: side)
+            let below = layoutRules.top + (parts.foot == nil ? 0 : footHeight + 16)
+            let inset = UIEdgeInsets(top: headHeight + 16, left: side, bottom: below, right: side)
             if textContainerInset != inset { textContainerInset = inset }
-            head.view.frame = CGRect(x: side, y: layoutRules.top, width: inner, height: headHeight)
+            head.view.frame = CGRect(x: 0, y: 0, width: bounds.width, height: headHeight)
             super.layoutSubviews()
+            if parts.foot != nil { foot.view.frame = CGRect(x: side, y: contentSize.height - below + 16, width: inner, height: footHeight) }
             onScroll(ThumbMetrics(offset: contentOffset.y, visible: bounds.height, content: contentSize.height))
+            placeBlocks()
+        }
+
+        func placeBlocks() {
+            guard let textLayoutManager, bounds.width > 0 else { return }
+            let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
+            slots.place(in: self, textLayoutManager, origin: origin, visible: bounds.offsetBy(dx: -origin.x, dy: -origin.y))
+            guard editor.part != nil else { return }
+            textLayoutManager.ensureLayout(for: textLayoutManager.documentRange)
+            editor.setHeight(lines.height(of: textLayoutManager))
         }
 
         // MARK: - Typing
@@ -122,21 +219,36 @@
                 if key.modifiers.contains(.command) { flags.insert(.command) }
                 if key.modifiers.contains(.shift) { flags.insert(.shift) }
                 if key.modifiers.contains(.option) { flags.insert(.alternate) }
-                return UIKeyCommand(input: key.key, modifierFlags: flags, action: #selector(runKey))
+                if key.modifiers.contains(.control) { flags.insert(.control) }
+                return UIKeyCommand(input: Self.arrows[key.key] ?? key.key, modifierFlags: flags, action: #selector(runKey))
             }
             let own = [
                 UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(runKey)),
                 UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(runKey)),
                 UIKeyCommand(input: "\r", modifierFlags: .shift, action: #selector(runKey)),
             ]
-            for command in own { command.wantsPriorityOverSystemBehavior = true }
-            return editor.isEditable ? keys + own : []
+            let choosing = editor.query == nil ? [] : Self.choiceKeys.keys.map { UIKeyCommand(input: $0, modifierFlags: [], action: #selector(chooseByKey)) }
+            for command in own + choosing { command.wantsPriorityOverSystemBehavior = true }
+            return editor.isEditable ? choosing + keys + own : []
+        }
+
+        private static let arrows = [EditorKey.up: UIKeyCommand.inputUpArrow, EditorKey.down: UIKeyCommand.inputDownArrow]
+        private static let choiceKeys: [String: ChoiceKey] = [
+            UIKeyCommand.inputUpArrow: .up, UIKeyCommand.inputDownArrow: .down, UIKeyCommand.inputEscape: .close,
+        ]
+
+        @objc private func chooseByKey(_ command: UIKeyCommand) {
+            guard let key = command.input.flatMap({ Self.choiceKeys[$0] }), editor.takeKey?(key) != true, key != .close else { return }
+            let place = selectedTextRange.flatMap { position(from: $0.start, in: key == .up ? .up : .down, offset: 1) }
+            if let place { selectedTextRange = textRange(from: place, to: place) }
         }
 
         @objc private func runKey(_ command: UIKeyCommand) {
             let flags = command.modifierFlags
             if command.input == "\r", flags == .shift { return editor.breakSoftly() }
             if command.input == "\t" {
+                if flags.isEmpty, editor.takeKey?(.take) == true || editor.acceptResult() { return }
+                if !editor.state.isInItem, editor.block?.step(from: editor, by: flags == .shift ? -1 : 1) == true { return }
                 if editor.state.isInItem || flags == .shift { return editor.indent(isDeeper: flags != .shift) }
                 return editor.insert("\t")
             }
@@ -144,27 +256,43 @@
             if flags.contains(.command) { modifiers.insert(.command) }
             if flags.contains(.shift) { modifiers.insert(.shift) }
             if flags.contains(.alternate) { modifiers.insert(.option) }
-            EditorKey.all(shortcuts).first { $0.key == command.input && $0.modifiers == modifiers }?.run(editor)
+            if flags.contains(.control) { modifiers.insert(.control) }
+            EditorKey.all(shortcuts).first { (Self.arrows[$0.key] ?? $0.key) == command.input && $0.modifiers == modifiers }?.run(editor)
         }
 
         // MARK: - The clipboard and undoing
 
-        override func copy(_ sender: Any?) { Clipboard.copy(editor.chosenText) }
+        override func copy(_ sender: Any?) { editor.copy() }
 
         override func cut(_ sender: Any?) {
             copy(sender)
             editor.cut()
         }
 
-        override func paste(_ sender: Any?) { if let text = UIPasteboard.general.string { editor.insert(text) } }
+        override func paste(_ sender: Any?) { editor.paste() }
+        override func pasteAndMatchStyle(_ sender: Any?) { if let text = Clipboard.text { editor.insert(text) } }
         override var undoManager: UndoManager? { editor.undoManager }
 
         // MARK: - Presses
 
         @objc private func pressMarker(_ recognizer: UITapGestureRecognizer) {
-            guard let (start, x) = lines.line(at: place(of: recognizer.location(in: self)), in: self) else { return }
-            if editor.press(at: x, line: editor.text.index(at: start)) { UISelectionFeedbackGenerator().selectionChanged() }
+            let point = recognizer.location(in: self)
+            if let marker = marker(at: point) { marker() } else if let place = letter(at: point) { _ = editor.press(at: place, isStrong: false) }
+            UISelectionFeedbackGenerator().selectionChanged()
         }
+
+        private func marker(at point: CGPoint) -> (() -> Void)? {
+            guard let (start, x) = lines.line(at: place(of: point), in: self) else { return nil }
+            return editor.pressMarker(at: x, of: textContainer.size.width, line: editor.text.index(at: start))
+        }
+
+        /// The letter whose shape is under a point.
+        private func letter(at point: CGPoint) -> Int? {
+            guard let range = characterRange(at: point), !range.isEmpty, firstRect(for: range).insetBy(dx: -2, dy: -2).contains(point) else { return nil }
+            return offset(from: beginningOfDocument, to: range.start)
+        }
+
+        func frame(ofLine index: Int) -> (frame: CGRect, row: Double)? { lines.frame(at: editor.text.start(of: index), in: self) }
 
         private func place(of point: CGPoint) -> CGPoint { CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top) }
     }
@@ -173,8 +301,8 @@
         /// Takes a press only where something can be pressed, so that every other one moves the caret.
         override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard recognizer.delegate === self, recognizer is UITapGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
-            guard let (start, x) = lines.line(at: place(of: recognizer.location(in: self)), in: self) else { return false }
-            return editor.isMarker(at: x, line: editor.text.index(at: start))
+            let point = recognizer.location(in: self)
+            return marker(at: point) != nil || letter(at: point).map(editor.isPressed) ?? false
         }
 
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { true }
@@ -199,8 +327,51 @@
         var isComposing: Bool { markedTextRange != nil }
         func change(_ work: () -> Void) { content.performEditingTransaction(work) }
         func setTyping(_ attributes: [NSAttributedString.Key: Any]) { typingAttributes = attributes }
-        func showCaret() { scrollRangeToVisible(selectedRange) }
+        func setCaretHidden(_ isHidden: Bool) { tintColor = (isHidden ? Tone.clear : .ink).platform }
+
+        func showCaret() {
+            guard editor.part != nil else { return scrollRangeToVisible(selectedRange) }
+            guard let end = selectedTextRange?.end, let page = editor.root.view as? UITextView, page.window != nil else { return }
+            page.scrollRectToVisible(page.convert(caretRect(for: end), from: self).insetBy(dx: 0, dy: -12), animated: false)
+        }
+
+        func showTop(of range: Range<Int>) { show(range) { _ in 16 } }
+        func showMiddle(of range: Range<Int>) { show(range) { $0 / 2 } }
+
+        /// Scrolls until letters stand as far below the top as `margin` says for the height of the page.
+        private func show(_ range: Range<Int>, _ margin: (Double) -> Double) {
+            guard let page = (editor.root.view as? UITextView), let frame = frame(of: range) else { return }
+            page.layoutIfNeeded()
+            let place = page.convert(frame, from: nil).minY - margin(page.bounds.height)
+            page.setContentOffset(CGPoint(x: 0, y: min(max(0, page.contentSize.height - page.bounds.height), max(0, place))), animated: true)
+        }
+
+        func frame(of range: Range<Int>) -> CGRect? {
+            guard let start = position(from: beginningOfDocument, offset: range.lowerBound) else { return nil }
+            guard !range.isEmpty, let end = position(from: start, offset: range.count), let letters = textRange(from: start, to: end) else {
+                return convert(caretRect(for: start), to: nil)
+            }
+            return convert(firstRect(for: letters), to: nil)
+        }
+
+        func finishComposing() { if markedTextRange != nil { unmarkText() } }
         func takeFocus() { becomeFirstResponder() }
         func leaveFocus() { resignFirstResponder() }
+    }
+
+    extension MemoTextView: UIDropInteractionDelegate {
+        func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
+            editor.isEditable && editor.root.takeFiles != nil && !session.canLoadObjects(ofClass: NSString.self)
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: any UIDropSession) -> UIDropProposal { UIDropProposal(operation: .copy) }
+
+        func dropInteraction(_ interaction: UIDropInteraction, performDrop session: any UIDropSession) {
+            if let (start, _) = lines.line(at: place(of: session.location(in: self)), in: self) {
+                let place = editor.text.range(of: editor.text.index(at: start)).upperBound
+                editor.choose(place..<place)
+            }
+            editor.root.takeFiles?(editor, PastedFiles(session.items.map(\.itemProvider)))
+        }
     }
 #endif

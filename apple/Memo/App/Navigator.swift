@@ -13,6 +13,23 @@ enum DialogRequest {
     case removeForGood(MemoPage)
     case renameTag(String)
     case removeTag(String)
+    /// Without a folder it makes a new one of the draft.
+    case smartFolder(MemoPage?, draft: SmartFolderDraft)
+    case renameFile(MemoFile)
+    case removeFile(MemoFile)
+    case quickNote(QuickNote)
+    case pageIcon(MemoPage)
+    case pageCheck(MemoPage)
+    case keepVersion(pageId: String)
+    case renameVersion(MemoVersion, pageId: String)
+    /// `next` is where to go once it is removed.
+    case removeVersion(MemoVersion, pageId: String, next: MemoRoute)
+}
+
+/// What a smart folder begins with.
+struct SmartFolderDraft {
+    var name = ""
+    var filter = MemoFilter()
 }
 
 /// Where one window is, and where it was before.
@@ -23,16 +40,33 @@ enum DialogRequest {
     /// What stands over the window. `dialogNumber` tells one request from the next.
     var dialog: DialogRequest? { didSet { dialogNumber += 1 } }
     private(set) var dialogNumber = 0
+    /// The memo beside or over what is open. It goes when another screen opens.
+    var peek: Peek?
 
     private static let maxPast = 100
 
     init(route: MemoRoute = .home) { self.route = route }
 
     func open(_ next: MemoRoute) {
+        if isAskedBeside, case .page(let place) = next, place.history == nil {
+            peek = Peek(pageId: place.pageId, place: .side)
+            return
+        }
+        peek = nil
         guard next != route else { return }
         past = past.suffix(Self.maxPast - 1) + [route]
         future = []
         route = next
+    }
+
+    /// Whether the user presses something with the Option key.
+    private var isAskedBeside: Bool {
+        #if os(macOS)
+            guard let event = NSApplication.shared.currentEvent, event.type == .leftMouseUp || event.type == .leftMouseDown else { return false }
+            return event.modifierFlags.intersection([.option, .command, .control, .shift]) == .option
+        #else
+            false
+        #endif
     }
 
     /// Takes the place of the screen that is open.
@@ -40,12 +74,14 @@ enum DialogRequest {
 
     func goBack() {
         guard let last = past.popLast() else { return }
+        peek = nil
         future.append(route)
         route = last
     }
 
     func goForward() {
         guard let next = future.popLast() else { return }
+        peek = nil
         past.append(route)
         route = next
     }

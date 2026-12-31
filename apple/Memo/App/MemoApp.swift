@@ -63,6 +63,9 @@ struct RootView: View {
 
 private struct SessionView: View {
     @State private var navigator: Navigator
+    /// Whether the window has gone to the screen that the user wants first.
+    @State private var hasBegun = false
+    @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
 
@@ -71,11 +74,17 @@ private struct SessionView: View {
     var body: some View {
         FloatingHost { MemoShell() }
             .environment(navigator)
-            .onAppear { if let dialog = Sample.dialog { navigator.dialog = dialog } }
+            .onAppear {
+                if let dialog = Sample.dialog { navigator.dialog = dialog }
+                if let peek = Sample.peek { navigator.peek = peek }
+            }
             .focusedSceneValue(navigator)
             .onOpenURL { address in
-                if let route = MemoRoute(address: address.absoluteString) { navigator.open(route) }
+                hasBegun = true
+                guard let route = MemoRoute(address: address.absoluteString) else { return }
+                if route == .quickNote { navigator.dialog = .quickNote(QuickNote()) } else { navigator.open(route) }
             }
+            .onChange(of: store.isComplete || store.status == .failed, initial: true) { _, isKnown in if isKnown { begin() } }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active: store.wake()
@@ -83,6 +92,22 @@ private struct SessionView: View {
                 default: break
                 }
             }
+    }
+}
+
+extension SessionView {
+    /// Opens the screen that the user wants first, when the app was opened without saying what. Before everything is here, the settings may not be
+    /// either.
+    private func begin() {
+        guard !hasBegun else { return }
+        hasBegun = true
+        guard navigator.route == .home else { return }
+        switch store.settings.startPage {
+        case .home: navigator.replace(.start)
+        case .library: navigator.replace(.library(Library()))
+        case .last: if let page = session.recentPages.first.flatMap({ store.pages[$0] }) { navigator.replace(page.route()) }
+        case .all, .calendar: break
+        }
     }
 }
 

@@ -9,6 +9,7 @@ struct SidebarFooter: View {
     @Environment(AppModel.self) private var model
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
     @Environment(Toasts.self) private var toasts
     @Environment(\.words) private var words
 
@@ -19,7 +20,9 @@ struct SidebarFooter: View {
             cell { languageMenu }
             accountMenu.frame(maxWidth: isCollapsed ? nil : .infinity)
         }
-        .frame(height: isCollapsed ? nil : BarHeight.bar)
+        // Where the pictures above it are.
+        .frame(width: isCollapsed ? 47 : nil, height: isCollapsed ? nil : BarHeight.bar)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .dialog(isPresented: $isAsking) {
             ConfirmDialog(
                 title: words("signOutLosesTitle"), description: words("signOutLosesDescription", ["count": .count(store.waitingCount)]),
@@ -78,6 +81,7 @@ struct SidebarFooter: View {
             .padding(8)
             MenuDivider()
             MenuRows(actions: [
+                MenuAction("settings", words("settings"), .settings) { navigator.open(.settings(nil, webhookId: nil)) },
                 MenuAction("sign-out", words("logout"), .logOut) { if store.waitingCount > 0 { isAsking = true } else { signOut() } }
             ])
         } label: { _ in

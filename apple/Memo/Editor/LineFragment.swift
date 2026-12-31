@@ -3,15 +3,18 @@ import SwiftUI
 
 /// Draws a line of a memo with what belongs to it: the box it stands in, its bullet or checkbox, its rule.
 nonisolated final class LineFragment: NSTextLayoutFragment {
-    private var look: LineLook? {
+    var look: LineLook? {
         guard let text = (textElement as? NSTextParagraph)?.attributedString, text.length > 0 else { return nil }
         return text.attribute(.lineLook, at: 0, effectiveRange: nil) as? LineLook
     }
 
+    /// Paper keeps pictures only as they are, and cannot color them.
+    var isOnPaper = false
+
     private var width: Double { Double(textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width) }
 
     /// Where the letters are, without the spaces above and below. The place where the last line of a text would go on does not count.
-    private var letters: (top: Double, bottom: Double) {
+    var letters: (top: Double, bottom: Double) {
         let lines = textLineFragments.filter { $0.characterRange.length > 0 }
         return (Double(lines.first?.typographicBounds.minY ?? 0), Double(lines.last?.typographicBounds.maxY ?? 0))
     }
@@ -36,8 +39,9 @@ nonisolated final class LineFragment: NSTextLayoutFragment {
                 fill(.border, CGRect(x: place.origin + look.left, y: place.top + 11, width: width - look.left - look.right, height: 1))
             }
             if let marker = look.marker { draw(marker, place) }
-            if let icon = look.icon { draw(icon.icon, CGRect(x: place.origin + icon.left, y: place.top, width: 24, height: 24)) }
-            if let notice = look.notice { draw(notice: notice, place) }
+            if let isFolded = look.foldEnd {
+                draw(isFolded ? .chevronRight : .chevronDown, .mutedInk, CGRect(x: place.origin + width - 17, y: place.top + 5, width: 14, height: 14))
+            }
             if let placeholder = look.placeholder { draw(placeholder, 14, .sans, .mutedInk, x: place.origin + look.left, place, alignsEnd: false) }
         }
         super.draw(at: point, in: context)
@@ -83,7 +87,7 @@ nonisolated final class LineFragment: NSTextLayoutFragment {
         fill(box.fill, frame)
         switch box.kind {
         case .paint: break
-        case .synced: fill(.border, CGRect(x: frame.minX, y: top, width: 1, height: frame.height))
+        case .mark(let tone, let width): fill(tone, CGRect(x: frame.minX, y: top, width: width, height: frame.height))
         case .quote, .callout, .code:
             fill(.border, CGRect(x: frame.minX, y: top, width: box.kind == .quote ? 4 : 1, height: frame.height))
             fill(.border, CGRect(x: frame.maxX - 1, y: top, width: 1, height: frame.height))
@@ -143,6 +147,9 @@ nonisolated final class LineFragment: NSTextLayoutFragment {
     private func draw(_ icon: IconName, _ tone: Tone, _ rect: CGRect) {
         #if os(macOS)
             guard let image = NSImage(named: icon.rawValue) else { return }
+            if isOnPaper {
+                return image.painted(tone.platform, rect.size).draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            }
             NSImage(size: rect.size, flipped: true) { frame in
                 image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                 tone.platform.setFill()
@@ -153,27 +160,5 @@ nonisolated final class LineFragment: NSTextLayoutFragment {
         #else
             UIImage(named: icon.rawValue)?.withTintColor(tone.platform, renderingMode: .alwaysOriginal).draw(in: rect)
         #endif
-    }
-
-    /// The picture of a callout, which is a light bulb when it has none.
-    private func draw(_ icon: PageIcon?, _ rect: CGRect) {
-        let inner = rect.insetBy(dx: 4, dy: 4)
-        switch icon {
-        case .emoji(let emoji):
-            let text = NSAttributedString(string: emoji, attributes: [.font: PlatformFont.systemFont(ofSize: 14)])
-            let size = text.size()
-            text.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
-        case .picture(let data): PlatformImage(data: data)?.draw(in: inner)
-        case .symbol(let name, let color): draw(PageIcon.symbol(named: name) ?? .lightbulb, color?.symbolTone ?? .mutedInk, inner)
-        case nil: draw(.lightbulb, .mutedInk, inner)
-        }
-    }
-
-    private func draw(notice: String, _ place: Place) {
-        let frame = CGRect(x: place.origin + place.look.left, y: place.top, width: place.width - place.look.left - place.look.right, height: 40)
-        fill(.muted.faded(0.3), frame)
-        Tone.border.platform.setStroke()
-        PlatformPath.rounded(frame.insetBy(dx: 0.5, dy: 0.5), 0).stroke()
-        draw(notice, 12, .sans, .mutedInk, x: frame.minX + 12, place, alignsEnd: false)
     }
 }

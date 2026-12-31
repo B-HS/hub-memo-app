@@ -5,12 +5,19 @@ import SwiftUI
 struct BodyPane: View {
     let view: ListView
     let pageId: String?
+    /// Whether it stands beside or over the screen that is open.
+    var isBeside = false
     @State private var memoBody: MemoBody?
     @State private var editor: BodyEditor?
+    @State private var isFinding = Sample.words != nil
+    @State private var isLookOpen = Sample.showsLook
     @Commands private var commands
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(Toasts.self) private var toasts
+    @Environment(\.self) private var surroundings
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.shellWidth) private var width
     @Environment(\.words) private var words
 
@@ -25,14 +32,34 @@ struct BodyPane: View {
             session.noteOpening(of: pageId)
             memoBody = store.openBody(pageId)
         }
+        .task(id: address) { await showPlace() }
         .onDisappear {
             editor?.close()
             if let memoBody { store.closeBody(memoBody) }
         }
     }
 
+    private struct Address: Equatable {
+        var blockId: String?
+        var fileId: String?
+        var hasEditor: Bool
+    }
+
+    /// The part of the memo that the address of the window names.
+    private var address: Address? {
+        guard case .page(let place) = navigator.route, place.pageId == pageId, place.blockId != nil || place.fileId != nil else { return nil }
+        return Address(blockId: place.blockId, fileId: place.fileId, hasEditor: editor != nil)
+    }
+
+    private func showPlace() async {
+        guard let address, address.hasEditor else { return }
+        // The lines have their heights once they were drawn.
+        try? await Task.sleep(for: .milliseconds(150))
+        if !Task.isCancelled { editor?.show(blockId: address.blockId, fileId: address.fileId) }
+    }
+
     @ViewBuilder private var lead: some View {
-        if !width.hasList { BarIconButton(words("backToList"), .chevronLeft, line: .trailing) { navigator.goUp(to: .list(view)) } }
+        if !width.hasList, !isBeside { BarIconButton(words("backToList"), .chevronLeft, line: .trailing) { navigator.goUp(to: .list(view)) } }
     }
 
     private var nothing: some View {
@@ -62,24 +89,38 @@ struct BodyPane: View {
     private func memo(_ page: MemoPage) -> some View {
         let isTrashed = page.trashedAt != nil
         let canEdit = !isTrashed && !page.isReadOnly && page.isEditable && !page.isLocked
-        let isWriting = width == .phone && editor?.isFocused == true
+        let isWriting = width == .phone && editor?.isWriting == true
 
         return VStack(spacing: 0) {
             PageBar {
                 lead
             } content: {
-                PageTrail(page: page, view: view)
+                PageTrail(page: page, view: view, isBeside: isBeside)
             } end: {
                 bar(page, isTrashed: isTrashed)
             }
-            if canEdit, width != .phone, let editor { BodyToolbar(editor: editor) }
+            if canEdit, width != .phone, let editor { BodyToolbar(editor: editor.active) }
+            if isFinding, let editor { FindBar(editor: editor) { isFinding = false }.id(ObjectIdentifier(editor)) }
             content(page, canEdit: canEdit)
-            if isWriting, let editor { BodyKeyboardBar(editor: editor) } else { foot(page) }
+            if isWriting, let editor { BodyKeyboardBar(editor: editor.active) } else { foot(page) }
         }
         .background(Tone.background)
+        .focusedSceneValue(\.find) { isFinding = true }
+        .onChange(of: page.id) { isFinding = false }
         .onChange(of: memoBody?.status, initial: true) { prepare(page) }
         .onChange(of: canEdit, initial: true) { editor?.isEditable = canEdit }
         .onChange(of: page.style, initial: true) { prepare(page) }
+        .onChange(of: store.settings) { prepare(page) }
+        .onChange(of: isDark(page)) { prepare(page) }
+        .onChange(of: session.looks.scale(of: page)) { prepare(page) }
+        .onChange(of: ArtRoom.shared.arrivals) { editor?.refreshFormulas() }
+        .background {
+            if let editor { InlineHost(editor: editor).id(ObjectIdentifier(editor)) }
+            if canEdit, let editor {
+                CursorMenu(editor: editor.active, page: page).id(ObjectIdentifier(editor.active))
+                InsertHost(editor: editor, page: page).id(ObjectIdentifier(editor))
+            }
+        }
     }
 
     @ViewBuilder private func bar(_ page: MemoPage, isTrashed: Bool) -> some View {
@@ -87,11 +128,45 @@ struct BodyPane: View {
             BarMenu(words("more"), .ellipsis) { MenuRows(actions: commands.trashActions(page).filter { $0.id != "restore" }) }
             BarButton(words("restore"), icon: .archiveRestore) { commands.restore(page) }
         } else {
+            if isBeside {
+                BarIconButton(words("database.openWhole"), .maximize2) { navigator.open(page.route()) }
+            } else if page.kind == .page, !page.isLocked, page.isEditable, width != .phone {
+                BarIconButton(words("history"), .history) {
+                    navigator.open(.page(PagePlace(pageId: page.id, view: view, history: .list)))
+                }
+            }
             let isFavorite = page.favoritePosition != nil
             BarIconButton(words(isFavorite ? "favoriteRemove" : "favoriteAdd"), isFavorite ? .starFilled : .star) {
                 commands.toggleFavorite(page)
             }
-            BarMenu(words("more"), .ellipsis) { MenuRows(actions: commands.bodyActions(page)) }
+            BarMenu(words("more"), .ellipsis) {
+                MenuRows(
+                    actions: (editor == nil ? [] : [MenuAction("find", words("find.open"), .textSearch) { isFinding = true }])
+                        + [MenuAction("look", words("look.title"), .palette) { isLookOpen = true }]
+                        + actions(page))
+            }
+            .box(isPresented: $isLookOpen, alignsEnd: true) { PageLookForm(pageId: page.id, isEditable: page.isEditable && !page.isReadOnly) }
+            if isBeside { BarIconButton(words("close"), .x) { navigator.peek = nil } }
+        }
+    }
+
+    /// What belongs to the window itself goes before what takes the memo away.
+    private func actions(_ page: MemoPage) -> [MenuAction] {
+        var actions = commands.bodyActions(page, in: view)
+        let end = actions.firstIndex(where: \.isDestructive) ?? actions.endIndex
+        if editor != nil { actions.insert(MenuAction("print", words("print"), .printer) { printMemo(page) }, at: end) }
+        return actions
+    }
+
+    private func printMemo(_ page: MemoPage) {
+        guard let memoBody else { return }
+        let styler = LineStyler.of(page, scale: 1, store: store, words: words, isDark: false)
+        Task {
+            do {
+                try await PagePrinter.print(memoBody, titled: words.name(of: page), styler: styler, values: surroundings)
+            } catch {
+                toasts.fail(words("app.printFailed"))
+            }
         }
     }
 
@@ -110,10 +185,9 @@ struct BodyPane: View {
     }
 
     private func styler(_ page: MemoPage) -> LineStyler {
-        LineStyler(
-            font: page.style?.font ?? .standard, scale: page.style?.isSmall == true ? 0.875 : 1, placeholder: words("bodyPlaceholder"),
-            noticeText: words("blockUnsupported")
-        ) { [store, words] id in store.pages[id].map { words.name(of: $0) } }
+        var styler = LineStyler.of(page, scale: session.looks.scale(of: page), store: store, words: words, isDark: isDark(page))
+        styler.placeholder = words("bodyPlaceholder")
+        return styler
     }
 
     private func prepare(_ page: MemoPage) {
@@ -121,6 +195,11 @@ struct BodyPane: View {
             editor?.close()
             editor = nil
             return
+        }
+        defer {
+            editor?.sortsChecked = store.settings.sortsCheckedItems
+            editor?.detectsTags = store.settings.detectsTags
+            editor?.mathResults = store.settings.mathResults
         }
         if let editor, editor.body === memoBody { editor.styler = styler(page) } else {
             editor?.close()
@@ -131,21 +210,39 @@ struct BodyPane: View {
     }
 
     @ViewBuilder private func content(_ page: MemoPage, canEdit: Bool) -> some View {
-        let layout = PageLayout(isWide: page.style?.isWide ?? false, isNarrow: width == .phone)
-        if let editor {
-            PageText(editor: editor, layout: layout, shortcuts: store.settings.shortcuts, label: words("bodyLabel")) { head(page, canEdit: canEdit) }
+        let layout = PageLayout(
+            isWide: page.style?.isWide ?? false, isNarrow: width == .phone, paper: page.style?.paper ?? .none, scale: session.looks.scale(of: page))
+        Group {
+            if let editor {
+                PageText(
+                    editor: editor, layout: layout, shortcuts: store.settings.shortcuts, label: words("bodyLabel"),
+                    parts: PageParts(
+                        cover: page.cover.flatMap { $0.isShown ? AnyView(CoverView(cover: $0)) : nil }, head: AnyView(head(page, canEdit: canEdit)),
+                        foot: page.trashedAt == nil && page.seq > 0 ? AnyView(PageBacklinks(pageId: page.id).id(page.id)) : nil)
+                )
+                .overlay { if store.settings.showsContents { PageContents(editor: editor) } }
                 .id(ObjectIdentifier(editor))
-        } else {
-            ThinScroll {
-                VStack(alignment: .leading, spacing: 16) {
-                    head(page, canEdit: canEdit)
-                    missing(page)
-                }
-                .padding(.vertical, layout.top)
-                .padding(.horizontal, layout.isNarrow ? 16 : 32)
-                .frame(maxWidth: layout.isWide ? .infinity : PageLayout.maxWidth)
-                .frame(maxWidth: .infinity)
+            } else {
+                empty(page, layout, canEdit: canEdit)
             }
+        }
+        .background(Tone.background)
+        .environment(\.colorScheme, isDark(page) ? .dark : .light)
+    }
+
+    /// Whether the memo is dark on this device, which can be chosen for each one.
+    private func isDark(_ page: MemoPage) -> Bool { (session.looks[page.id].theme.scheme ?? scheme) == .dark }
+
+    private func empty(_ page: MemoPage, _ layout: PageLayout, canEdit: Bool) -> some View {
+        ThinScroll {
+            VStack(alignment: .leading, spacing: 16) {
+                head(page, canEdit: canEdit)
+                missing(page)
+            }
+            .padding(.vertical, layout.top)
+            .padding(.horizontal, layout.isNarrow ? 16 : 32)
+            .frame(maxWidth: layout.isWide ? .infinity : PageLayout.maxWidth)
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -156,20 +253,23 @@ struct BodyPane: View {
             EmptyBox(words("bodyMissingTitle"), description: words("bodyMissingDescription")) {
                 BoxButton(words("retry"), icon: .rotateCw, look: .outline) { Task { await store.sync() } }
             }
-        case .outdated: notice(words("bodyOutdated"))
-        case .locked: notice(words("lock.preview"))
+        case .outdated: NoticeBox(words("bodyOutdated"))
+        case .locked: NoticeBox(words("lock.preview"))
         default: RowSkeleton(count: 4)
         }
     }
 
-    private func notice(_ text: String) -> some View {
-        Text(verbatim: text).text(.xs, lineHeight: 18).foregroundStyle(.mutedInk).padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .overlay { Rectangle().strokeBorder(.border) }
-    }
-
     @ViewBuilder private func head(_ page: MemoPage, canEdit: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let icon = page.icon { PageIconView(icon: icon, size: 36).frame(width: 48, height: 48).padding(.leading, -6) }
+            if let icon = page.icon {
+                Button { navigator.dialog = .pageIcon(page) } label: {
+                    PageIconView(icon: icon, size: 36).frame(width: 48, height: 48).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .allowsHitTesting(canEdit)
+                .accessibilityLabel(words("icon.choose"))
+                .padding(.leading, -6)
+            }
             if canEdit {
                 TitleField(title: page.title, isNew: page.seq == 0 && page.title.isEmpty, isNarrow: width == .phone) { commands.rename(page, $0) } onEnter: {
                     editor?.start(store.settings.firstLine)
@@ -189,6 +289,20 @@ struct BodyPane: View {
             }
             if page.archivedAt != nil, page.trashedAt == nil { line(words("archiveNotice")) }
             if page.trashedAt != nil { line(words("trashNotice")) }
+            PageCheckLine(page: page, onOpen: page.trashedAt == nil && page.isEditable ? { navigator.dialog = .pageCheck(page) } : nil)
+            if page.isTemplate {
+                HStack(spacing: 12) {
+                    line(words(page.isMemoTemplate ? "template.notice" : "database.templateNotice"))
+                    if page.isMemoTemplate {
+                        Button { Task { await commands.createMemo(from: page) } } label: {
+                            Text(verbatim: words("template.use")).text(.xxs, .medium).foregroundStyle(.ink).underline().fixedSize()
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.leading, 10)
+                .overlay(alignment: .leading) { Rectangle().fill(.signal).frame(width: 1) }
+            }
             if let memoBody, let refusal = memoBody.refusal { RefusalNotice(pageId: page.id, isTooLarge: refusal == "MEMO_DOCUMENT_TOO_LARGE") }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -197,18 +311,42 @@ struct BodyPane: View {
     private func line(_ text: String) -> some View { Text(verbatim: text).text(.xxs).foregroundStyle(.mutedInk) }
 }
 
+/// Says in the place of a text why it does not show.
+struct NoticeBox: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(verbatim: text).text(.xs, lineHeight: 18).foregroundStyle(.mutedInk).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .overlay { Rectangle().strokeBorder(.border) }
+    }
+}
+
+extension LineStyler {
+    /// How the text of a memo looks, with the names of what it points to.
+    static func of(_ page: MemoPage, scale: Double, store: MemoStore, words: Words, isDark: Bool) -> LineStyler {
+        var names = InlineNames(language: words.language, missingPage: words("memoUnknownTitle"), missingDate: words("dateUnknown"))
+        names.getPageName = { [store, words] id in MainActor.assumeIsolated { store.pages[id].map { words.name(of: $0) } } }
+        names.emptyFormula = words("math.empty")
+        names.getFormula = { latex, size in
+            MainActor.assumeIsolated { ArtRoom.shared.ask(.formula(latex, isBlock: false, size: size, isDark: isDark)) }
+        }
+        return LineStyler(font: page.style?.font ?? .standard, scale: scale, names: names)
+    }
+}
+
 /// The head and the text of a memo, with the thin thumb beside them.
-private struct PageText<Head: View>: View {
+struct PageText: View {
     let editor: BodyEditor
     let layout: PageLayout
     let shortcuts: ShortcutSet
     let label: String
-    @ViewBuilder let head: () -> Head
+    var parts = PageParts()
     @State private var metrics = ThumbMetrics()
     @State private var scroller = PageScroller()
 
     var body: some View {
-        PageScroll(editor: editor, head: AnyView(head()), layout: layout, shortcuts: shortcuts, label: label, metrics: $metrics, scroller: scroller)
+        PageScroll(editor: editor, parts: parts, layout: layout, shortcuts: shortcuts, label: label, metrics: $metrics, scroller: scroller)
             .overlay(alignment: .topTrailing) { ScrollThumb(metrics: metrics) { scroller.scroll($0) } }
     }
 }
@@ -219,6 +357,7 @@ private struct PageTrail: View {
 
     let page: MemoPage
     let view: ListView
+    let isBeside: Bool
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.words) private var words
@@ -226,13 +365,14 @@ private struct PageTrail: View {
     var body: some View {
         let pages = store.pages
         HStack(spacing: 6) {
-            if page.trashedAt != nil {
+            if isBeside {
+            } else if page.trashedAt != nil {
                 crumb(words("trash"), .list(.pages(.trash)))
             } else {
                 ForEach(pages.wayUp(from: page.parentId).reversed()) { place in crumb(words.name(of: place), place.route(in: view)) }
             }
             Text(verbatim: words.name(of: page)).text(.xs, .semibold).foregroundStyle(.ink).lineLimit(1).layoutPriority(1).accessibilityAddTraits(.isHeader)
-            siblings
+            if !isBeside { siblings }
         }
     }
 
