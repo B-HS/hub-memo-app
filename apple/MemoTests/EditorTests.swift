@@ -258,6 +258,20 @@ import Testing
             #expect(part.contentOffset == .zero && part.adjustedContentInset == .zero)
             #expect(part.bounds.insetBy(dx: -3, dy: -1).contains(part.caretRect(for: part.beginningOfDocument)))
         }
+
+        @Test func aPartShowsAllItsLines() async throws {
+            let body = Sample.makeBody([("paragraph", "표")])
+            let key = try #require(body.lines().first?.key)
+            let lines = (1...3).map { "{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"줄 \($0)\"}]}" }.joined(separator: ",")
+            _ = try body.exchangeBlocks(
+                from: key, to: key, depth: 0, blocks: "[{\"type\":\"syncedBlock\",\"attrs\":{\"id\":\"s\"},\"content\":[\(lines)]}]")
+            let typist = try await Typist(body: body)
+            self.typist = typist
+            try await typist.settle()
+            let part = try #require(typist.view.firstPart)
+            let last = part.caretRect(for: part.position(from: part.beginningOfDocument, offset: 10) ?? part.endOfDocument)
+            #expect(part.bounds.height >= 72 && part.bounds.insetBy(dx: 0, dy: -1).contains(last), "\(part.bounds) \(last)")
+        }
     #endif
 }
 

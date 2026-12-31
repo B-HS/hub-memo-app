@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Moves what scrolls in both directions.
 @Observable final class PlaneControl {
-    fileprivate var position = ScrollPosition()
+    fileprivate var position = ScrollPosition(point: .zero)
     @ObservationIgnored fileprivate var offset = CGPoint.zero
 
     func move(x: Double = 0, y: Double = 0) {
@@ -38,6 +38,7 @@ struct PlaneScroll<Content: View>: View {
             if size.width > 0 { content().frame(minWidth: size.width, minHeight: size.height, alignment: .topLeading).environment(\.planeSize, size) }
         }
         .scrollIndicators(.never)
+        .defaultScrollAnchor(.topLeading)
         .scrollPosition(Bindable(control).position)
         .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
         .onScrollGeometryChange(for: Metrics.self) { geometry in

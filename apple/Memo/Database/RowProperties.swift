@@ -31,7 +31,7 @@ struct PinnedProperties: View {
         let pinned = row.source.pinnedProperties
         if !pinned.isEmpty {
             LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 1, alignment: .top), count: width == .phone ? min(2, pinned.count) : pinned.count), spacing: 1
+                columns: Array(repeating: GridItem(.flexible(), spacing: 0, alignment: .top), count: width == .phone ? min(2, pinned.count) : pinned.count), spacing: 0
             ) {
                 ForEach(pinned) { property in
                     VStack(alignment: .leading, spacing: 0) {
@@ -46,10 +46,12 @@ struct PinnedProperties: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(.card)
+                    .overlay(alignment: .trailing) { Hairline(isVertical: true) }
+                    .overlay(alignment: .bottom) { Hairline() }
                 }
             }
-            .padding(1)
-            .background(.border)
+            .overlay(alignment: .leading) { Hairline(isVertical: true) }
+            .overlay(alignment: .top) { Hairline() }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(words("database.pinned"))
         }

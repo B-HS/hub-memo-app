@@ -43,7 +43,9 @@
 
         func makeUIView(context: Context) -> MemoTextView {
             let text = MemoTextView(editor: editor)
-            text.isScrollEnabled = false
+            // A text view that does not scroll only lays out what fits into it, so its later lines would never be measured.
+            text.panGestureRecognizer.isEnabled = false
+            text.contentInsetAdjustmentBehavior = .never
             text.textContainerInset = .zero
             editor.view = text
             editor.showEverything()

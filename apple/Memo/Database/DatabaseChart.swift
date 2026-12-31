@@ -28,9 +28,6 @@ struct ChartDrawing {
         let tone: Tone
     }
 
-    static let tones = [
-        Tone(0xF54A00, 0x1447E6), Tone(0x009689, 0x00BC7D), Tone(0x104E64, 0xFE9A00), Tone(0xFFB900, 0xAD46FF), Tone(0xFE9A00, 0xFF2056),
-    ]
 
     let label: String
     let chart: ChartLook
@@ -46,13 +43,13 @@ struct ChartDrawing {
         let words = texts.words
         let isShare = chart.stack == .percent && data.series.count > 1 && (chart.type == .column || chart.type == .bar)
         let stack = chart.type == .line ? .sideBySide : chart.stack
-        let single = chart.color?.paint ?? Self.tones[0]
+        let single = chart.color?.paint ?? Tone.chart[0]
 
         // Options keep their own color as long as it tells them apart. Without one, the colors are given out in the order.
         func tone(_ view: ViewGrouping, _ key: GroupKey, _ isRest: Bool, _ index: Int) -> Tone {
             if isRest { return .mutedInk }
             if view.hasOwnColors, let color = view.property.options.first(where: { .text($0.id) == key })?.color { return color.paint }
-            return index < Self.tones.count ? Self.tones[index] : .mutedInk
+            return index < Tone.chart.count ? Tone.chart[index] : .mutedInk
         }
         func name(_ view: ViewGrouping, _ key: GroupKey, _ isRest: Bool) -> String { isRest ? words("chart.rest") : texts.name(of: key, in: view) }
 
