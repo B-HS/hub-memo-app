@@ -22,7 +22,7 @@ use crate::{
 
 /// The version of `contract/memo/schema.json` of the hub that this engine knows.
 pub const SCHEMA_VERSION: u32 = 4;
-const ROOT: &str = "body";
+pub(crate) const ROOT: &str = "body";
 const LOCAL: &str = "local";
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -617,7 +617,7 @@ impl Body {
     }
 }
 
-fn apply(doc: &Doc, update: &[u8]) -> Result<(), BodyError> {
+pub(crate) fn apply(doc: &Doc, update: &[u8]) -> Result<(), BodyError> {
     let update = Update::decode_v1(update).map_err(|_| BodyError::Unreadable)?;
     doc.transact_mut().apply_update(update).map_err(|_| BodyError::Unreadable)
 }

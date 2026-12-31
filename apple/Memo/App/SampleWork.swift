@@ -59,7 +59,7 @@
         private static func moment(_ minutes: Double) -> JSON { .string(Moment.write(Date(timeIntervalSinceNow: -minutes * 60))) }
 
         private static let events: [JSON] = {
-            func event(_ uid: String, _ title: String, _ from: Int, _ to: Int? = nil, _ times: (String, String)? = nil, group: String? = nil, _ more: JSON = [:]) -> JSON {
+            func event(_ uid: String, _ title: String, _ from: Int, _ to: Int? = nil, _ times: (String, String)? = nil, group: String? = nil, more: JSON = [:]) -> JSON {
                 let base: JSON = [
                     "uid": .string(uid), "title": .string(title), "startDate": day(from), "endDate": day(times == nil ? (to ?? from) + 1 : to ?? from), "isAllDay": .bool(times == nil),
                     "startTime": .optional(times?.0), "endTime": .optional(times?.1), "groupId": .optional(group), "status": "confirmed", "occurrenceId": .string("\(uid):\(from)"),
@@ -68,11 +68,11 @@
                 return base.merging(more.object ?? [:])
             }
             let weekly: JSON = ["location": "3층 회의실", "description": "이번 주에 끝낸 일과 막힌 일만 짧게.", "rrule": ["freq": "WEEKLY"]]
-            return [event("sync", "주간 회의", 0, nil, ("10:00", "10:30"), group: "work", weekly), event("lunch", "점심 약속", 0, nil, ("12:30", "13:30"), ["location": "연남동"])]
-                + [-14, -7, 7, 14].map { event("sync", "주간 회의", $0, nil, ("10:00", "10:30"), group: "work", weekly) }
+            return [event("sync", "주간 회의", 0, nil, ("10:00", "10:30"), group: "work", more: weekly), event("lunch", "점심 약속", 0, nil, ("12:30", "13:30"), more: ["location": "연남동"])]
+                + [-14, -7, 7, 14].map { event("sync", "주간 회의", $0, nil, ("10:00", "10:30"), group: "work", more: weekly) }
                 + [
                     event("trip", "제주 여행", 2, 5, group: "home"), event("dentist", "치과", 1, nil, ("16:00", "17:00"), group: "home"),
-                    event("launch", "가을 업데이트 공개", 6, group: "work", ["color": "bg-orange-500"]), event("bill", "관리비 내는 날", -3, ["status": "cancelled"]),
+                    event("launch", "가을 업데이트 공개", 6, group: "work", more: ["color": "bg-orange-500"]), event("bill", "관리비 내는 날", -3, more: ["status": "cancelled"]),
                 ]
         }()
 

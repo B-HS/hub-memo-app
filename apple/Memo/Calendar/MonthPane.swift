@@ -24,28 +24,33 @@ struct MonthPane: View {
         let room = tools.room
         let range = DayRange(around: day, in: MemoCalendar(weekStartsOn: store.settings.weekStartsOn))
         let items = room.items(in: range, schedules: session.inbox.schedules ?? [])
-        let canCreate = room.isOn && room.isReachable
         MemoPane(title: DayText(words: words).month(day)) {
         } trail: {
         } end: {
             BarButton(words("event.today")) { open(room.today) }
             BarIconButton(words("event.back"), .chevronLeft) { openMonth(-1) }
             BarIconButton(words("event.forward"), .chevronRight) { openMonth(1) }
-            if canCreate { BarButton(words("event.new"), icon: .plus, look: .strong) { create(on: day) } }
+            if room.isOn, room.isReachable { BarButton(words("event.new"), icon: .plus, look: .strong) { create(on: day) } }
         } status: {
             CalendarStatus()
         } actions: {
         } content: {
-            VStack(spacing: 0) {
-                if room.hasMissed(range) {
-                    EmptyBox(words("event.loadFailed"), icon: .cloudOff) { BoxButton(words("retry"), icon: .rotateCw, look: .outline) { Task { await room.read(range) } } }
-                    Hairline()
-                }
-                PlaneScroll { ItemMonth(day: day, event: event, items: items.byTime, onDaySelect: open, onAdd: canCreate ? create : nil) }
-            }
+            content(range, items.byTime, onAdd: room.isOn && room.isReachable ? { create(on: $0) } : nil)
         }
         .readsCalendar(range)
         .readsMemos(of: items)
+    }
+
+    private func content(_ range: DayRange, _ items: [CalendarItem], onAdd: ((String) -> Void)?) -> some View {
+        VStack(spacing: 0) {
+            if tools.room.hasMissed(range) {
+                EmptyBox(words("event.loadFailed"), icon: .cloudOff) {
+                    BoxButton(words("retry"), icon: .rotateCw, look: .outline) { Task { await tools.room.read(range) } }
+                }
+                Hairline()
+            }
+            PlaneScroll { ItemMonth(day: day, event: event, items: items, onDaySelect: open, onAdd: onAdd) }
+        }
     }
 
     private func create(on day: String) { navigator.dialog = .newEvent(day: day, for: nil) }
@@ -59,7 +64,7 @@ private struct ItemMonth: View {
     let onDaySelect: (String) -> Void
     let onAdd: ((String) -> Void)?
     /// Where the user has put a bar that the hub does not have there yet.
-    @State private var held: (id: String, change: BarChange)?
+    @State private var held: (id: String, change: BarChange)? = nil
     @State private var drag = BarDrag()
     @CalendarTools private var tools
     @Environment(Navigator.self) private var navigator
