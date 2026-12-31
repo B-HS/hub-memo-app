@@ -80,7 +80,7 @@ struct TimeBoxes: View {
     private func box(_ key: String, _ value: String, count: Int, step: Int, onChange: @escaping (String) -> Void) -> some View {
         let parts = stride(from: 0, to: count, by: step).map { ($0 < 10 ? "0" : "") + String($0) }
         let shown = parts.contains(value) ? parts : (parts + [value]).sorted()
-        return OptionBox(label: words(key), options: shown.map { ($0, $0) }, value: value, isMono: true, width: 64, onChange: onChange)
+        return OptionBox(label: words(key), options: shown.map { ($0, $0) }, value: value, isMono: true, width: 68, onChange: onChange)
     }
 }
 
@@ -119,6 +119,11 @@ struct ReminderField: View {
         let (known, names) = hasTime ? (MemoReminder.timedLeads, "reminderBefore") : (MemoReminder.dayLeads, "reminderMorning")
         return [(nil, words("reminderNone"))] + known.map { ($0, words("\(names).\($0)")) } + (lead == Self.other ? [(Self.other, words("reminderOther"))] : [])
     }
+}
+
+extension Words {
+    /// How often something comes again.
+    func repeating(_ rule: JSON?) -> String { rule.flatMap(MemoReminder.findRepeat).map { self("repeat.\($0)") } ?? self("repeatOther") }
 }
 
 /// How often something comes again, or that it does not.

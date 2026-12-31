@@ -144,6 +144,7 @@ struct MonthGrid<Bar: DayBar & Identifiable, Content: View>: View where Bar.ID =
     let width: Double
     let bars: [Bar]
     let describeCount: (Int) -> String
+    var today = Day.today
     var selectedDay: String?
     var onDaySelect: ((String) -> Void)?
     let addLabel: (String) -> String
@@ -236,7 +237,7 @@ struct MonthGrid<Bar: DayBar & Identifiable, Content: View>: View where Bar.ID =
 
     private func day(_ day: String, _ count: Int, _ texts: DayText) -> some View {
         let isOutside = Day.monthStart(day) != Day.monthStart(month)
-        let isToday = day == Day.today
+        let isToday = day == today
         return Hovering { isHovered in
             HStack(alignment: .top, spacing: 0) {
                 Text(verbatim: String(Int(day.suffix(2)) ?? 0)).text(.xxs, .regular, .mono).monospacedDigit()

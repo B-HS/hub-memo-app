@@ -74,6 +74,9 @@ protocol EditorView: AnyObject {
     /// What was pressed between the letters, and where a link leads that was.
     var pressed: (editor: BodyEditor, place: PressedInline)?
     var openedAddress: String?
+    var pressedButton: ButtonPlace?
+    /// The day of a date in the text that the user wants an event on.
+    var askedEventDay: String?
     /// What the user wants to put in that has to be chosen or made first.
     var insertRequest: InsertKind?
     /// Takes files that were pasted or dropped, for the text that they go into.
@@ -91,6 +94,8 @@ protocol EditorView: AnyObject {
     @ObservationIgnored var isFollowing = false
     /// Colors the words that somebody looks for.
     @ObservationIgnored weak var finder: Finder?
+    /// Colors what people talk about, for the whole memo.
+    @ObservationIgnored private(set) lazy var marks = TextMarks(self)
     /// Whether the box for an address is open.
     var isLinking = false
     /// What the letters before the caret ask for.
@@ -200,6 +205,49 @@ protocol EditorView: AnyObject {
         changeCount += 1
         measureWidth()
         root.finder?.noteChange()
+        root.marks.noteChange()
+        root.marks.onCursorMove()
+    }
+
+    var talks: [String: [LineStates.Talk]] { states.talks }
+
+    func showMarks(_ talks: [String: [LineStates.Talk]], _ company: [String: [LineStates.Company]]) {
+        let (oldTalks, oldCompany) = (states.talks, states.company)
+        guard talks != oldTalks || company != oldCompany else { return }
+        (states.talks, states.company) = (talks, company)
+        applying {
+            for index in text.lines.indices {
+                let key = text.lines[index].key
+                if talks[key] != oldTalks[key] || company[key] != oldCompany[key] { restyle(index) }
+            }
+        }
+    }
+
+    /// Shows which buttons are at work.
+    func showRunning(_ ids: Set<String>) {
+        let changed = states.runningButtons.symmetricDifference(ids)
+        guard !changed.isEmpty else { return }
+        states.runningButtons = ids
+        applying {
+            for index in text.lines.indices {
+                let isTouched = text.lines[index].runs.contains { run in
+                    run.marks.contains { mark in mark.kind == "link" && BodyLink.buttonId(mark.values["href"].string).map(changed.contains) ?? false }
+                }
+                if isTouched { restyle(index) }
+            }
+        }
+    }
+
+    /// Brings a line into sight, wherever it is folded, and leaves the caret.
+    func showWithin(_ key: String) {
+        var chain: [(editor: BodyEditor, key: String)] = [(self, key)]
+        while let block = chain[0].editor.block, let outer = block.editor { chain.insert((outer, block.key), at: 0) }
+        for (index, step) in chain.enumerated() {
+            step.editor.unfold(step.key)
+            if index + 1 < chain.count, let part = chain[index + 1].editor.part { step.editor.block(step.key).show(of: part) }
+        }
+        guard let outer = chain.first, let index = outer.editor.text.index(of: outer.key) else { return }
+        outer.editor.view?.showMiddle(of: outer.editor.text.range(of: index))
     }
 
     /// Colors the places where the words of a search stand.
@@ -795,7 +843,11 @@ protocol EditorView: AnyObject {
 
     /// Ticks the item of the caret.
     func toggleCheck() {
-        guard let index = view.map({ text.index(at: $0.chosen.location) }), text.lines.indices.contains(index) else { return }
+        guard let place = view?.chosen.location else { return }
+        // On a button the same keys press it.
+        if pressButton(at: place) || place > 0 && pressButton(at: place - 1) { return }
+        let index = text.index(at: place)
+        guard text.lines.indices.contains(index) else { return }
         guard let item = text.lines[index].path.last(where: { $0.list == "taskList" }) else { return }
         press(item.key, !(item.values["checked"].bool ?? false))
     }
@@ -845,6 +897,7 @@ protocol EditorView: AnyObject {
         }
         updateState()
         updateTyping()
+        root.marks.onCursorMove()
     }
 
     /// Where the caret goes when it comes into something that is folded.

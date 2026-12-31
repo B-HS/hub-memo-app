@@ -25,6 +25,12 @@ enum DialogRequest {
     /// `next` is where to go once it is removed.
     case removeVersion(MemoVersion, pageId: String, next: MemoRoute)
     case convertFolder(MemoPage)
+    case share(MemoPage, ShareTab)
+    case acceptInvite(ReceivedInvite)
+    /// Without a token the link was cut off.
+    case acceptLink(token: String?)
+    case requestAccess(pageId: String)
+    case leave(MemoPage)
     /// Without a property it makes a new one, which the view shows from the beginning.
     case property(sourceId: String, String?, viewId: String?)
     case renameView(MemoView, name: String)
@@ -33,11 +39,45 @@ enum DialogRequest {
     case pageLayout(sourceId: String)
     case rowLinks(sourceId: String)
     case templates(sourceId: String, viewId: String)
+    /// Lets a template make rows by itself.
+    case templateRepeat(MemoPage, sourceId: String, viewId: String)
     case sources(databaseId: String)
     case importCsv(sourceId: String)
+    case importMemos
+    /// Everything, or what is in one folder or database.
+    case export(MemoPage?)
     case newSprint(sourceId: String)
     case finishSprint(sourceId: String)
     case addWidget(dashboardId: String)
+    /// Has an AI fill in a property of the rows that show.
+    case fill(sourceId: String, propertyId: String, rowIds: [String])
+    /// The buttons and automations of a database, or the buttons in the text of a memo.
+    case automations(MemoPage)
+    /// Without an automation it makes a new one. Without a source it is about a button in a text.
+    case automation(Automation?, MemoPage, sourceId: String?, isFromList: Bool)
+    case removeAutomation(Automation, MemoPage)
+    case question(PressQuestion)
+    case webhook(Webhook?)
+    case renewWebhookSecret(Webhook)
+    case removeWebhook(Webhook)
+    case newEvent(day: String, for: MemoPage?)
+    case event(CalendarEvent)
+    /// Asks how much of an event that repeats goes to another day.
+    case moveEvent(CalendarEvent, [String: JSON])
+    case removeEvent(CalendarEvent)
+    /// Finds a memo for an event.
+    case connectMemo(CalendarEvent)
+    /// Finds something of the other apps for a memo.
+    case connect(MemoPage)
+    case storedFile(Connection)
+    case blogDraft(MemoPage)
+    case connectAI(AIProvider.Name)
+    case localAI
+    case disconnectAI(AIProvider)
+    /// Whether the memos begin or cease to be found by their meaning.
+    case indexing(Bool)
+    case renameAsk(Ask)
+    case removeAsk(Ask, isOpen: Bool)
 }
 
 /// What a smart folder begins with.
@@ -56,6 +96,15 @@ struct SmartFolderDraft {
     private(set) var dialogNumber = 0
     /// The memo beside or over what is open. It goes when another screen opens.
     var peek: Peek?
+    /// What people say about the memo that is open.
+    let talk = PageTalk()
+    var isInboxOpen = false
+    /// The memo that is shown to others, over the whole window.
+    var presented: MemoPage?
+    /// The conversation with an AI beside the memo.
+    var sideAskId: String?
+    /// The conversation that the list of them begins with. It has no address of its own until something is asked.
+    private(set) var draftAskId = Navigator.newAskId
 
     private static let maxPast = 100
 
@@ -85,6 +134,28 @@ struct SmartFolderDraft {
 
     /// Takes the place of the screen that is open.
     func replace(_ next: MemoRoute) { route = next }
+
+    static var newAskId: String { UUID().uuidString.lowercased() }
+
+    func beginDraftAsk() {
+        replace(.asks(id: draftAskId))
+        draftAskId = Self.newAskId
+    }
+
+    /// Opens a memo at the part that an answer is from, and keeps the conversation beside it.
+    func open(_ source: AskSource, from askId: String) {
+        talk.close()
+        if case .page(let place) = route, place.pageId == source.pageId { replace(.page(PagePlace(pageId: source.pageId, view: place.view, blockId: source.blockId))) } else {
+            open(.page(PagePlace(pageId: source.pageId, view: .all, blockId: source.blockId)))
+        }
+        sideAskId = askId
+    }
+
+    func toggleSideAsk() {
+        talk.close()
+        peek = nil
+        sideAskId = sideAskId == nil ? Self.newAskId : nil
+    }
 
     func goBack() {
         guard let last = past.popLast() else { return }

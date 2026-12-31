@@ -83,38 +83,45 @@ struct RowCard: View {
     var card = CardLook(raw: [:])
     var color: OptionColor?
     var isOpened = false
+    var isReadOnly = false
     let onOpen: () -> Void
     @Environment(\.words) private var words
 
     var body: some View {
-        Button(action: onOpen) {
-            Hovering { isHovered in
-                VStack(alignment: .leading, spacing: 0) {
-                    if card.picture != .none { CardPicture(page: page, card: card) }
-                    VStack(alignment: .leading, spacing: 6) {
-                        RowTitle(page: page, isWrapped: true).text(.xs, lineHeight: 18)
-                        ForEach(properties) { property in
-                            if let value = page.value(of: property) {
-                                HStack(spacing: 6) {
-                                    ValueView(property: property, value: value, isWrapped: true)
-                                    if property.type == .checkbox { Text(verbatim: property.name) }
-                                }
-                                .text(.xxs)
-                                .foregroundStyle(.mutedInk)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+        let buttons = properties.filter { $0.automationId != nil }
+        Hovering { isHovered in
+            VStack(alignment: .leading, spacing: 0) {
+                Button(action: onOpen) { content.frame(maxWidth: .infinity, alignment: .topLeading).contentShape(.rect) }.buttonStyle(.plain)
+                    .accessibilityAddTraits(isOpened ? .isSelected : [])
+                if !buttons.isEmpty {
+                    FlowLayout(spacing: 4, lineSpacing: 4) { ForEach(buttons) { RowButton(page: page, property: $0, isDisabled: isReadOnly) } }.padding([.horizontal, .bottom], 10)
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .background(color?.rowFill ?? .card)
-                .overlay { Rectangle().strokeBorder(isOpened ? Tone.ink : isHovered ? .ink.faded(0.4) : .border) }
-                .contentShape(.rect)
             }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(color?.rowFill ?? .card)
+            .overlay { Rectangle().strokeBorder(isOpened ? Tone.ink : isHovered ? .ink.faded(0.4) : .border).allowsHitTesting(false) }
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOpened ? .isSelected : [])
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if card.picture != .none { CardPicture(page: page, card: card) }
+            VStack(alignment: .leading, spacing: 6) {
+                RowTitle(page: page, isWrapped: true).text(.xs, lineHeight: 18)
+                ForEach(properties) { property in
+                    if let value = page.value(of: property) {
+                        HStack(spacing: 6) {
+                            ValueView(property: property, value: value, isWrapped: true)
+                            if property.type == .checkbox { Text(verbatim: property.name) }
+                        }
+                        .text(.xxs)
+                        .foregroundStyle(.mutedInk)
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+        }
     }
 }
 
@@ -209,6 +216,11 @@ struct DatabaseList: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(line.page.id == view.openedRowId ? .isSelected : [])
+                        let buttons = view.properties.filter { $0.automationId != nil }
+                        if !buttons.isEmpty {
+                            HStack(spacing: 4) { ForEach(buttons) { RowButton(page: line.page, property: $0, isDisabled: view.isReadOnly) } }.padding(.leading, 8)
+                                .padding(.trailing, isNarrow ? 8 : 20)
+                        }
                     }
                     Hairline()
                 }
@@ -259,7 +271,8 @@ struct DatabaseGallery: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: min(minWidth, max(1, planeSize.width - 32))), spacing: 12, alignment: .top)], spacing: 12) {
             ForEach(shown) { page in
                 RowCard(
-                    page: page, properties: view.properties, card: view.view.look.card, color: colors.color(of: page), isOpened: page.id == view.openedRowId
+                    page: page, properties: view.properties, card: view.view.look.card, color: colors.color(of: page), isOpened: page.id == view.openedRowId,
+                    isReadOnly: view.isReadOnly
                 ) { view.onRowOpen(page.id) }
                 .actionMenu { view.actions(for: page, among: view.isSorted ? [] : rows) }
                 .rowMoves(view, drag, page, among: rows, isSideways: true)

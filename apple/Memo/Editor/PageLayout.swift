@@ -15,8 +15,10 @@ struct PageLayout: Equatable {
     /// What is behind the text, and how large the text is.
     var paper = PagePaper.none
     var scale = 1.0
+    /// More room above, for a text that stands in the middle.
+    var lead = 0.0
 
-    var top: Double { isNarrow ? 24 : 32 }
+    var top: Double { (isNarrow ? 24 : 32) + lead }
 
     /// How far the lines of the paper are from each other. Without lines there is nothing.
     var paperStep: Double? {

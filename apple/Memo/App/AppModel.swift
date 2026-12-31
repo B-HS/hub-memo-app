@@ -85,7 +85,9 @@ import SwiftUI
         guard case .signedIn(let session) = phase else { return }
         try await hub.signOut()
         hub.forgetSession()
+        session.imports.discard()
         try? await session.store.forget()
+        LocalModelBox.write(nil)
         for key in [DeviceKey.openFolders, DeviceKey.recentPages, DeviceKey.keptPages, DeviceKey.foldedRows, DeviceKey.lastAddress] { defaults.removeObject(forKey: key) }
         await leave()
     }
@@ -108,6 +110,16 @@ import SwiftUI
     let looks: DeviceLooks
     let smartLists: SmartLists
     let seen: SeenSources
+    let sharing: SharingRoom
+    let inbox: Inbox
+    let asks: AskRoom
+    let automations: AutomationRoom
+    let webhooks: WebhookRoom
+    let calendar: CalendarRoom
+    let connections: ConnectionRoom
+    let imports: ImportRoom
+    /// What people say about the pages that were open.
+    @ObservationIgnored private var talks: [String: PageThreads] = [:]
     /// Rows whose parts do not show.
     private(set) var foldedRows: [String]
     let defaults: UserDefaults
@@ -120,11 +132,55 @@ import SwiftUI
         looks = DeviceLooks(defaults)
         smartLists = SmartLists(hub: hub)
         seen = SeenSources(store: store, hub: hub)
+        sharing = SharingRoom(hub: hub)
+        inbox = Inbox(hub: hub)
+        asks = AskRoom(hub: hub)
+        automations = AutomationRoom(hub: hub)
+        webhooks = WebhookRoom(hub: hub)
+        calendar = CalendarRoom(hub: hub, store: store)
+        connections = ConnectionRoom(hub: hub, store: store)
+        imports = ImportRoom(hub: hub, knowledge: .system, store: store)
+        asks.localModel = LocalModelBox.read()
+        asks.chosenId = defaults.string(forKey: DeviceKey.askModel)
         foldedRows = defaults.stringArray(forKey: DeviceKey.foldedRows) ?? []
         openFolders = Set(defaults.stringArray(forKey: DeviceKey.openFolders) ?? [])
         recentPages = defaults.stringArray(forKey: DeviceKey.recentPages) ?? []
         keptPages = Set(defaults.stringArray(forKey: DeviceKey.keptPages) ?? [])
         store.readChosenIds = { [weak self] in self?.keptPages ?? [] }
+        store.onLiveEvent = { [weak self] in self?.hear($0) }
+    }
+
+    func threads(of pageId: String) -> PageThreads {
+        if let threads = talks[pageId] { return threads }
+        let threads = PageThreads(pageId: pageId, hub: hub)
+        talks[pageId] = threads
+        return threads
+    }
+
+    /// What somebody else has done, or the user on another device.
+    private func hear(_ event: LiveEvent) {
+        switch event {
+        case .thread(let pageId, let threadId):
+            guard let threads = talks[pageId] else { return }
+            Task { await threads.readAgain(threadId) }
+        case .notification: Task { await inbox.read(.inbox) }
+        case .calendar:
+            connections.hearNews()
+            Task { await calendar.hearNews() }
+        case .connected: connections.hearNews()
+        default: break
+        }
+    }
+
+    /// Which AI answers, on this device.
+    func chooseAI(_ id: String) {
+        asks.chosenId = id
+        defaults.set(id, forKey: DeviceKey.askModel)
+    }
+
+    func setLocalModel(_ model: LocalModel?) {
+        LocalModelBox.write(model)
+        asks.localModel = model
     }
 
     func toggleFolder(_ id: String) { setFolder(id, isOpen: !openFolders.contains(id)) }

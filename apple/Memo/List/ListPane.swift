@@ -131,6 +131,7 @@ struct ListPane: View {
             if choice.isChoosing { ChoiceBar(chosen: chosen) } else { barActions(folder, memos) }
         } content: {
             VStack(spacing: 0) {
+                if view == .shared { ReceivedInvites() }
                 if case .tags(let tags) = view, store.status == .ready { TagFilter(view: tags) { navigator.replace(.list(.pages(.tags($0)))) } }
                 if let smart, smart.status != .ready { smartNotice(smart.status) } else { content(folder, memos, sections) }
             }

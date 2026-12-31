@@ -68,6 +68,7 @@ struct DatabasePane: View {
         }
         .background(Tone.background)
         .refreshing(shown?.stored)
+        .withPeople(of: database)
         .onChange(of: view?.id) {
             state.chosenIds = []
             state.filterOpening = nil
@@ -130,6 +131,7 @@ struct DatabasePane: View {
             } else {
                 TitleField(title: database.title, isNew: false, isNarrow: width == .phone, prompt: words("database.nameless")) { tools.memo.rename(database, $0) } onEnter: {}.id(database.id)
             }
+            if !isTrashed { ShareNotice(page: database) }
             if isTrashed { note("trashNotice") } else if database.isReadOnly { note("database.lockedNotice") }
         }
         .padding(.horizontal, width == .phone ? 16 : 20)

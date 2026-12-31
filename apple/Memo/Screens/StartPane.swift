@@ -10,6 +10,7 @@ struct StartPane: View {
     @State private var isWide = false
     @Commands private var commands
     @Texts private var texts
+    @CalendarTools private var calendar
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -35,6 +36,7 @@ struct StartPane: View {
                     }
                     .overlay(alignment: .trailing) { if isWide { Hairline(isVertical: true) } }
                     VStack(spacing: 0) {
+                        today
                         tasks
                         toCheck
                         templates
@@ -64,6 +66,16 @@ struct StartPane: View {
         SectionBar(words("favorites"), count: pages.isEmpty ? nil : pages.count)
         if pages.isEmpty { empty("home.favoritesEmpty") }
         ForEach(pages) { page in row(page) { Icon(.starFilled, size: 14).foregroundStyle(.mutedInk) } }
+    }
+
+    /// What is on the calendar today, by the clocks of this device.
+    @ViewBuilder private var today: some View {
+        let day = Day.today
+        let range = DayRange(from: day, to: day)
+        let items = calendar.room.items(in: range, schedules: session.inbox.schedules ?? []).byTime
+        SectionBar(words("home.today"), count: items.isEmpty ? nil : items.count).readsCalendar(range)
+        if items.isEmpty { empty("home.todayEmpty") }
+        ForEach(items) { item in AgendaRow(item: item, day: day) { navigator.open(calendar.route(to: item, day: day)) } }
     }
 
     @ViewBuilder private var tasks: some View {
@@ -105,13 +117,7 @@ struct StartPane: View {
         }
     }
 
-    private func empty(_ key: String) -> some View {
-        VStack(spacing: 0) {
-            Text(verbatim: words(key)).text(.xxs, lineHeight: 16.5).foregroundStyle(.mutedInk).padding(.horizontal, 14).padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Hairline()
-        }
-    }
+    private func empty(_ key: String) -> some View { NothingLine(words(key)) }
 
     private func row(_ page: MemoPage, @ViewBuilder trailing: @escaping () -> some View) -> some View {
         ListLine(

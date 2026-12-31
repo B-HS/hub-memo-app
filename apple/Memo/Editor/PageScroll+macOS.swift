@@ -221,6 +221,7 @@
         private var clipSize: CGSize { enclosingScrollView?.contentView.bounds.size ?? .zero }
         private var inner: Double { layoutRules.inner(of: clipSize.width) }
         private var lastWidth = 0.0
+        private var end = 0.0
         private var hasSide = false
 
         override func layout() {
@@ -249,6 +250,7 @@
                 side.frame = layoutRules.sideFrame(in: clipSize.width, below: coverHeight, height: sideHeight)
                 bottom = max(bottom, side.frame.maxY)
             }
+            end = bottom
             let height = max(clipSize.height, bottom + layoutRules.top)
             if frame.size != CGSize(width: clipSize.width, height: height) { setFrameSize(CGSize(width: clipSize.width, height: height)) }
             tellMetrics()
@@ -256,7 +258,7 @@
 
         private func tellMetrics() {
             guard let clip = enclosingScrollView?.contentView else { return }
-            onScroll(ThumbMetrics(offset: clip.bounds.minY, visible: clip.bounds.height, content: frame.height))
+            onScroll(ThumbMetrics(offset: clip.bounds.minY, visible: clip.bounds.height, content: frame.height, end: end))
             text.placeBlocks()
         }
 

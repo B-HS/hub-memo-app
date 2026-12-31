@@ -18,10 +18,14 @@ struct Segments<Value: Hashable>: View {
     var isWide = true
     /// Without a frame of its own, as a cell of a bar.
     var isFlush = false
+    /// Takes the whole width of what it stands in.
+    var fillsWidth = false
     let onChange: (Value) -> Void
 
     var body: some View {
-        if isFlush {
+        if isFlush, fillsWidth {
+            choices.accessibilityElement(children: .contain).accessibilityLabel(label)
+        } else if isFlush {
             choices.fixedSize(horizontal: true, vertical: false).overlay(alignment: .trailing) { Hairline(isVertical: true) }
                 .accessibilityElement(children: .contain).accessibilityLabel(label)
         } else {
@@ -46,7 +50,7 @@ struct Segments<Value: Hashable>: View {
                         face(option.face)
                             .foregroundStyle(isOn ? Tone.background : isHovered ? .ink : .mutedInk)
                             .padding(.horizontal, isFlush ? 12 : isWide ? 4 : 10)
-                            .frame(maxWidth: isWide && !isFlush ? .infinity : nil, maxHeight: .infinity)
+                            .frame(maxWidth: fillsWidth || isWide && !isFlush ? .infinity : nil, maxHeight: .infinity)
                             .background(isOn ? Tone.ink : isHovered ? .muted.faded(0.6) : .clear)
                             .contentShape(.rect)
                     }

@@ -64,6 +64,8 @@ nonisolated final class LineLook: NSObject {
     var foldEnd: Bool?
     var isHidden = false
     var placeholder: String?
+    /// Where others are in the line, as places in its letters.
+    var cursors: [LineStates.Company] = []
 }
 
 /// What a version says about a block: that it was added or removed, or who has written it.
@@ -100,6 +102,8 @@ nonisolated extension NSAttributedString.Key {
     static let lineLook = NSAttributedString.Key("net.gumyo.memo.line")
     /// Letters of code within a line, which stand in a box.
     static let codeBox = NSAttributedString.Key("net.gumyo.memo.code")
+    /// The name of a button. The value says whether its work is still going on.
+    static let buttonBox = NSAttributedString.Key("net.gumyo.memo.button")
 }
 
 nonisolated extension OptionColor {

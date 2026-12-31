@@ -9,12 +9,16 @@ nonisolated struct ThumbMetrics: Equatable {
     var offset = 0.0
     var range = 0.0
     var travel = 0.0
+    /// Where what is written ends, for what stands in the middle.
+    var end = 0.0
+    var visible = 0.0
 
     var canScroll: Bool { range > 0.5 && length > 0 }
 
     init() {}
 
-    init(offset: Double, visible: Double, content: Double) {
+    init(offset: Double, visible: Double, content: Double, end: Double = 0) {
+        (self.end, self.visible) = (end, visible)
         range = max(0, content - visible)
         let track = max(0, visible - 2 * Self.margin)
         guard range > 0.5, track > 0 else { return }

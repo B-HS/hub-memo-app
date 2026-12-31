@@ -16,6 +16,7 @@ enum DeviceKey {
     static let markerColor = "memo-marker-color"
     static let pageLooks = "memo-page-looks"
     static let textScale = "memo-text-size"
+    static let askModel = "memo-ask-model"
     static let exchangeRates = "memo-exchange-rates"
 }
 

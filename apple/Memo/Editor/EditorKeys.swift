@@ -29,6 +29,7 @@ struct EditorKey {
         EditorKey("\r", .command) { $0.toggleCheck() },
         EditorKey("c", [.command, .option]) { $0.copyStyle() },
         EditorKey("v", [.command, .option]) { $0.pasteStyle() },
+        EditorKey("m", [.command, .shift]) { $0.root.marks.startTalk() },
         EditorKey("d", .command) { $0.duplicateGroup() },
         EditorKey(up, .option) { $0.moveGroup(isDown: false) },
         EditorKey(down, .option) { $0.moveGroup(isDown: true) },

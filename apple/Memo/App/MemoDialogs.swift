@@ -24,6 +24,9 @@ private struct DialogView: View {
     @Commands private var commands
     @FileCommands private var fileCommands
     @DatabaseTools private var tools
+    @AskTools private var askTools
+    @AutomationTools private var automationTools
+    @WebhookTools private var webhookTools
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -53,11 +56,17 @@ private struct DialogView: View {
                 title: words("rename"), label: words("folderName"), text: folder.title, confirmLabel: words("renameSubmit"), maxLength: Self.maxTitle
             ) { commands.rename(folder, $0) }
         case .move(let moved): MoveDialog(moved: moved)
-        case .moveIntoShared(let moved, let folder):
-            ConfirmDialog(
-                title: words("share.moveTitle"), description: words("share.moveSomebody", ["folder": .text(words.name(of: folder))]),
-                confirmLabel: words("move"), isDestructive: false
-            ) { commands.move(moved, into: folder.id) }
+        case .moveIntoShared(let moved, let folder): MoveIntoSharedDialog(moved: moved, folder: folder)
+        case .share(let page, let tab): ShareDialog(page: page, tab: tab)
+        case .acceptInvite(let invite):
+            let invited = words("share.invitedBy", ["name": .text(invite.from.name), "title": .text(invite.title.isEmpty ? words("nameless") : invite.title)])
+            AcceptDialog(description: "\(invited) \(words.rights(invite.role)). \(words("share.acceptDescription"))") { try await session.hub.acceptInvite(id: invite.id) }
+        case .acceptLink(let token):
+            AcceptDialog(
+                description: words(token == nil ? "share.acceptBroken" : "share.acceptDescription"),
+                accept: token.map { token in { try await session.hub.acceptInvite(token: token) } })
+        case .requestAccess(let pageId): RequestAccessDialog(pageId: pageId)
+        case .leave(let page): LeaveDialog(page: page)
         case .emptyTrash:
             ConfirmDialog(
                 title: words("trashEmptying"),
@@ -113,24 +122,76 @@ private struct DialogView: View {
                 isEmptyAllowed: true
             ) { next in if next != name { tools.changeView(view, ["name": .string(next)]) } }
         case .sources(let databaseId): SourcesDialog(databaseId: databaseId)
-        case .templates(let sourceId, let viewId): TemplatesDialog(sourceId: sourceId, viewId: viewId)
+        case .templates(let sourceId, let viewId): TemplatesDialog(sourceId: sourceId, viewId: viewId).withPeople(of: store.sources[sourceId].flatMap { store.pages[$0.databaseId] })
+        case .templateRepeat(let template, let sourceId, let viewId):
+            TemplateRepeatDialog(template: template).onDisappear { if navigator.dialog == nil { navigator.dialog = .templates(sourceId: sourceId, viewId: viewId) } }
         case .viewColors(let viewId):
             if let view = store.views[viewId], let source = view.sourceId.flatMap({ store.sources[$0] }) {
                 ViewColorsDialog(view: view, properties: session.seen.reader(for: source.id).see(source).shownProperties)
             }
         case .chartStyle(let viewId): if let view = store.views[viewId] { ChartStyleDialog(view: view) }
+        case .fill(let sourceId, let propertyId, let rowIds):
+            if let source = store.sources[sourceId], let property = source.property(propertyId) {
+                AIFillDialog(source: source, property: property, rows: rowIds.compactMap { store.pages[$0] })
+            }
+        case .automations(let page): AutomationsDialog(page: page)
+        case .automation(let automation, let page, let sourceId, let isFromList):
+            AutomationDialog(automation: automation, pageId: page.id, source: sourceId.flatMap { store.sources[$0] }, sources: store.sources).withPeople(of: page)
+                .onDisappear { if isFromList, navigator.dialog == nil { navigator.dialog = .automations(page) } }
+        case .removeAutomation(let automation, let page):
+            ConfirmDialog(
+                title: words("automation.removeTitle", ["name": .text(automation.name)]),
+                description: words(automation.isButton ? "automation.removeButtonDescription" : "automation.removeDescription"), confirmLabel: words("automation.remove")
+            ) { Task { await automationTools.remove(automation) } }
+            .onDisappear { if navigator.dialog == nil { navigator.dialog = .automations(page) } }
+        case .question(let question):
+            ConfirmDialog(title: words("automation.confirmTitle"), description: question.text, confirmLabel: words("automation.goOn"), isDestructive: false) { question.close(true) }
+                .onDisappear { question.close(false) }
+        case .newEvent(let day, let page): NewEventDialog(day: day, page: page)
+        case .event(let event): EventDialog(event: event)
+        case .moveEvent(let event, let changes): MoveEventDialog(event: event, changes: changes)
+        case .removeEvent(let event): RemoveEventDialog(event: event)
+        case .connectMemo(let event): ConnectMemoDialog(event: event)
+        case .connect(let page): ConnectDialog(page: page)
+        case .storedFile(let file): StoredFileDialog(file: file)
+        case .blogDraft(let page): BlogDraftDialog(page: page)
+        case .webhook(let webhook): WebhookDialog(webhook: webhook)
+        case .renewWebhookSecret(let webhook): RenewSecretDialog(webhook: webhook)
+        case .removeWebhook(let webhook):
+            ConfirmDialog(
+                title: words("webhookRemove"), description: words("webhookRemoveDescription", ["name": .text(webhook.name)]), confirmLabel: words("remove")
+            ) {
+                Task { if await webhookTools.run({ try await session.webhooks.remove(webhook.id) }) != nil { navigator.replace(.settings(.webhooks, webhookId: nil)) } }
+            }
+        case .connectAI(let provider): ConnectAIDialog(provider: provider)
+        case .localAI: LocalAIDialog(model: session.asks.localModel)
+        case .disconnectAI(let connection):
+            ConfirmDialog(
+                title: words("aiDisconnectTitle", ["name": .text(connection.provider.title)]), description: words("aiDisconnectDescription"), confirmLabel: words("aiDisconnect")
+            ) { askTools.disconnect(connection) }
+        case .indexing(let isStart): IndexDialog(isStart: isStart)
+        case .renameAsk(let ask):
+            PromptDialog(title: words("askRename"), label: words("askName"), text: ask.title ?? "", confirmLabel: words("renameSubmit"), maxLength: 255) { title in
+                Task { _ = await askTools.rename(ask, to: title) }
+            }
+        case .removeAsk(let ask, let isOpen):
+            ConfirmDialog(
+                title: words("askRemove"), description: words("askRemoveDescription", ["name": .text(ask.title ?? words("askUntitled"))]), confirmLabel: words("remove")
+            ) { Task { if await askTools.remove(ask), isOpen { navigator.replace(.asks(id: nil)) } } }
         case .addWidget(let viewId): if let view = store.views[viewId] { AddWidgetDialog(dashboard: view, store: store) }
         case .property(let sourceId, let propertyId, let viewId):
-            if let source = store.sources[sourceId] { PropertyDialog(source: source, property: source.property(propertyId), viewId: viewId, sources: store.sources) }
+            if let source = store.sources[sourceId] { PropertyDialog(source: source, property: source.property(propertyId), viewId: viewId, sources: store.sources).withPeople(of: store.pages[source.databaseId]) }
         case .pageLayout(let sourceId): if let source = store.sources[sourceId] { PageLayoutDialog(source: source) }
         case .rowLinks(let sourceId): if let source = store.sources[sourceId] { RowLinksDialog(source: source) }
         case .importCsv(let sourceId): if let source = store.sources[sourceId] { CsvDialog(source: source) }
+        case .importMemos: ImportDialog()
+        case .export(let root): ExportDialog(root: root)
         case .newSprint(let sourceId):
             if let parts = store.sources[sourceId]?.sprintParts(in: store.sources) { NewSprintDialog(parts: parts, run: SprintRun(store.pages, parts), name: words("database.sprints")) }
         case .finishSprint(let sourceId):
             if let source = store.sources[sourceId], let parts = source.sprintParts(in: store.sources) {
                 let run = SprintRun(store.pages, parts)
-                if let sprint = run.current { FinishSprintDialog(source: source, parts: parts, run: run, sprint: sprint) }
+                if let sprint = run.current { FinishSprintDialog(source: source, parts: parts, run: run, sprint: sprint).withPeople(of: store.pages[source.databaseId]) }
             }
         }
     }

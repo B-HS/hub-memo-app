@@ -98,7 +98,10 @@
                 MenuAction("move", words("moveBlocks.open"), .fileOutput, action: act { editor.root.moveRequest = editor.names(of: group) }),
             ]
             if group == unit {
-                let key = line.item?.key ?? (line.kind == "detailsSummary" ? line.path.last?.key : nil) ?? line.key
+                let key = line.blockId
+                if editor.root.marks.canTalk {
+                    actions.append(MenuAction("comment", words("comment.add"), .messageSquarePlus, action: act { editor.root.marks.onStart(ThreadPlace(blockId: key)) }))
+                }
                 actions.append(
                     MenuAction("link", words("blockLink.copy"), .link2, action: act {
                         Clipboard.copy(MemoRoute.page(PagePlace(pageId: editor.body.pageId, blockId: key)).url.absoluteString)

@@ -69,6 +69,7 @@ struct InsertHost: View {
             }
             .dialog(item: $open) { kind in
                 switch kind {
+                case .ai: AIWritingDialog(editor: editor.active, page: page, writer: store.markdownWriter(words))
                 case .bookmark: AddressDialog { insert($0) }
                 case .articleQuote: ArticlePicker { insert($0) }
                 case .drawing:
@@ -77,6 +78,7 @@ struct InsertHost: View {
                         target.insertBlocks([["type": "drawing", "attrs": .object(try await files.keep(drawing, pictures, for: target))]])
                     }
                 case .database: EmbedDialog(pageId: page.id) { editor.insertBlocks([$0]) }
+                case .button: AutomationDialog(automation: nil, pageId: page.id, source: nil, sources: store.sources) { editor.active.insertButton($0) }.withPeople(of: page)
                 case .childPage, .image, .file: EmptyView()
                 }
             }
@@ -215,6 +217,8 @@ struct MemoPicker: View {
     let title: String
     let description: String
     let ownId: String
+    /// Whether memos that the user cannot change are there too.
+    var takesAny = false
     let onPick: (MemoPage) -> Void
     @State private var text = ""
     @Environment(MemoStore.self) private var store
@@ -222,7 +226,7 @@ struct MemoPicker: View {
     @Environment(\.words) private var words
 
     var body: some View {
-        let found = store.pages.called(text, limit: Self.limit, except: ownId) { words.name(of: $0) }.filter(\.isEditable)
+        let found = store.pages.called(text, limit: Self.limit, except: ownId) { words.name(of: $0) }.filter { takesAny || $0.isEditable }
         DialogFrame(title, description: description) {
             PickerSearch(label: words("search"), text: $text)
             ThinScroll {
