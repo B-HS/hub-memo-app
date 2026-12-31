@@ -18,6 +18,14 @@ struct LineStates {
     /// The letter behind which the handle of a number stands.
     var gap: Gap?
 
+    /// Where the words of a search stand, by the name of the line.
+    var matches: [String: [Match]] = [:]
+
+    struct Match: Equatable {
+        var range: Range<Int>
+        var isCurrent: Bool
+    }
+
     struct Gap: Equatable {
         static let width = 28.0
         var key: String
@@ -227,6 +235,10 @@ struct LineStyler {
             text.addAttribute(.kern, value: LineStates.Gap.width, range: NSRange(location: gap.at, length: 1))
         }
         if line.isCode { color(text, line) } else if !line.isObject { markDetected(text, line) }
+        for match in states.matches[line.key] ?? [] where match.range.upperBound < text.length {
+            text.addAttribute(.backgroundColor, value: (match.isCurrent ? Tone.signal : .signal.faded(0.24)).platform, range: NSRange(match.range))
+            if match.isCurrent { text.addAttribute(.foregroundColor, value: Tone.onSignal.platform, range: NSRange(match.range)) }
+        }
         return text
     }
 

@@ -15,6 +15,7 @@ protocol EditorView: AnyObject {
     func showCaret()
     /// Scrolls so that letters stand at the top.
     func showTop(of range: Range<Int>)
+    func showMiddle(of range: Range<Int>)
     /// Where letters are in the window.
     func frame(of range: Range<Int>) -> CGRect?
     /// Puts the views of blocks where their lines are.
@@ -88,6 +89,8 @@ protocol EditorView: AnyObject {
     @ObservationIgnored var hint: CalculationHint? { didSet { if hint != oldValue { showHint(since: oldValue) } } }
     @ObservationIgnored var knownAnswers: [String: String] = [:]
     @ObservationIgnored var isFollowing = false
+    /// Colors the words that somebody looks for.
+    @ObservationIgnored weak var finder: Finder?
     /// Whether the box for an address is open.
     var isLinking = false
     /// What the letters before the caret ask for.
@@ -193,6 +196,15 @@ protocol EditorView: AnyObject {
     private func noteChange() {
         changeCount += 1
         measureWidth()
+        root.finder?.noteChange()
+    }
+
+    /// Colors the places where the words of a search stand.
+    func showMatches(_ matches: [String: [LineStates.Match]]) {
+        let old = states.matches
+        guard matches != old else { return }
+        states.matches = matches
+        applying { for index in text.lines.indices where matches[text.lines[index].key] != old[text.lines[index].key] { restyle(index) } }
     }
 
     private func measureWidth() {

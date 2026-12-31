@@ -288,10 +288,14 @@
             page.scrollRectToVisible(page.convert(caretRect(for: end), from: self).insetBy(dx: 0, dy: -12), animated: false)
         }
 
-        func showTop(of range: Range<Int>) {
+        func showTop(of range: Range<Int>) { show(range) { _ in 16 } }
+        func showMiddle(of range: Range<Int>) { show(range) { $0 / 2 } }
+
+        /// Scrolls until letters stand as far below the top as `margin` says for the height of the page.
+        private func show(_ range: Range<Int>, _ margin: (Double) -> Double) {
             guard let page = (editor.root.view as? UITextView), let frame = frame(of: range) else { return }
             page.layoutIfNeeded()
-            let place = page.convert(frame, from: nil).minY - 16
+            let place = page.convert(frame, from: nil).minY - margin(page.bounds.height)
             page.setContentOffset(CGPoint(x: 0, y: min(max(0, page.contentSize.height - page.bounds.height), max(0, place))), animated: true)
         }
 

@@ -162,6 +162,7 @@ import SwiftUI
     }
 
     func show(_ part: BodyPart) { openPartId = part.id }
+    func show(of core: Body) { if let id = editors.first(where: { $0.value.part === core })?.key { openPartId = id } }
 
     var openPart: BodyPart? { parts.first { $0.id == openPartId } ?? parts.first }
 

@@ -492,13 +492,17 @@
 
         func showCaret() { scrollRangeToVisible(selectedRange()) }
 
-        func showTop(of range: Range<Int>) {
+        func showTop(of range: Range<Int>) { show(range) { _ in 16 } }
+        func showMiddle(of range: Range<Int>) { show(range) { $0 / 2 } }
+
+        /// Scrolls until letters stand as far below the top as `margin` says for the height of the page.
+        private func show(_ range: Range<Int>, _ margin: (Double) -> Double) {
             scrollRangeToVisible(NSRange(range))
             guard let scroll = enclosingScrollView, let frame = frame(of: range), let content = window?.contentView else { return }
             let clip = scroll.contentView
             let top = frame.minY - content.convert(clip.convert(clip.bounds, to: nil), from: nil).minY
             let most = max(0, (scroll.documentView?.frame.height ?? 0) - clip.bounds.height)
-            clip.scroll(to: CGPoint(x: 0, y: min(most, max(0, clip.bounds.minY + top - 16))))
+            clip.scroll(to: CGPoint(x: 0, y: min(most, max(0, clip.bounds.minY + top - margin(clip.bounds.height)))))
             scroll.reflectScrolledClipView(clip)
         }
 

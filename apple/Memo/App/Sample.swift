@@ -12,6 +12,8 @@ enum Sample {
 
         /// `-dialog search` opens the search over the first screen.
         static let dialog: DialogRequest? = isAsked && UserDefaults.standard.string(forKey: "dialog") == "search" ? .search : nil
+        /// `-find <words>` opens the search in the memo.
+        static let words = isAsked ? UserDefaults.standard.string(forKey: "find") : nil
 
         static func makeModel() -> AppModel {
             let defaults = UserDefaults(suiteName: "sample") ?? .standard
@@ -255,6 +257,7 @@ enum Sample {
         static let isAsked = false
         static let route: MemoRoute? = nil
         static let dialog: DialogRequest? = nil
+        static let words: String? = nil
         static func makeModel() -> AppModel { AppModel() }
         static func act(on editor: BodyEditor) async {}
     #endif

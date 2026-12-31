@@ -26,6 +26,7 @@ if [ "$kind" = mac ]; then
     take mac-study-dark dark /app/p/study -size 1360x1240
     take mac-quote light /app/p/run -size 1360x860 -insert articleQuote
     take mac-sum light /app/p/run -size 1360x860 -type ' 12 * 3 ='
+    take mac-find light /app/p/blocks -size 1360x860 -find 무
     take mac-slash light /app/p/run -size 1360x860 -type ' /'
     take mac-drawing light /app/p/run -size 1360x860 -insert drawing
     take mac-files-dark dark /app/p/garden -size 1360x1240

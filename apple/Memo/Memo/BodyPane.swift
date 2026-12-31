@@ -7,6 +7,7 @@ struct BodyPane: View {
     let pageId: String?
     @State private var memoBody: MemoBody?
     @State private var editor: BodyEditor?
+    @State private var isFinding = Sample.words != nil
     @Commands private var commands
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
@@ -74,10 +75,13 @@ struct BodyPane: View {
                 bar(page, isTrashed: isTrashed)
             }
             if canEdit, width != .phone, let editor { BodyToolbar(editor: editor.active) }
+            if isFinding, let editor { FindBar(editor: editor) { isFinding = false }.id(ObjectIdentifier(editor)) }
             content(page, canEdit: canEdit)
             if isWriting, let editor { BodyKeyboardBar(editor: editor.active) } else { foot(page) }
         }
         .background(Tone.background)
+        .focusedSceneValue(\.find) { isFinding = true }
+        .onChange(of: page.id) { isFinding = false }
         .onChange(of: memoBody?.status, initial: true) { prepare(page) }
         .onChange(of: canEdit, initial: true) { editor?.isEditable = canEdit }
         .onChange(of: page.style, initial: true) { prepare(page) }
@@ -102,7 +106,9 @@ struct BodyPane: View {
             BarIconButton(words(isFavorite ? "favoriteRemove" : "favoriteAdd"), isFavorite ? .starFilled : .star) {
                 commands.toggleFavorite(page)
             }
-            BarMenu(words("more"), .ellipsis) { MenuRows(actions: commands.bodyActions(page)) }
+            BarMenu(words("more"), .ellipsis) {
+                MenuRows(actions: (editor == nil ? [] : [MenuAction("find", words("find.open"), .textSearch) { isFinding = true }]) + commands.bodyActions(page))
+            }
         }
     }
 

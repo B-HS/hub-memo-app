@@ -5,6 +5,7 @@ import SwiftUI
 struct MemoMenus: SwiftUI.Commands {
     @FocusedValue(Navigator.self) private var navigator
     @FocusedValue(\.memoCommands) private var commands
+    @FocusedValue(\.find) private var find
     @Environment(\.openWindow) private var openWindow
 
     var body: some SwiftUI.Commands {
@@ -17,6 +18,7 @@ struct MemoMenus: SwiftUI.Commands {
                 Button(name("app.newWindow")) { openWindow(id: "memo") }.keyboardShortcut("n")
             #endif
         }
+        CommandGroup(after: .textEditing) { Button(name("find.open")) { find?() }.keyboardShortcut("f").disabled(find == nil) }
         CommandGroup(before: .toolbar) {
             Button(name("search")) { navigator?.dialog = .search }.keyboardShortcut("k").disabled(navigator == nil)
             Button(name("app.back")) { navigator?.goBack() }.keyboardShortcut("[").disabled(navigator?.past.isEmpty ?? true)
@@ -30,4 +32,6 @@ struct MemoMenus: SwiftUI.Commands {
 
 extension FocusedValues {
     @Entry var memoCommands: MemoCommands?
+    /// Opens the search in the memo that shows.
+    @Entry var find: (() -> Void)?
 }

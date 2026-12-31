@@ -74,6 +74,24 @@ import Testing
         #expect(typist.isTrue)
     }
 
+    @Test func wordsAreFoundAndReplaced() async throws {
+        let typist = try await open([("paragraph", "Tea and tea"), ("paragraph", "coffee, TEA")])
+        let finder = Finder(typist.editor)
+        typist.editor.finder = finder
+        finder.look(for: "tea")
+        #expect(finder.matches.count == 3)
+        finder.look(isCaseSensitive: true)
+        #expect(finder.matches.count == 1)
+        finder.look(isCaseSensitive: false)
+        finder.replace("milk")
+        #expect(typist.lines == ["paragraph milk and tea", "paragraph coffee, TEA"])
+        #expect(finder.replaceAll("water") == 2)
+        #expect(typist.lines == ["paragraph milk and water", "paragraph coffee, water"])
+        typist.editor.undo()
+        #expect(typist.lines == ["paragraph milk and tea", "paragraph coffee, TEA"])
+        #expect(typist.isTrue)
+    }
+
     @Test func dollarsMakeAFormula() async throws {
         let typist = try await open()
         typist.type("넓이는 $$x^2$$")
@@ -179,7 +197,7 @@ import Testing
         typist.view.takeFocus()
         typist.type("/3단")
         #expect(typist.editor.query == CursorQuery(.block, "3단", length: 3))
-        let command = try #require(BlockCommand.find("3단", isWithinShared: false).first)
+        let command = try #require(BlockCommand.find("3단", isWithinShared: false, isAdmin: true).first)
         typist.editor.answerQuery { command.run(typist.editor) }
         #expect(typist.editor.text.lines[1].kind == "columnList")
         #expect(typist.editor.block(typist.editor.text.lines[1].key).parts.count == 3)
