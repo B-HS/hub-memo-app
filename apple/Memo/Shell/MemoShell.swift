@@ -492,15 +492,30 @@ private struct HeaderBar: View {
 }
 
 extension View {
-    /// Lets the user move the window by an empty part of its bar.
+    /// Lets an empty part of the bar work like the title bar of any other window: it moves the window, and two clicks do what the user chose in the system settings.
     @ViewBuilder func windowDrag() -> some View {
         #if os(macOS)
-            gesture(WindowDragGesture()).allowsWindowActivationEvents(true)
+            gesture(WindowDragGesture())
+                .simultaneousGesture(TapGesture(count: 2).onEnded { NSApp.currentEvent?.window?.answerDoubleClick() })
+                .allowsWindowActivationEvents(true)
         #else
             self
         #endif
     }
 }
+
+#if os(macOS)
+    extension NSWindow {
+        /// Two clicks on a title bar zoom the window unless the user chose something else.
+        fileprivate func answerDoubleClick() {
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+            case "None": break
+            case "Minimize": performMiniaturize(nil)
+            default: performZoom(nil)
+            }
+        }
+    }
+#endif
 
 /// The button that leaves only the pictures of the sidebar.
 private struct SidebarToggle: View {
@@ -521,8 +536,12 @@ private struct SidebarColumn: View {
     private static let standardWidth = 256.0
     private static let railWidth = 48.0
     #if os(macOS)
-        /// Where the buttons of the window are.
-        private static let windowButtons = 72.0
+        /// The room of the buttons of the window, with as much after them as before them. Where they are differs between versions of macOS.
+        private static let windowButtons: Double = {
+            let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+            guard let first = window.standardWindowButton(.closeButton), let last = window.standardWindowButton(.zoomButton) else { return 72 }
+            return first.frame.minX + last.frame.maxX
+        }()
     #else
         private static let windowButtons = 0.0
     #endif
