@@ -110,3 +110,8 @@ struct PathGiver {
         }
     }
 }
+
+public enum ArchiveName {
+    /// A name that every system takes for a file.
+    public static func safe(_ title: String) -> String { ArchivePath.safeName(title) }
+}

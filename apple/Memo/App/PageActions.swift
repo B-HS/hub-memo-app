@@ -161,13 +161,17 @@ extension MemoCommands {
         return actions
     }
 
+    private func exportAction(_ root: MemoPage) -> [MenuAction] {
+        root.isOwn ? [MenuAction("export", words("transfer.export"), .folderDown) { navigator.dialog = .export(root) }] : []
+    }
+
     func folderActions(_ folder: MemoPage) -> [MenuAction] {
         var actions: [MenuAction] = []
         if folder.takesPages {
             actions.append(MenuAction("create-folder", words("createFolderInside"), .folderPlus) { navigator.dialog = .createFolder(parentId: folder.id) })
             actions.append(MenuAction("create-database", words("database.createInside"), .table2) { navigator.dialog = .createDatabase(parentId: folder.id) })
         }
-        actions += [favoriteAction(folder), keepAction(folder)]
+        actions += [favoriteAction(folder), keepAction(folder)] + exportAction(folder)
         guard !folder.isNotesFolder else { return actions }
         let canLeave = store.pages.canLeavePlace(folder)
         let convert = MenuAction("convert", words("database.convert"), .database) { navigator.dialog = .convertFolder(folder) }
@@ -182,7 +186,7 @@ extension MemoCommands {
             toggleReadOnly(database)
         }
         return [favoriteAction(database)] + renameActions(database) + (canLeave ? [moveAction(database)] : []) + orderActions(database) + copyActions(database)
-            + shareActions(database) + (database.isEditable ? [lock] : []) + [keepAction(database)] + idActions(database) + (canLeave ? [archiveAction(database)] : [])
+            + shareActions(database) + (database.isEditable ? [lock] : []) + [keepAction(database)] + exportAction(database) + idActions(database) + (canLeave ? [archiveAction(database)] : [])
             + goingActions(database)
     }
 

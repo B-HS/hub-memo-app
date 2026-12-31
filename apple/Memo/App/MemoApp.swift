@@ -77,6 +77,7 @@ private struct SessionView: View {
             .onAppear {
                 if let dialog = Sample.dialog { navigator.dialog = dialog }
                 if let peek = Sample.peek { navigator.peek = peek }
+                if let page = Sample.presented { navigator.presented = page }
             }
             .focusedSceneValue(navigator)
             .task { await session.inbox.read(.inbox) }

@@ -349,6 +349,16 @@ mod tests {
     }
 
     #[test]
+    fn dividers_make_slides() {
+        let read = |markdown: &str| {
+            let body = crate::body::Body::of_nodes(&crate::markdown::parse(markdown).unwrap()).unwrap();
+            body.slides().unwrap().iter().map(|slide| slide.snippet()).collect::<Vec<_>>()
+        };
+        assert_eq!(read("하나\n\n---\n\n둘\n\n---\n\n---\n\n셋"), ["하나", "둘", "셋"]);
+        assert_eq!(read("---\n\n둘"), ["", "둘"]);
+    }
+
+    #[test]
     fn files_get_blocks_where_their_links_are() {
         let nodes = crate::markdown::parse("[소리](/app/f/1)\n\n글 [영상](/app/f/2) 끝\n\n- [소리](/app/f/1)\n").unwrap();
         let body = crate::body::Body::of_nodes(&nodes).unwrap();

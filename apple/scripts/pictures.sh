@@ -4,7 +4,7 @@ set -eu
 export TZ=Asia/Seoul SIMCTL_CHILD_TZ=Asia/Seoul
 kind=$1 app=$2 out=$3
 # Only the pictures whose name has this in it.
-only=${PICTURES:-calendar$|calendar-|event|connect-memo|ask|ai$|automation|webhook|talk$|share$|start}
+only=${PICTURES:-present|import|export|calendar$|event|mac-talk$}
 mkdir -p "$out"
 
 take() {
@@ -75,6 +75,9 @@ if [ "$kind" = mac ]; then
     take mac-connect-memo light /app/p/release -size 1360x860 -dialog connect
     take mac-ask light "/app/ask/a1" -size 1360x860
     take mac-ai light /app/settings/ai -size 1360x860
+    take mac-present light /app/p/release -size 1360x860 -present release
+    take mac-import light /app/settings/transfer -size 1360x860 -dialog import
+    take mac-export light /app/settings/transfer -size 1360x860 -dialog export
     take mac-automations light /app/p/moving -size 1360x860 -dialog automations
     take mac-automation light /app/p/moving -size 1360x960 -dialog automation
     take mac-webhooks light /app/settings/webhooks -size 1360x860
@@ -108,6 +111,8 @@ else
     take "$4-inbox" light /app/inbox
     take "$4-calendar" light /app/calendar
     take "$4-event" light "/app/calendar?event=sync&on=$(date +%Y-%m-%d)"
+    take "$4-present" dark /app/p/release -present release
+    take "$4-import" light /app/settings/transfer -dialog import
     take "$4-event-edit" light /app/calendar -dialog event
     take "$4-ask" light "/app/ask/a1"
     take "$4-automation" light /app/p/moving -dialog automation

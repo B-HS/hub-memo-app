@@ -184,6 +184,8 @@ private struct DialogView: View {
         case .pageLayout(let sourceId): if let source = store.sources[sourceId] { PageLayoutDialog(source: source) }
         case .rowLinks(let sourceId): if let source = store.sources[sourceId] { RowLinksDialog(source: source) }
         case .importCsv(let sourceId): if let source = store.sources[sourceId] { CsvDialog(source: source) }
+        case .importMemos: ImportDialog()
+        case .export(let root): ExportDialog(root: root)
         case .newSprint(let sourceId):
             if let parts = store.sources[sourceId]?.sprintParts(in: store.sources) { NewSprintDialog(parts: parts, run: SprintRun(store.pages, parts), name: words("database.sprints")) }
         case .finishSprint(let sourceId):

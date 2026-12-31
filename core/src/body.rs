@@ -228,6 +228,18 @@ impl Body {
         })
     }
 
+    /// The parts of the text between its dividers. One in which nothing is written is left out, but not the first one, which stands under the title.
+    pub fn slides(&self) -> Result<Vec<Arc<Self>>, BodyError> {
+        let nodes = lock(&self.state).nodes();
+        let is_written = |node: &Node| &*node.kind != "paragraph" || !node.children.is_empty();
+        nodes
+            .split(|node| &*node.kind == "horizontalRule")
+            .enumerate()
+            .filter(|(index, slide)| *index == 0 || slide.iter().any(is_written))
+            .map(|(_, slide)| Ok(Arc::new(Self::of_nodes(slide)?)))
+            .collect()
+    }
+
     /// Everything as one update.
     pub fn encode(&self) -> Vec<u8> {
         lock(&self.state).doc.transact().encode_state_as_update_v1(&StateVector::default())

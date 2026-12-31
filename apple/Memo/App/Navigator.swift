@@ -43,6 +43,9 @@ enum DialogRequest {
     case templateRepeat(MemoPage, sourceId: String, viewId: String)
     case sources(databaseId: String)
     case importCsv(sourceId: String)
+    case importMemos
+    /// Everything, or what is in one folder or database.
+    case export(MemoPage?)
     case newSprint(sourceId: String)
     case finishSprint(sourceId: String)
     case addWidget(dashboardId: String)
@@ -96,6 +99,8 @@ struct SmartFolderDraft {
     /// What people say about the memo that is open.
     let talk = PageTalk()
     var isInboxOpen = false
+    /// The memo that is shown to others, over the whole window.
+    var presented: MemoPage?
     /// The conversation with an AI beside the memo.
     var sideAskId: String?
     /// The conversation that the list of them begins with. It has no address of its own until something is asked.

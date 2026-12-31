@@ -59,7 +59,7 @@ struct StoredMemos: Sendable {
 
 /// What this device keeps for one user.
 public actor MemoDatabase {
-    private let folder: URL
+    nonisolated let folder: URL
     private var connection: SQLite?
 
     private enum Name: String {

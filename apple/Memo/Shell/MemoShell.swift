@@ -61,6 +61,8 @@ struct MemoShell: View {
             .modifier(MemoDialogs())
             .modifier(TalkSheet(isWanted: !hasSidePane, width: width))
             .modifier(AskSheet(page: hasSidePane ? nil : askedPage, width: width))
+            .modifier(ImportNews())
+            .overlay { if let page = navigator.presented { Presentation(page: page).environment(\.shellWidth, width) } }
             .task { await session.calendar.readUse() }
             .onAppear { session.asks.localLabel = words("aiLocal") }
             .onChange(of: navigator.route, initial: true) { old, new in handle(new, since: old) }

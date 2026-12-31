@@ -29,9 +29,17 @@ enum Sample {
             case "quick": return .quickNote(QuickNote(text: "현관 전구 60W 하나"))
             case "share", "publish": return pages.first { $0.0.id == SampleTalk.pageId }.map { .share($0.0, name == "share" ? .people : .web) }
             case "icon": return pages.first { $0.0.id == "book" }.map { .pageIcon($0.0) }
+            case "import": return .importMemos
+            case "export": return .export(nil)
             default: return SampleWork.dialog(name, pages.map(\.0))
             }
         }
+        /// `-present <id>` shows a memo to others.
+        static var presented: MemoPage? {
+            guard isAsked, let id = UserDefaults.standard.string(forKey: "present") else { return nil }
+            return pages.first { $0.0.id == id }?.0
+        }
+
         /// `-find <words>` opens the search in the memo.
         static let words = isAsked ? UserDefaults.standard.string(forKey: "find") : nil
 
@@ -222,6 +230,7 @@ enum Sample {
                 ("taskList!", "번역 확인"),
                 ("taskList", "느린 화면 세 곳 고치기"),
                 ("taskList", "공지 글 쓰기"),
+                ("divider", ""),
                 ("heading2", "순서"),
                 ("orderedList", "시험 서버에 올린다"),
                 ("orderedList", "이틀 동안 직접 써 본다"),
@@ -352,6 +361,7 @@ enum Sample {
                 switch line.kind {
                 case "paragraph", "codeBlock": break
                 case "quote": _ = body.wrap(from: key, to: key, kind: "blockquote")
+                case "divider": _ = try? body.insertBlocks(key: key, depth: 0, blocks: #"[{"type":"horizontalRule"}]"#)
                 case let kind where kind.hasPrefix("heading"):
                     _ = body.setKind(from: key, to: key, kind: "heading", attributes: "{\"level\":\(kind.dropFirst(7))}")
                 case let kind:
@@ -366,6 +376,7 @@ enum Sample {
         static let route: MemoRoute? = nil
         static let dialog: DialogRequest? = nil
         static let peek: Peek? = nil
+        static let presented: MemoPage? = nil
         static let words: String? = nil
         static let showsAuthors = false
         static let showsLook = false

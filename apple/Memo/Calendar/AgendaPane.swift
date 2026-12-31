@@ -66,7 +66,8 @@ struct AgendaPane: View {
             }
         }
         if agenda.items.isEmpty { NothingLine(words("event.empty")) }
-        ForEach(agenda.items) { item in
+        // The same thing can stand in several days, and each of its rows needs a name of its own.
+        ForEach(agenda.items.map { (id: "\(agenda.day) \($0.id)", item: $0) }, id: \.id) { _, item in
             AgendaRow(
                 item: item, day: agenda.day, hasMemo: item.event.map { !tools.connections.own(of: $0).isEmpty } ?? false,
                 isSelected: item.page != nil && item.page?.id == selectedPageId

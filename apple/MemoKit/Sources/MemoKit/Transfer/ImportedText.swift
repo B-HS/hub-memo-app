@@ -188,12 +188,10 @@ struct MarkdownFacts {
 
 /// The times of other programs as the hub writes them.
 enum WrittenTime {
-    static func write(_ date: Date) -> String { date.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: true)) + "Z" }
+    static func write(_ date: Date) -> String { Moment.write(date) }
 
     static func read(_ text: String) -> String? {
-        for style in [Date.ISO8601FormatStyle(includingFractionalSeconds: true), Date.ISO8601FormatStyle()] {
-            if let date = try? style.parse(text) { return write(date) }
-        }
+        if let date = Moment.read(text), text.hasSuffix("Z") || text.contains(/[+\-]\d\d:?\d\d$/) { return write(date) }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm", "yyyy-MM-dd", "yyyy/MM/dd", "MMMM d, yyyy h:mm a", "MMMM d, yyyy"] {

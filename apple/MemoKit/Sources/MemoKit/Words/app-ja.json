@@ -17,5 +17,6 @@
     "nextMonth": "次の月",
     "mapSearchHint": "検索を押すと、書いた名前をApple マップに送って探します。",
     "aiLocalUnreachable": "このコンピューターのAIに接続できませんでした。起動しているか確認してください。",
-    "aiLocalDescription": "OllamaやLM Studioのように、このMacで動くモデルが答えます。アドレスとキーはこのMacだけに保存します。"
+    "aiLocalDescription": "OllamaやLM Studioのように、このMacで動くモデルが答えます。アドレスとキーはこのMacだけに保存します。",
+    "importGoesOn": "このウィンドウを閉じても取り込みは続きます。アプリを終了すると止まり、開き直すと続きから行えます。"
 }

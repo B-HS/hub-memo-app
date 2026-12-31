@@ -96,6 +96,8 @@ extension HubClient {
     private var missed: Set<DayRange> = []
     @ObservationIgnored private var readAt: [DayRange: Date] = [:]
     @ObservationIgnored private var useReadAt: Date?
+    @ObservationIgnored private var useReading: Task<Void, Never>?
+    @ObservationIgnored private var readings: [DayRange: Task<Void, Never>] = [:]
     @ObservationIgnored private var isOpened = false
     @ObservationIgnored private let hub: HubClient
     @ObservationIgnored private let store: MemoStore
@@ -134,6 +136,13 @@ extension HubClient {
 
     /// Asks whether the calendar is here and for its groups, unless that was asked a moment ago.
     public func readUse() async {
+        let task = useReading ?? Task { await askForUse() }
+        useReading = task
+        await task.value
+        if useReading == task { useReading = nil }
+    }
+
+    private func askForUse() async {
         await open()
         if Self.isFresh(useReadAt) { return }
         useReadAt = Date()
@@ -153,6 +162,14 @@ extension HubClient {
 
     /// Reads the events of some days, unless that was done a moment ago.
     public func read(_ range: DayRange) async {
+        // Whoever comes while it is being read waits for the same answer.
+        let task = readings[range] ?? Task { await ask(for: range) }
+        readings[range] = task
+        await task.value
+        if readings[range] == task { readings[range] = nil }
+    }
+
+    private func ask(for range: DayRange) async {
         await readUse()
         guard isOn, !Self.isFresh(readAt[range]) else { return }
         readAt[range] = Date()

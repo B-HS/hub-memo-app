@@ -212,7 +212,7 @@
             } else if contentInset.bottom != 0 {
                 contentInset.bottom = 0
             }
-            onScroll(ThumbMetrics(offset: contentOffset.y, visible: bounds.height, content: contentSize.height))
+            onScroll(ThumbMetrics(offset: contentOffset.y, visible: bounds.height, content: contentSize.height, end: contentSize.height - below))
             placeBlocks()
         }
 

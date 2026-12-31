@@ -85,6 +85,7 @@ import SwiftUI
         guard case .signedIn(let session) = phase else { return }
         try await hub.signOut()
         hub.forgetSession()
+        session.imports.discard()
         try? await session.store.forget()
         LocalModelBox.write(nil)
         for key in [DeviceKey.openFolders, DeviceKey.recentPages, DeviceKey.keptPages, DeviceKey.foldedRows, DeviceKey.lastAddress] { defaults.removeObject(forKey: key) }
@@ -116,6 +117,7 @@ import SwiftUI
     let webhooks: WebhookRoom
     let calendar: CalendarRoom
     let connections: ConnectionRoom
+    let imports: ImportRoom
     /// What people say about the pages that were open.
     @ObservationIgnored private var talks: [String: PageThreads] = [:]
     /// Rows whose parts do not show.
@@ -137,6 +139,7 @@ import SwiftUI
         webhooks = WebhookRoom(hub: hub)
         calendar = CalendarRoom(hub: hub, store: store)
         connections = ConnectionRoom(hub: hub, store: store)
+        imports = ImportRoom(hub: hub, knowledge: .system, store: store)
         asks.localModel = LocalModelBox.read()
         asks.chosenId = defaults.string(forKey: DeviceKey.askModel)
         foldedRows = defaults.stringArray(forKey: DeviceKey.foldedRows) ?? []

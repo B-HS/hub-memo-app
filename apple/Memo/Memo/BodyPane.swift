@@ -283,7 +283,10 @@ struct BodyPane: View {
     private func actions(_ page: MemoPage) -> [MenuAction] {
         var actions = commands.bodyActions(page, in: view)
         let end = actions.firstIndex(where: \.isDestructive) ?? actions.endIndex
-        if editor != nil { actions.insert(MenuAction("print", words("print"), .printer) { printMemo(page) }, at: end) }
+        if editor != nil {
+            let present = MenuAction("present", words("present.start"), .presentation) { navigator.presented = page }
+            actions.insert(contentsOf: [present, MenuAction("print", words("print"), .printer) { printMemo(page) }], at: end)
+        }
         return actions
     }
 
