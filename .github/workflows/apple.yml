@@ -36,14 +36,14 @@ jobs:
               continue-on-error: true
               run: |
                   xcodebuild build-for-testing $FLAGS -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO > mac.log 2>&1 || {
-                      grep -E '(error|warning): ' mac.log | sort -u | head -300; tail -5 mac.log; exit 1; }
+                      grep -E '(error|warning): ' mac.log | sort -u | head -300; grep -E '^[0-9]+\.\s|Stack dump|Assertion|diagnostic' mac.log | cut -c1-600 | sort -u | head -20; exit 1; }
                   grep -E 'apple/Memo.*warning: ' mac.log | sort -u | head -50 || true
             - name: Build for the simulator
               id: phone
               continue-on-error: true
               run: |
                   xcodebuild build-for-testing $FLAGS -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > phone.log 2>&1 || {
-                      grep -E '(error|warning): ' phone.log | sort -u | head -300; tail -5 phone.log; exit 1; }
+                      grep -E '(error|warning): ' phone.log | sort -u | head -300; exit 1; }
             - name: Test on the Mac
               if: steps.mac.outcome == 'success'
               id: test-mac
