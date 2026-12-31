@@ -1,0 +1,101 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file: 'unsafe-inline'; style-src file: 'unsafe-inline'; font-src file:; img-src data:" />
+        <link rel="stylesheet" href="katex.css" />
+        <style>
+            @font-face {
+                font-family: 'Memo';
+                src: url(../Pretendard-Regular.otf);
+                font-weight: 400;
+            }
+            @font-face {
+                font-family: 'Memo';
+                src: url(../Pretendard-SemiBold.otf);
+                font-weight: 600 700;
+            }
+            html,
+            body {
+                margin: 0;
+                background: transparent;
+                font: 400 14px/1.5 Memo, sans-serif;
+            }
+            #art {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: max-content;
+            }
+            .katex-display {
+                margin: 0;
+            }
+            #art svg {
+                display: block;
+                max-width: none !important;
+            }
+            #art rect {
+                rx: 0;
+                ry: 0;
+            }
+        </style>
+        <script src="katex.min.js"></script>
+    </head>
+    <body>
+        <div id="art"></div>
+        <script>
+            const art = document.getElementById('art')
+            const count = { value: 0 }
+
+            /** What is drawn is taken as a picture at once, so no font can come later. */
+            const loadFonts = () => Promise.allSettled([...document.fonts].map((font) => font.load()))
+
+            const measure = (depth) => {
+                const { width, height } = art.getBoundingClientRect()
+                return { width: Math.ceil(width), height: Math.ceil(height), depth }
+            }
+
+            const drawFormula = async ({ code, isBlock, size, ink, mistake }) => {
+                art.style.cssText = `font-size: ${size}px; color: ${ink}`
+                const html = katex.renderToString(code, {
+                    displayMode: isBlock,
+                    throwOnError: false,
+                    errorColor: mistake,
+                    strict: 'ignore',
+                    trust: false,
+                    maxExpand: 200,
+                    maxSize: 40,
+                })
+                art.innerHTML = `${html}<span id="line" style="display: inline-block"></span>`
+                const { bottom } = art.getBoundingClientRect()
+                return measure(isBlock ? 0 : bottom - document.getElementById('line').getBoundingClientRect().bottom)
+            }
+
+            const loadMermaid = () =>
+                window.mermaid !== undefined
+                    ? Promise.resolve()
+                    : new Promise((resolve, reject) => {
+                          const script = document.createElement('script')
+                          script.src = 'mermaid.min.js'
+                          script.onload = resolve
+                          script.onerror = reject
+                          document.head.append(script)
+                      })
+
+            const drawDiagram = async ({ code, isDark, colors }) => {
+                await loadMermaid()
+                art.style.cssText = Object.entries(colors)
+                    .map(([name, color]) => `--mermaid-${name}: ${color}`)
+                    .join(';')
+                mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: isDark ? 'dark' : 'neutral', fontFamily: 'inherit', suppressErrorRendering: true })
+                count.value += 1
+                const { svg } = await mermaid.render(`diagram${count.value}`, code)
+                art.innerHTML = svg
+                const box = art.querySelector('svg')
+                box.setAttribute('width', box.viewBox.baseVal.width)
+                box.setAttribute('height', box.viewBox.baseVal.height)
+                return measure(0)
+            }
+        </script>
+    </body>
+</html>

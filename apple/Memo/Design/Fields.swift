@@ -59,6 +59,31 @@ struct TextBox: View {
     }
 }
 
+/// Several lines to write into.
+struct TextArea: View {
+    let label: String
+    @Binding var text: String
+    var placeholder = ""
+    var lines = 5
+    var hasError = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField("", text: $text, prompt: Text(verbatim: placeholder).foregroundStyle(.mutedInk), axis: .vertical)
+            .textFieldStyle(.plain)
+            .text(.xs, lineHeight: 18)
+            .foregroundStyle(.ink)
+            .lineLimit(lines...max(lines, 12))
+            .focused($isFocused)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(hasError ? Tone.destructive : isFocused ? .ring : .field) }
+            .contentShape(.rect)
+            .onTapGesture { isFocused = true }
+            .accessibilityLabel(label)
+    }
+}
+
 /// A switch between on and off.
 struct BoxSwitch: View {
     let label: String

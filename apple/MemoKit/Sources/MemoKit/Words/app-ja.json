@@ -1,6 +1,9 @@
 {
     "back": "戻る",
     "forward": "進む",
+    "settings": "設定…",
+    "printFailed": "印刷する内容を作れませんでした。もう一度お試しください。",
+    "openInWindow": "新しいウィンドウで開く",
     "newWindow": "新規ウインドウ",
     "login": {
         "account": "GitHub, Googleアカウント",
@@ -9,5 +12,8 @@
         "failed": "ログインできませんでした",
         "networkFailed": "サーバーに接続できませんでした。ネットワーク接続を確認してください。",
         "tryAgainLater": "しばらくしてからもう一度お試しください。"
-    }
+    },
+    "previousMonth": "前の月",
+    "nextMonth": "次の月",
+    "mapSearchHint": "検索を押すと、書いた名前をApple マップに送って探します。"
 }

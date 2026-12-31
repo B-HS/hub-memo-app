@@ -5,6 +5,7 @@ public struct MemoStoreDelays: Sendable {
     var retry = [5.0, 15, 30, 60]
     var body = BodyDelays()
     var live = LiveDelays()
+    var files = FileDelays()
     /// After the hub told of a change. What this device has sent itself is answered by then.
     var news = 1.5
     /// While the user writes, every edit of theirs is a change too.
@@ -45,7 +46,7 @@ public struct MemoStoreDelays: Sendable {
 
     /// Gets the codes of the changes that the hub did not carry out. They are taken back.
     @ObservationIgnored public var onRefused: ([String]) -> Void = { _ in }
-    @ObservationIgnored public var onSignedOut: () -> Void = {}
+    @ObservationIgnored public var onSignedOut: () -> Void = {} { didSet { files.onSignedOut = onSignedOut } }
     /// The pages have changed, for what lies outside of the app, such as its widgets.
     @ObservationIgnored public var onPagesChange: () -> Void = {}
     /// Gets what the hub tells besides changes of pages and texts.
@@ -55,11 +56,13 @@ public struct MemoStoreDelays: Sendable {
 
     public let userId: String
     public let database: MemoDatabase
-    private let api: any MemoAPI
+    public let files: FileStore
+    private let api: any MemoAPI & HistoryAPI
     private let delays: MemoStoreDelays
     private let bodies: BodyStore
     private let live: LiveListener
 
+    @ObservationIgnored private var histories: [String: PageHistory] = [:]
     @ObservationIgnored private var confirmed: PageMap = [:]
     @ObservationIgnored private var confirmedViews: ViewMap = [:]
     @ObservationIgnored private var queue: [QueuedOperation] = []
@@ -91,12 +94,13 @@ public struct MemoStoreDelays: Sendable {
         }
     #endif
 
-    init(userId: String, api: any MemoAPI, folder: URL, delays: MemoStoreDelays = MemoStoreDelays()) {
+    init(userId: String, api: any MemoAPI & FileAPI & HistoryAPI, folder: URL, delays: MemoStoreDelays = MemoStoreDelays()) {
         self.userId = userId
         self.api = api
         self.delays = delays
         database = MemoDatabase(folder: folder)
         bodies = BodyStore(api: api, database: database, delays: delays.body)
+        files = FileStore(api: api, database: database, delays: delays.files)
         let clientId = UUID().uuidString.lowercased()
         live = LiveListener(delays: delays.live) { api.listen(to: $0, clientId: clientId) }
 
@@ -353,6 +357,12 @@ public struct MemoStoreDelays: Sendable {
     /// Sends the waiting changes and reads what is new.
     public func sync() async { await sync(.everything) }
 
+    /// Sends what this device has written, for what only the hub can do.
+    public func sendEverything() async throws {
+        await sync()
+        if connection != .online { throw URLError(.notConnectedToInternet) }
+    }
+
     // MARK: - What the user does
 
     /// Changes pages at once, and sends the changes when the hub can be reached.
@@ -419,6 +429,17 @@ public struct MemoStoreDelays: Sendable {
     // MARK: - Texts
 
     /// Opens a text, or gives the one that is open. Everyone who has it closes it.
+    /// What was done with a memo. Everyone who asks gets the same one.
+    public func history(of pageId: String) -> PageHistory {
+        if let history = histories[pageId] { return history }
+        let links = PageHistory.Links(
+            leaveVersions: { [weak self] in await self?.bodies.leaveVersions() }, sendEverything: { [weak self] in try await self?.sendEverything() },
+            sync: { [weak self] in await self?.sync() })
+        let history = PageHistory(pageId: pageId, api: api, links: links)
+        histories[pageId] = history
+        return history
+    }
+
     public func openBody(_ pageId: String) -> MemoBody { bodies.open(pageId) }
     public func closeBody(_ body: MemoBody) { bodies.close(body) }
     public func retryBody(_ pageId: String) async { await bodies.retry(pageId) }
@@ -432,6 +453,8 @@ public struct MemoStoreDelays: Sendable {
         isStarted = true
         await readStored()
         if !isHidden { live.wake() }
+        try? await database.removeLargeFiles()
+        files.sendAll()
         await sync()
     }
 
@@ -440,6 +463,7 @@ public struct MemoStoreDelays: Sendable {
         isHidden = false
         guard isStarted else { return }
         live.wake()
+        files.wake()
         Task { await sync() }
     }
 
@@ -450,12 +474,14 @@ public struct MemoStoreDelays: Sendable {
         await storing?.value
         await bodies.leaveVersions()
         await sync(.bodies)
+        await files.settle()
     }
 
     public func stop() {
         isStarted = false
         live.stop()
         bodies.stop()
+        files.stop()
         for delay in [retryDelay, newsDelay, slowDelay] { delay.cancel() }
     }
 

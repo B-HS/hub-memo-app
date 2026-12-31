@@ -97,13 +97,20 @@ struct BodyToolbar: View {
                 Hairline(isVertical: true)
                 ThinScroll(.horizontal) {
                     HStack(spacing: 0) {
+                        StyleButton(editor: editor)
                         ForEach(FormatToggle.all) { toggle in
                             BarIconButton(label(toggle), toggle.icon, line: .trailing, isActive: toggle.isOn(state), width: 36) { toggle.run(editor) }
                                 .disabled(state.kind == "codeBlock" && toggle.isMark)
                         }
+                        TableButton(editor: editor)
+                        TextToolsButton(editor: editor)
                     }
                 }
                 LinkButton(editor: editor, line: .leading, width: 40)
+                ForEach([InsertKind.file, .drawing], id: \.self) { kind in
+                    BarIconButton(words("blockName.\(kind.rawValue)"), kind.icon, line: .leading, width: 40) { editor.root.insertRequest = kind }
+                        .disabled(!editor.isEditable)
+                }
             }
             .frame(height: BarHeight.section - 1)
             Hairline()
@@ -138,12 +145,15 @@ struct BodyKeyboardBar: View {
                         }
                         .accessibilityLabel(words("blockStyle"))
                         cell("format.taskList", .listChecks, isActive: state.list == "taskList") { editor.toggleList("taskList") }
-                        ForEach(FormatToggle.all.filter { $0.id != "taskList" }) { toggle in
-                            cell("format.\(toggle.id)", toggle.icon, isActive: toggle.isOn(state)) { toggle.run(editor) }
-                        }
+                        StyleButton(editor: editor, line: .leading, width: 48, place: .above)
+                        TableButton(editor: editor, line: .leading, width: 48, place: .above)
                         LinkButton(editor: editor, line: .leading, width: 48, place: .above)
+                        InsertButton(editor: editor)
+                        TextToolsButton(editor: editor, line: .leading, width: 48, place: .above)
                         cell("outdent", .indentDecrease) { editor.indent(isDeeper: false) }.disabled(!state.canOutdent)
                         cell("indent", .indentIncrease) { editor.indent(isDeeper: true) }.disabled(!state.canIndent)
+                        cell("blockMoveUp", .arrowUp) { editor.moveGroup(isDown: false) }.disabled(!state.canMoveUp)
+                        cell("blockMoveDown", .arrowDown) { editor.moveGroup(isDown: true) }.disabled(!state.canMoveDown)
                     }
                 }
                 BarIconButton(words("keyboardClose"), .keyboard, width: 56) { editor.view?.leaveFocus() }

@@ -54,6 +54,10 @@ impl Node {
         &*self.kind == TEXT
     }
 
+    pub fn string(&self, name: &str) -> Option<&str> {
+        self.attributes.get(name)?.as_str()
+    }
+
     pub fn id(&self) -> Option<&str> {
         self.attributes.get(ID)?.as_str()
     }
@@ -136,6 +140,22 @@ impl Node {
 }
 
 impl Mark {
+    pub fn new(kind: &str) -> Self {
+        Self {
+            kind: kind.to_owned(),
+            attributes: Map::new(),
+        }
+    }
+
+    pub fn with(mut self, name: &str, value: Value) -> Self {
+        self.attributes.insert(name.to_owned(), value);
+        self
+    }
+
+    pub fn string(&self, name: &str) -> Option<&str> {
+        self.attributes.get(name)?.as_str()
+    }
+
     fn to_json(&self) -> Value {
         let mut json = Map::new();
         json.insert("type".to_owned(), Value::from(&*self.kind));

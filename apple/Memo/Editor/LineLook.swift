@@ -6,7 +6,11 @@ import SwiftUI
 nonisolated final class LineLook: NSObject {
     /// Something around several lines, such as a quote. Each line draws its part.
     struct Box {
-        enum Kind { case quote, callout, code, paint, synced }
+        enum Kind: Equatable {
+            case quote, callout, code, paint
+            /// Has a bar at its beginning.
+            case mark(Tone, Double)
+        }
 
         let kind: Kind
         let left: Double
@@ -24,7 +28,27 @@ nonisolated final class LineLook: NSObject {
         case fold(isOpen: Bool)
     }
 
+    /// A place for a view of its own, which goes along with the line.
+    struct Slot: Hashable {
+        enum Kind: Hashable { case block, codeHead, codeFoot, calloutIcon }
+
+        let kind: Kind
+        /// The line, or the callout whose first line this is.
+        let key: String
+        /// Beside the text of the line.
+        var left: Double
+        var right: Double
+        /// How far below the top of the letters it begins, or below their bottom with `isBelow`.
+        var top: Double
+        var height: Double
+        var isBelow = false
+        var width: Double?
+
+        var id: String { "\(kind) \(key)" }
+    }
+
     var boxes: [Box] = []
+    var slots: [Slot] = []
     var marker: Marker?
     /// The item, or the block that folds, which a press on the marker changes.
     var markerKey: String?
@@ -34,13 +58,42 @@ nonisolated final class LineLook: NSObject {
     var before = 0.0
     var after = 0.0
     var lineHeight = 24.0
-    /// The picture at the start of a callout, with the place where its box begins.
-    var icon: (icon: PageIcon?, left: Double)?
     var hasRule = false
     var isDivider = false
-    /// Stands in the place of something that the app does not show.
-    var notice: String?
+    /// A heading that can hide what is below it has a mark at its end.
+    var foldEnd: Bool?
+    var isHidden = false
     var placeholder: String?
+}
+
+/// What a version says about a block: that it was added or removed, or who has written it.
+nonisolated enum BodyChangeMark: Equatable {
+    case added, removed
+    case written(by: Int)
+
+    /// Reads it from the attributes of a block.
+    init?(_ values: JSON) {
+        switch values["change"].string {
+        case "added": self = .added
+        case "removed": self = .removed
+        default:
+            guard let author = values["author"].int else { return nil }
+            self = .written(by: author)
+        }
+    }
+
+    var tone: Tone? {
+        switch self {
+        case .added: .success
+        case .removed: .destructive
+        case .written(let author): Tone.people[author % Tone.people.count]
+        }
+    }
+
+    /// How wide the bar before the block is.
+    var width: Double { if case .written = self { 3 } else { 4 } }
+    /// How strong the color behind the block is.
+    var share: Double { if case .written = self { 0.14 } else { 0.2 } }
 }
 
 nonisolated extension NSAttributedString.Key {

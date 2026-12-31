@@ -7,6 +7,8 @@ struct MemoCommands {
     let navigator: Navigator
     let toasts: Toasts
     let words: Words
+    /// Opens a screen in a window of its own, where the device can have several.
+    let openWindow: ((MemoRoute) -> Void)?
 
     var store: MemoStore { session.store }
     private var pages: PageMap { store.pages }
@@ -35,6 +37,8 @@ struct MemoCommands {
     func createDatabase(in parentId: String?, _ name: String) -> String { create(.database, in: parentId, name) }
     func createSmartFolder(_ name: String, _ filter: MemoFilter) -> String { create(.smartFolder, in: nil, name, filter: filter) }
 
+    func changeSmartFolder(_ folder: MemoPage, _ name: String, _ filter: MemoFilter) { update(folder, ["title": .string(name), "filter": filter.json]) }
+
     /// Makes a memo where the list is and opens it.
     func openNewMemo(in folderId: String? = nil, view: ListView = .all) {
         navigator.open(.page(createMemo(in: folderId), in: view))
@@ -50,6 +54,15 @@ struct MemoCommands {
 
     /// The hub replaces the whole style, so what does not change goes along.
     func changeStyle(_ page: MemoPage, _ changes: [String: JSON]) { update(page, ["style": (page.style?.raw ?? [:]).merging(changes)]) }
+
+    func setCover(_ page: MemoPage, _ cover: PageCover?) { update(page, ["cover": cover?.json ?? .null]) }
+
+    /// `verification` is left out when it stays as it is.
+    func setCheck(_ page: MemoPage, ownerId: String?, verification: JSON?) {
+        var changes: [String: JSON] = ["ownerId": .optional(ownerId)]
+        if let verification { changes["verification"] = verification }
+        update(page, changes)
+    }
 
     func pin(_ chosen: [MemoPage], _ isPinned: Bool) {
         store.change(chosen.map { .updatePage(id: $0.id, changes: ["isPinned": .bool(isPinned)]) })
@@ -108,6 +121,113 @@ struct MemoCommands {
         }
     }
 
+    // MARK: - What only the hub can do
+
+    /// Copies a page with its text and what is below it.
+    func duplicate(_ page: MemoPage) async {
+        do {
+            try await store.sendEverything()
+            let id = try await session.hub.duplicatePage(page.id)
+            await store.sync()
+            toasts.offer(words("copy.done"), words("copy.open")) { if let copy = store.pages[id] { navigator.open(copy.route()) } }
+        } catch {
+            let isFull = (error as? HubError)?.code == "MEMO_LIMIT_REACHED"
+            toasts.fail(words(store.connection != .online ? "copy.needsConnection" : isFull ? "copy.tooMany" : "copy.failed"))
+        }
+    }
+
+    private func failTemplate(_ key: String) { toasts.fail(words(store.connection == .online ? key : "template.needsConnection")) }
+
+    /// The memo stays as it is, and a copy of it becomes the template.
+    func saveAsTemplate(_ page: MemoPage) async {
+        do {
+            try await store.sendEverything()
+            let id = try await session.hub.duplicatePage(page.id)
+            await store.sync()
+            store.change(.updatePage(id: id, changes: ["isTemplate": true]))
+            toasts.offer(words("template.saved"), words("template.open")) { navigator.open(.page(id, in: .pages(.templates))) }
+        } catch {
+            failTemplate("template.failed")
+        }
+    }
+
+    /// Opens the new memo. Without a folder it goes to the default one.
+    func createMemo(from template: MemoPage, in folderId: String? = nil, view: ListView = .all) async {
+        do {
+            try await store.sendEverything()
+            let parentId = folderId ?? pages.notesFolder?.id
+            let id = try await session.hub.createPage(from: template, in: parentId, at: parentId.map(pages.lastPosition))
+            await store.sync()
+            navigator.open(.page(id, in: view))
+        } catch {
+            failTemplate("template.useFailed")
+        }
+    }
+
+    func openNewTemplate() {
+        let place = pages.notesFolder.map { NewPage.Place(parentId: $0.id, position: pages.lastPosition(in: $0.id)) }
+        let page = NewPage(place: place, title: "", isTemplate: true)
+        store.change(.createPage(page))
+        navigator.open(.page(page.id, in: .pages(.templates)))
+    }
+
+    func turnBack(_ template: MemoPage) { update(template, ["isTemplate": false]) }
+
+    private func readMarkdown(_ page: MemoPage) async throws -> String {
+        try await store.sendEverything()
+        return "# \(name(page))\n\n\(try await session.hub.readMarkdown(of: page.id))"
+    }
+
+    func copyMarkdown(_ page: MemoPage) async {
+        do {
+            Clipboard.copy(try await readMarkdown(page))
+            toasts.show(Toast(text: words("markdownCopied"), kind: .success))
+        } catch {
+            toasts.fail(words("markdownFailed"))
+        }
+    }
+
+    func saveMarkdown(_ page: MemoPage) async {
+        do {
+            let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).md")
+            try Data(try await readMarkdown(page).utf8).write(to: file)
+            try FileSaver.save(file, "\(name(page)).md")
+        } catch {
+            toasts.fail(words("markdownFailed"))
+        }
+    }
+
+    // MARK: - Versions
+
+    /// The hub keeps the versions, so all of this needs a connection. Returns whether it worked.
+    private func changeVersions(_ work: () async throws -> Void) async -> Bool {
+        do {
+            try await work()
+            return true
+        } catch {
+            toasts.fail(words("versionFailed"))
+            return false
+        }
+    }
+
+    func keepVersion(of pageId: String, as name: String) async {
+        if await changeVersions({ try await store.history(of: pageId).keep(as: name) }) { toasts.show(Toast(text: words("versionKept"), kind: .success)) }
+    }
+
+    func renameVersion(_ id: String, of pageId: String, to name: String) async {
+        _ = await changeVersions { try await store.history(of: pageId).rename(id, to: name) }
+    }
+
+    func removeVersion(_ id: String, of pageId: String) async -> Bool { await changeVersions { try await store.history(of: pageId).remove(id) } }
+
+    func restoreVersion(_ id: String, of pageId: String) async -> Bool {
+        guard await changeVersions({ try await store.history(of: pageId).restore(id) }) else { return false }
+        toasts.offer(words("versionRestored"), words("undo")) {
+            Task { _ = await changeVersions { try await store.history(of: pageId).undoRestore() } }
+        }
+        return true
+    }
+
     // MARK: - Pins of the sidebar
 
     private static let maxPins = 30
@@ -128,8 +248,13 @@ struct MemoCommands {
     @Environment(Navigator.self) private var navigator
     @Environment(Toasts.self) private var toasts
     @Environment(\.words) private var words
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var hasWindows
 
-    var wrappedValue: MemoCommands { MemoCommands(session: session, navigator: navigator, toasts: toasts, words: words) }
+    var wrappedValue: MemoCommands {
+        MemoCommands(
+            session: session, navigator: navigator, toasts: toasts, words: words, openWindow: hasWindows ? { openWindow(id: "memo", value: $0) } : nil)
+    }
 }
 
 extension Words {
@@ -171,7 +296,9 @@ extension Words {
         guard let route = MemoRoute(address: address) else { return nil }
         switch route {
         case .start: return self("home.title")
-        case .library: return self("library.title")
+        case .library(let library):
+            let parts = [self("library.title"), library.kind == .all ? "" : self("library.kind.\(library.kind.rawValue)"), library.words]
+            return parts.filter { !$0.isEmpty }.joined(separator: " · ")
         case .list(.pages(.folder(let id))): return title(ofPage: id, in: pages)
         case .page(let place): return title(ofPage: place.pageId, in: pages)
         case .list(let view): return title(of: view, in: pages)

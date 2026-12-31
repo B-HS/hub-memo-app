@@ -39,10 +39,12 @@ struct SidebarNav: View {
         VStack(spacing: 0) {
             SidebarGroup {
                 SidebarRow(words("search"), .search, shortcut: "⌘K", isCollapsed: isCollapsed) { navigator.dialog = .search }
+                SidebarRow(words("home.title"), .house, isActive: navigator.route == .start, isCollapsed: isCollapsed) { navigator.open(.start) }
                 listRow(.all, words("allMemos"), .fileText)
+                SidebarRow(words("library.title"), .libraryBig, isActive: isInLibrary, isCollapsed: isCollapsed) { navigator.open(.library(Library())) }
             }
             if !favorites.isEmpty || !pins.isEmpty {
-                SidebarGroup(isCollapsed ? nil : words("favorites")) {
+                SidebarGroup(words("favorites"), isLabelHidden: isCollapsed) {
                     ForEach(favorites) { page in
                         SidebarRow(words.name(of: page), isCollapsed: isCollapsed) {
                             PageIconView(icon: page.icon, fallback: .star, size: 16)
@@ -58,7 +60,7 @@ struct SidebarNav: View {
                     }
                 }
             }
-            SidebarGroup(isCollapsed ? nil : words("folders")) {
+            SidebarGroup(words("folders"), isLabelHidden: isCollapsed) {
                 FolderTree(groups: pages.placesByParent, selectedId: selectedPlace, isCollapsed: isCollapsed)
             } end: {
                 BarMenu(words("nav.create"), .plus, line: .none) {
@@ -69,10 +71,10 @@ struct SidebarNav: View {
                 }
             }
             if !smartFolders.isEmpty {
-                SidebarGroup(isCollapsed ? nil : words("smartFolders")) {
+                SidebarGroup(words("smartFolders"), isLabelHidden: isCollapsed) {
                     ForEach(smartFolders) { folder in
                         SidebarRow(
-                            words.name(of: folder), count: folder.filter.map { smartCount($0) }, isActive: selectedPlace == folder.id,
+                            words.name(of: folder), count: folder.filter.flatMap { session.smartLists.count($0, in: store) }, isActive: selectedPlace == folder.id,
                             isCollapsed: isCollapsed
                         ) {
                             PageIconView(icon: folder.icon, fallback: .slidersHorizontal, size: 16)
@@ -84,7 +86,7 @@ struct SidebarNav: View {
                 }
             }
             if !tags.isEmpty {
-                SidebarGroup(isCollapsed ? nil : words("tags")) {
+                SidebarGroup(words("tags"), isLabelHidden: isCollapsed) {
                     ForEach(tags.prefix(Self.tagLimit)) { tag in
                         let view = ListView.pages(.tags(TagsView(names: [tag.name])))
                         SidebarRow(tag.name, .hash, count: tag.count, isActive: self.view == view, isCollapsed: isCollapsed) {
@@ -114,9 +116,7 @@ struct SidebarNav: View {
         return id
     }
 
-    private func smartCount(_ filter: MemoFilter) -> Int {
-        store.pages.list(filter, in: MemoCalendar(weekStartsOn: store.settings.weekStartsOn)).pages.count
-    }
+    private var isInLibrary: Bool { if case .library = navigator.route { true } else { false } }
 
     private func listRow(_ list: PagesView, _ label: String, _ icon: IconName) -> some View {
         SidebarRow(label, icon, count: store.pages.list(list).count, isActive: view == .pages(list) && databaseId == nil, isCollapsed: isCollapsed) {
@@ -131,7 +131,7 @@ struct SidebarNav: View {
     @ViewBuilder private var sharedGroup: some View {
         let received = store.pages.receivedPlaces
         if !store.pages.list(.shared).isEmpty {
-            SidebarGroup(isCollapsed ? nil : words("share.nav")) {
+            SidebarGroup(words("share.nav"), isLabelHidden: isCollapsed) {
                 listRow(.shared, words("shared"), .users)
                 if !received.isEmpty { FolderTree(groups: received, selectedId: selectedPlace, isCollapsed: isCollapsed) }
             }
@@ -153,17 +153,16 @@ struct FolderTree: View {
     @Environment(\.words) private var words
 
     var body: some View {
-        let rows = listFolderRows(groups) { !isCollapsed && session.openFolders.contains($0) }
+        let rows = listFolderRows(groups) { session.openFolders.contains($0) }
         let counts = store.pages.countsByFolder
-        let hasToggles = !isCollapsed && rows.contains(where: \.hasChildren)
         ForEach(rows) { row in
             SidebarRow(
                 words.name(of: row.folder), count: counts[row.id] ?? 0, isActive: row.id == selectedId, isCollapsed: isCollapsed, isLight: true,
-                indent: 14 + Double(min(row.depth, Self.maxIndent)) * 16
+                indent: Double(min(row.depth, Self.maxIndent)) * 16
             ) {
                 HStack(spacing: 0) {
-                    if hasToggles { toggle(row) }
-                    PageIconView(icon: row.folder.icon, fallback: row.folder.isDatabase ? .table2 : row.isExpanded ? .folderOpen : .folder, size: 16)
+                    toggle(row)
+                    PageIconView(icon: row.folder.icon, fallback: row.folder.isDatabase ? .table2 : row.isExpanded && !isCollapsed ? .folderOpen : .folder, size: 16)
                 }
             } action: {
                 navigator.open(row.folder.route())
@@ -172,6 +171,9 @@ struct FolderTree: View {
             .pageDrag(isCollapsed || row.folder.isNotesFolder || !store.pages.canLeavePlace(row.folder) ? [] : [row.id])
             .pageDrop(on: row.folder, height: 36)
             .accessibilityHint(row.hasChildren ? words(row.isExpanded ? "menuCollapse" : "menuExpand") : "")
+            .frame(height: isCollapsed && row.depth > 0 ? 0 : 36, alignment: .top)
+            .clipped()
+            .accessibilityHidden(isCollapsed && row.depth > 0)
         }
     }
 
@@ -179,10 +181,9 @@ struct FolderTree: View {
         Icon(.chevronRight, size: 12)
             .rotationEffect(.degrees(row.isExpanded ? 90 : 0))
             .animation(.easeOut(duration: 0.15), value: row.isExpanded)
-            .opacity(row.hasChildren ? 1 : 0)
-            .frame(width: 24, height: 36)
+            .opacity(row.hasChildren && !isCollapsed ? 1 : 0)
+            .frame(width: 16, height: 36)
             .contentShape(.rect)
-            .highPriorityGesture(TapGesture().onEnded { session.toggleFolder(row.id) }, isEnabled: row.hasChildren)
-            .padding(.leading, -6)
+            .highPriorityGesture(TapGesture().onEnded { session.toggleFolder(row.id) }, isEnabled: row.hasChildren && !isCollapsed)
     }
 }

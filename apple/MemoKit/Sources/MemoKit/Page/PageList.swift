@@ -198,3 +198,20 @@ extension SectionKey {
         }
     }
 }
+
+extension TagsView {
+    /// A press on a tag takes it in, the next one leaves its memos out, and the one after that lets go of it.
+    public func pressing(_ name: String) -> TagsView {
+        var next = self
+        func isOther(_ tag: String) -> Bool { !TagName.isSame(tag, name) }
+        if !names.allSatisfy(isOther) {
+            next.names = names.filter(isOther)
+            next.excluded.append(name)
+        } else if !excluded.allSatisfy(isOther) {
+            next.excluded = excluded.filter(isOther)
+        } else {
+            next.names.append(name)
+        }
+        return next
+    }
+}

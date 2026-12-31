@@ -1,6 +1,9 @@
 {
     "back": "뒤로",
     "forward": "앞으로",
+    "settings": "설정…",
+    "printFailed": "인쇄할 내용을 만들지 못했습니다. 다시 시도하세요.",
+    "openInWindow": "새 창에서 열기",
     "newWindow": "새 창",
     "login": {
         "account": "GitHub, Google 계정",
@@ -9,5 +12,8 @@
         "failed": "로그인하지 못했습니다",
         "networkFailed": "서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.",
         "tryAgainLater": "잠시 뒤 다시 시도해 주세요."
-    }
+    },
+    "previousMonth": "이전 달",
+    "nextMonth": "다음 달",
+    "mapSearchHint": "찾기를 누르면 쓴 이름을 Apple 지도에 보내 찾습니다."
 }

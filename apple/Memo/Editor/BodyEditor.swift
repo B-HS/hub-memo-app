@@ -10,12 +10,23 @@ protocol EditorView: AnyObject {
     var isComposing: Bool { get }
     func change(_ work: () -> Void)
     func setTyping(_ attributes: [NSAttributedString.Key: Any])
+    /// On something that is no text the caret would be as high as that is, so it hides there.
+    func setCaretHidden(_ isHidden: Bool)
     func showCaret()
+    /// Scrolls so that letters stand at the top.
+    func showTop(of range: Range<Int>)
+    func showMiddle(of range: Range<Int>)
+    /// Where letters are in the window.
+    func frame(of range: Range<Int>) -> CGRect?
+    /// Puts the views of blocks where their lines are.
+    func placeBlocks()
+    /// Takes a character that is being put together as it is.
+    func finishComposing()
     func takeFocus()
     func leaveFocus()
 }
 
-/// Writes in one memo. The core has the text, and this keeps the letters of the view equal to it.
+/// Writes in one memo, or in a part of a block of it, such as a cell. The core has the text, and this keeps the letters of the view equal to it.
 ///
 /// Letters within a line go into the view first, so that every way to type works as in other apps, and the core learns of them right after.
 /// Everything that changes lines goes to the core first, and the view shows what has come of it.
@@ -31,43 +42,134 @@ protocol EditorView: AnyObject {
         var canIndent = false
         var canOutdent = false
         var isInItem = false
+        /// The caret is on something that is no text.
+        var isOnBlock = false
         /// Where the link of the caret leads.
         var link: String?
+        var style = TextStyle()
+        /// The text has a checklist, or headings that can fold.
+        var hasChecklist = false
+        var hasHeadings = false
+        var canMoveUp = false
+        var canMoveDown = false
+        var columnCount = 0
+        /// The chosen lines can become a table.
+        var canMakeTable = false
     }
 
     let body: MemoBody
+    /// The cell, the column or whatever else this writes in, and the block that it belongs to.
+    let part: Body?
+    @ObservationIgnored private(set) weak var block: BlockModel?
     private(set) var state = State()
-    var isFocused = false
-    var isEditable = true
+    var isFocused = false { didSet { if isFocused { root.active = self } } }
+    /// Where the user has written last: here, or in a part of a block.
+    @ObservationIgnored private weak var activeEditor: BodyEditor?
+    private var activeCount = 0
+    private var isOpenToEdits = true
+    /// The text belongs to a memo that may not be changed.
+    var isClosedToEdits = false
     /// Counts the changes of the text, for what reads all of it.
     private(set) var changeCount = 0
+    /// What was pressed between the letters, and where a link leads that was.
+    var pressed: (editor: BodyEditor, place: PressedInline)?
+    var openedAddress: String?
+    /// What the user wants to put in that has to be chosen or made first.
+    var insertRequest: InsertKind?
+    /// Takes files that were pasted or dropped, for the text that they go into.
+    @ObservationIgnored var takeFiles: ((BodyEditor, PastedFiles) -> Void)?
+    /// The names of the blocks that go to another memo.
+    var moveRequest: [String]?
+    /// Ticked items go below the others, and a word after a `#` becomes a tag.
+    @ObservationIgnored var sortsChecked = false
+    @ObservationIgnored var detectsTags = true
+    /// What becomes of a line that ends with `=`.
+    @ObservationIgnored var mathResults = MathResults.suggest { didSet { if mathResults != oldValue { updateState() } } }
+    /// What stands behind the caret for a sum or a number, and the answers that follow their sums.
+    @ObservationIgnored var hint: CalculationHint? { didSet { if hint != oldValue { showHint(since: oldValue) } } }
+    @ObservationIgnored var knownAnswers: [String: String] = [:]
+    @ObservationIgnored var isFollowing = false
+    /// Colors the words that somebody looks for.
+    @ObservationIgnored weak var finder: Finder?
     /// Whether the box for an address is open.
     var isLinking = false
+    /// What the letters before the caret ask for.
+    var query: CursorQuery?
+    /// Gives the choices at the caret a key before the text gets it. Returns whether they took it.
+    @ObservationIgnored var takeKey: ((ChoiceKey) -> Bool)?
+    /// The address that was pasted last, until something else is typed.
+    @ObservationIgnored var pasted: (key: String, at: Int, href: String)?
 
     @ObservationIgnored weak var view: (any EditorView)?
     @ObservationIgnored private(set) var text = BodyText()
-    @ObservationIgnored var styler: LineStyler { didSet { showEverything() } }
+    @ObservationIgnored var styler: LineStyler {
+        didSet {
+            showEverything()
+            for block in blocks.values { block.updateStyles() }
+        }
+    }
+    @ObservationIgnored private var states = LineStates()
+    @ObservationIgnored private var blocks: [String: BlockModel] = [:]
+    /// How high the text of a part is, and how wide it would be without a break.
+    var height = 24.0
+    private(set) var naturalWidth = 0.0
     @ObservationIgnored private let id = UUID()
     /// The marks that the next letters get, when the user has just chosen them.
-    @ObservationIgnored private var typingMarks: [BodyMark]?
+    @ObservationIgnored var typingMarks: [BodyMark]?
     @ObservationIgnored private var typedLine: Int?
     @ObservationIgnored private var isApplying = false
+    @ObservationIgnored private var lastCaret = 0
     @ObservationIgnored private lazy var undoing = CoreUndo(editor: self)
 
-    init(body: MemoBody, styler: LineStyler) {
+    init(body: MemoBody, part: Body? = nil, of block: BlockModel? = nil, styler: LineStyler, isUnfolded: Bool = false) {
         self.body = body
+        self.part = part
+        self.block = block
         self.styler = styler
-        text = BodyText(body.core.lines())
-        body.listen(id) { [weak self] in self?.receive($0) }
+        text = BodyText((part ?? body.core).lines())
+        states.isUnfolded = isUnfolded
+        if part == nil, !isUnfolded { states.foldedHeadings = Set(UserDefaults.standard.stringArray(forKey: DeviceKey.foldedHeadings) ?? []) }
+        hideFolded()
+        measureWidth()
+        followAnswers(isOwn: false)
+        body.listen(id, to: part) { [weak self] in self?.receive($0) }
     }
 
     func close() {
-        body.setHeld(false)
+        if part == nil { body.setHeld(false) }
         body.stopListening(id)
+        for block in blocks.values { block.close() }
+        blocks = [:]
+        if root.active === self { root.active = root }
     }
 
+    /// The editor of the whole memo.
+    var root: BodyEditor { block?.editor?.root ?? self }
+    /// The one that the bars work on.
+    var active: BodyEditor {
+        get {
+            _ = activeCount
+            return activeEditor ?? self
+        }
+        set {
+            guard activeEditor !== newValue else { return }
+            activeEditor = newValue
+            activeCount += 1
+        }
+    }
+
+    var isEditable: Bool {
+        get { part == nil ? isOpenToEdits : !isClosedToEdits && root.isEditable }
+        set { isOpenToEdits = newValue }
+    }
+
+    /// Whether the user writes here or somewhere in a block of this text.
+    var isWriting: Bool { isFocused || blocks.values.contains { $0.isWriting } }
+
     var undoManager: UndoManager { undoing }
-    var core: Body { body.core }
+    var core: Body { part ?? body.core }
+    /// Whether everything shows, as in an earlier version.
+    var isUnfolded: Bool { states.isUnfolded }
     var isEmpty: Bool { text.lines.allSatisfy { $0.length == 0 && !$0.isObject } }
 
     // MARK: - Showing
@@ -76,13 +178,212 @@ protocol EditorView: AnyObject {
     func showEverything() {
         guard let view else { return }
         text = BodyText(core.lines())
+        hideFolded()
+        updateBlocks()
         let caret = view.chosen
         let whole = NSMutableAttributedString()
-        for index in text.lines.indices { whole.append(styler.text(of: index, in: text.lines)) }
+        let looks = looks
+        for index in text.lines.indices { whole.append(looks.text(of: index, in: text.lines)) }
         applying { view.letters.replaceCharacters(in: NSRange(location: 0, length: view.letters.length), with: whole) }
         choose(min(caret.location, text.end)..<min(NSMaxRange(caret), text.end))
-        changeCount += 1
+        noteChange()
+        view.placeBlocks()
     }
+
+    private var looks: LineStyler {
+        var looks = styler
+        looks.states = states
+        return looks
+    }
+
+    private func noteChange() {
+        changeCount += 1
+        measureWidth()
+        root.finder?.noteChange()
+    }
+
+    /// Colors the places where the words of a search stand.
+    func showMatches(_ matches: [String: [LineStates.Match]]) {
+        let old = states.matches
+        guard matches != old else { return }
+        states.matches = matches
+        applying { for index in text.lines.indices where matches[text.lines[index].key] != old[text.lines[index].key] { restyle(index) } }
+    }
+
+    private func measureWidth() {
+        guard part != nil else { return }
+        let looks = looks
+        let widths = text.lines.indices.map { index in
+            let look = looks.look(of: index, in: text.lines)
+            return Double(looks.text(of: index, in: text.lines).size().width) + look.right
+        }
+        let widest = ceil(widths.max() ?? 0)
+        if widest != naturalWidth { naturalWidth = widest }
+    }
+
+    // MARK: - Blocks
+
+    /// What the view of a block shows and changes. It is the same one while the block is in the text.
+    func block(_ key: String) -> BlockModel {
+        if let block = blocks[key] { return block }
+        let block = BlockModel(key: key, editor: self)
+        blocks[key] = block
+        return block
+    }
+
+    func hasLine(for key: String) -> Bool { text.lines.contains { line in line.key == key || line.path.contains { $0.key == key } } }
+
+    /// What the caret is on, if that is no text.
+    var blockAtCaret: BlockModel? {
+        guard state.isOnBlock, let place = view?.chosen.location else { return nil }
+        return block(text.lines[text.index(at: place)].key)
+    }
+
+    private func updateBlocks() {
+        for (key, block) in blocks {
+            if hasLine(for: key) { block.update() } else {
+                block.close()
+                blocks[key] = nil
+            }
+        }
+    }
+
+    /// Takes in how high the views of blocks are.
+    func setHeights(_ heights: [String: Double]) {
+        let changed = heights.filter { abs((states.heights[$0.key] ?? -1) - $0.value) > 0.5 }
+        guard !changed.isEmpty else { return }
+        states.heights.merge(changed) { $1 }
+        let keys = Set(changed.keys.compactMap { $0.split(separator: " ").last.map(String.init) })
+        applying { for index in text.lines.indices where keys.contains(text.lines[index].key) { restyle(index) } }
+        view?.placeBlocks()
+    }
+
+    /// Shows the formulas between the letters that have been drawn by now.
+    func refreshFormulas() {
+        if view?.isComposing == false {
+            applying { for index in text.lines.indices where text.lines[index].runs.contains(where: { $0.isFormula }) { restyle(index) } }
+            view?.placeBlocks()
+        }
+        for block in blocks.values { block.refreshFormulas() }
+    }
+
+    func setHeight(_ height: Double) {
+        let height = max(height, 1)
+        guard abs(height - self.height) > 0.5 else { return }
+        // This is found out while the views are being laid out, which must not change them.
+        Task { self.height = height }
+    }
+
+    // MARK: - Folding
+
+    private func hideFolded() {
+        if states.isUnfolded { return states.openDetails = Set(text.lines.flatMap(\.path).filter { $0.kind == "details" }.map(\.key)) }
+        states.hidden = LineStates.findHidden(in: text.lines, openDetails: states.openDetails, foldedHeadings: states.foldedHeadings)
+    }
+
+    /// Opens or closes a block that folds, or what is below a heading.
+    func toggleFold(_ key: String) {
+        guard !states.isUnfolded else { return }
+        let before = states.hidden
+        if text.lines.contains(where: { $0.key == key && $0.isHeading }) {
+            states.foldedHeadings.formSymmetricDifference([key])
+            UserDefaults.standard.set(Array(states.foldedHeadings.suffix(500)), forKey: DeviceKey.foldedHeadings)
+        } else {
+            states.openDetails.formSymmetricDifference([key])
+        }
+        hideFolded()
+        showFolds(since: before, also: [key, "\(key):summary"])
+        guard let view, let range = Range(view.chosen) else { return }
+        let line = text.lines[text.index(at: range.lowerBound)]
+        guard states.hidden.contains(line.key), let index = text.lines.firstIndex(where: { $0.key == key || $0.key == "\(key):summary" }) else { return }
+        let end = text.range(of: index).upperBound
+        choose(end..<end)
+    }
+
+    /// Folds or opens every heading.
+    func foldAll(_ isFolded: Bool) {
+        let before = states.hidden
+        let headings = Set(text.lines.filter { $0.isHeading && $0.path.isEmpty }.map(\.key))
+        if isFolded { states.foldedHeadings.formUnion(headings) } else { states.foldedHeadings.subtract(headings) }
+        UserDefaults.standard.set(Array(states.foldedHeadings.suffix(500)), forKey: DeviceKey.foldedHeadings)
+        hideFolded()
+        showFolds(since: before, also: headings)
+    }
+
+    /// Opens everything that hides a line.
+    func unfold(_ key: String) {
+        guard states.hidden.contains(key), let index = text.index(of: key) else { return }
+        let before = states.hidden
+        states.openDetails.formUnion(text.lines[index].path.filter { $0.kind == "details" }.map(\.key))
+        for heading in text.lines[..<index].reversed() where heading.isHeading && heading.path.isEmpty { states.foldedHeadings.remove(heading.key) }
+        hideFolded()
+        showFolds(since: before, also: Set(text.lines.filter(\.isHeading).map(\.key)))
+    }
+
+    private func showFolds(since before: Set<String>, also keys: Set<String>) {
+        let changed = before.symmetricDifference(states.hidden).union(keys)
+        applying { for index in text.lines.indices where changed.contains(text.lines[index].key) { restyle(index) } }
+        view?.placeBlocks()
+    }
+
+    /// Shows or hides a code that describes a picture.
+    func toggleCode(_ key: String) {
+        states.hiddenCodes.formSymmetricDifference([key])
+        block(key).isCodeHidden = states.hiddenCodes.contains(key)
+        showFolds(since: states.hidden, also: [key])
+    }
+
+    /// Goes to a line, wherever it is hidden.
+    func reveal(_ key: String) {
+        unfold(key)
+        guard let index = text.index(of: key), let view else { return }
+        let start = text.start(of: index)
+        if isEditable { view.takeFocus() }
+        choose(start..<start)
+        view.showTop(of: text.range(of: index))
+    }
+
+    /// Shows a block or a file that an address names, and marks it for a while. The caret stays where it is.
+    func show(blockId: String?, fileId: String?) {
+        let found = text.lines.firstIndex { line in
+            if let blockId { return line.key == blockId || line.path.contains { $0.key == blockId } }
+            return line.values["fileId"].string == fileId || line.content?.contains("\"\(fileId ?? "")\"") == true
+        }
+        guard let found, let view else { return }
+        let key = text.lines[found].key
+        unfold(key)
+        view.showMiddle(of: text.range(of: found))
+        guard states.matches.isEmpty, text.lines[found].length > 0 else { return }
+        showMatches([key: [LineStates.Match(range: 0..<text.lines[found].length, isCurrent: true)]])
+        Task {
+            try? await Task.sleep(for: Self.markTime)
+            if states.matches.count == 1, states.matches[key]?.count == 1 { showMatches([:]) }
+        }
+    }
+
+    private static let markTime = Duration.seconds(2)
+
+    func hover(_ key: String?) {
+        guard states.hoveredHeading != key else { return }
+        let keys = [states.hoveredHeading, key]
+        states.hoveredHeading = key
+        applying { for index in text.lines.indices where keys.contains(text.lines[index].key) { restyle(index) } }
+    }
+
+    /// Makes room for the handle behind a number, and takes it back.
+    private func showHint(since old: CalculationHint?) {
+        let gap = hint?.gap
+        if gap != states.gap {
+            let keys = [states.gap?.key, gap?.key]
+            states.gap = gap
+            applying { for index in text.lines.indices where keys.contains(text.lines[index].key) { restyle(index) } }
+        }
+        view?.placeBlocks()
+    }
+
+    /// How far from the left edge a line begins, without what stands before its letters.
+    func indent(of index: Int) -> Double { looks.look(of: index, in: text.lines).left }
+    func isHidden(_ index: Int) -> Bool { states.hidden.contains(text.lines[index].key) }
 
     private func applying(_ work: () -> Void) {
         isApplying = true
@@ -98,13 +399,26 @@ protocol EditorView: AnyObject {
     /// Shows a change of the core. After one of the user the caret goes to where the core says, and otherwise it stays with its letters.
     private func show(_ change: BodyChange, isOwn: Bool) {
         guard let view else { return }
-        if let splice = change.splice {
+        if let splice = change.splice, isWithinBlock(splice) {
+            _ = text.apply(splice)
+            blocks[splice.lines[0].key]?.update()
+            changeCount += 1
+        } else if let splice = change.splice {
             let old = view.chosen
+            let hiddenBefore = states.hidden
             let (replaced, added) = text.apply(splice)
+            if isOwn { openNewDetails(in: added, since: hiddenBefore) }
+            hideFolded()
+            updateBlocks()
+            let looks = looks
             let letters = NSMutableAttributedString()
-            for index in added { letters.append(styler.text(of: index, in: text.lines)) }
+            for index in added { letters.append(looks.text(of: index, in: text.lines)) }
+            let refolded = hiddenBefore.symmetricDifference(states.hidden)
             applying {
                 view.letters.replaceCharacters(in: NSRange(replaced), with: letters)
+                if !refolded.isEmpty {
+                    for index in text.lines.indices where !added.contains(index) && refolded.contains(text.lines[index].key) { restyle(index) }
+                }
                 // The lines beside it may begin or end a box now.
                 for index in [added.lowerBound - 1, added.upperBound] where text.lines.indices.contains(index) { restyle(index) }
             }
@@ -113,17 +427,33 @@ protocol EditorView: AnyObject {
                 let end = BodyText.moved(NSMaxRange(old), by: replaced, letters.length)
                 choose(min(start, text.end)..<min(max(start, end), text.end))
             }
-            changeCount += 1
+            noteChange()
+            view.placeBlocks()
         }
         if isOwn, let place = change.caret.flatMap(text.place(of:)) { choose(place..<place) }
         if isOwn { view.showCaret() }
+        if change.splice != nil { followAnswers(isOwn: isOwn) }
         updateState()
+    }
+
+    /// Whether only something in the view of a block is different. Its line stays as it is then.
+    private func isWithinBlock(_ splice: BodySplice) -> Bool {
+        guard splice.removed == 1, splice.lines.count == 1, let line = splice.lines.first, text.lines.indices.contains(Int(splice.start)) else { return false }
+        let old = text.lines[Int(splice.start)]
+        return line.isObject && old.isObject && line.kind == old.kind && line.key == old.key && line.path == old.path && blocks[line.key] != nil
+    }
+
+    /// A block that the user has just made shows what is in it.
+    private func openNewDetails(in added: Range<Int>, since hidden: Set<String>) {
+        for line in text.lines[added] {
+            for container in line.path where container.kind == "details" && !hidden.contains(line.key) { states.openDetails.insert(container.key) }
+        }
     }
 
     /// Gives a line its look again, and leaves its letters.
     private func restyle(_ index: Int) {
         guard let view else { return }
-        let (range, letters) = (NSRange(text.range(of: index..<(index + 1))), styler.text(of: index, in: text.lines))
+        let (range, letters) = (NSRange(text.range(of: index..<(index + 1))), looks.text(of: index, in: text.lines))
         guard range.length == letters.length, NSMaxRange(range) <= view.letters.length else { return }
         letters.enumerateAttributes(in: NSRange(location: 0, length: letters.length)) { attributes, part, _ in
             view.letters.setAttributes(attributes, range: NSRange(location: range.location + part.location, length: part.length))
@@ -150,6 +480,7 @@ protocol EditorView: AnyObject {
         if replacement.isEmpty {
             removeLetters(range)
         } else if replacement == "\n" {
+            if takeKey?(.take) == true { return false }
             breakLine(range)
         } else {
             insert(replacement, in: range)
@@ -157,7 +488,7 @@ protocol EditorView: AnyObject {
         return false
     }
 
-    private func points(_ range: Range<Int>) -> (from: BodyPoint, to: BodyPoint)? {
+    func points(_ range: Range<Int>) -> (from: BodyPoint, to: BodyPoint)? {
         guard let from = text.point(at: range.lowerBound), let to = text.point(at: min(range.upperBound, text.end)) else { return nil }
         return (from, to)
     }
@@ -175,7 +506,8 @@ protocol EditorView: AnyObject {
 
     /// What the return key does.
     func breakLine(_ range: Range<Int>? = nil) {
-        let range = range ?? Range(view?.chosen ?? NSRange()) ?? 0..<0
+        let isAnswered = acceptResult()
+        let range = (isAnswered ? nil : range) ?? Range(view?.chosen ?? NSRange()) ?? 0..<0
         if !range.isEmpty, let (from, to) = points(range) { perform { $0.remove(from: from, to: to) } }
         guard let caret = view?.chosen.location, let point = text.point(at: min(caret, text.end)) else { return }
         if applyLineRule(at: caret, endsWithReturn: true) { return }
@@ -216,7 +548,10 @@ protocol EditorView: AnyObject {
     /// Tells the core what the view has put in.
     func didChange() {
         guard !isApplying, let view else { return }
-        if view.isComposing { return body.setHeld(true) }
+        if view.isComposing {
+            readQuery()
+            return body.setHeld(true)
+        }
         readTyped()
         body.setHeld(false)
         updateState()
@@ -237,16 +572,18 @@ protocol EditorView: AnyObject {
         guard let difference = TextDifference(from: line.shown, to: written, caret: caret - old.lowerBound) else { return }
         let added = difference.added.replacingOccurrences(of: BodyRun.lineBreak, with: "\n").replacingOccurrences(of: BodyRun.object, with: "")
         let marks = typingMarks ?? text.marks(at: old.lowerBound + difference.at + (difference.removed > 0 ? 1 : 0))
-        let change = body.edit(as: id) {
+        let change = body.edit(part, as: id) {
             $0.replace(point: BodyPoint(key: line.key, at: UInt32(difference.at)), removed: UInt32(difference.removed), text: added, marks: marks)
         }
         guard let splice = change.splice else { return showEverything() }
         _ = text.apply(splice)
-        changeCount += 1
+        noteChange()
         if view.letters.length != text.length || text.lines[index].shown != written { return showEverything() }
+        defer { followAnswers(isOwn: true, hasTypedEquals: difference.removed == 0 && added == "=") }
 
         typingMarks = nil
         applying { restyle(index) }
+        view.placeBlocks()
         if difference.removed == 0, added.utf16.count == 1 || added.hasSuffix(" ") { applyTypingRules(at: caret) }
     }
 
@@ -266,6 +603,7 @@ protocol EditorView: AnyObject {
         if applyLineRule(at: caret) { return }
         let index = text.index(at: caret)
         let line = text.lines[index]
+        if applyTagRule(at: caret, in: index) || applyFormulaRule(at: caret, in: index) { return }
         guard !line.isCode, let typed = typed(before: caret, in: index), let rule = MarkRule.find(typed) else { return }
         guard !text.marks(at: caret).contains(where: { $0.kind == "code" }) else { return }
 
@@ -280,6 +618,34 @@ protocol EditorView: AnyObject {
         choose(place..<place)
         typingMarks = text.marks(at: place).filter { $0.kind != rule.kind }
         updateState()
+    }
+
+    /// Makes a tag of a word after a `#` when a space follows, unless the user wants none.
+    private func applyTagRule(at caret: Int, in index: Int) -> Bool {
+        let line = text.lines[index]
+        guard root.detectsTags, !line.isCode, let typed = typed(before: caret, in: index), typed.hasSuffix(" "),
+            let query = CursorQuery.read(String(typed.dropLast()), isParagraph: false), query.kind == .tag, TagName.isValid(query.text),
+            !text.marks(at: caret).contains(where: { $0.kind == "code" })
+        else { return false }
+        let start = UInt32(typed.utf16.count - 1 - query.length)
+        step {
+            perform { $0.replace(point: BodyPoint(key: line.key, at: start), removed: UInt32(query.length + 1), text: "", marks: []) }
+            insertAtom(["type": "tag", "attrs": ["name": .string(query.text)]])
+        }
+        return true
+    }
+
+    /// Makes a formula of `$$x$$`. There are two signs on each side, so that prices stay as they are.
+    private func applyFormulaRule(at caret: Int, in index: Int) -> Bool {
+        let line = text.lines[index]
+        guard !line.isCode, let typed = typed(before: caret, in: index), let match = typed.firstMatch(of: /\$\$([^$\n\x{FFFC}]+)\$\$$/),
+            case let latex = match.1.trimmingCharacters(in: .whitespaces), !latex.isEmpty, !text.marks(at: caret).contains(where: { $0.kind == "code" })
+        else { return false }
+        let length = match.0.utf16.count
+        let point = BodyPoint(key: line.key, at: UInt32(typed.utf16.count - length))
+        let atom: JSON = ["type": "inlineMath", "attrs": ["latex": .string(latex)]]
+        perform { try $0.insertAtom(point: point, removed: UInt32(length), atom: atom.text) }
+        return true
     }
 
     private func typed(before caret: Int, in index: Int) -> String? {
@@ -317,14 +683,14 @@ protocol EditorView: AnyObject {
     func perform(_ work: (Body) throws -> BodyChange) {
         guard isEditable else { return }
         do {
-            let change = try body.edit(as: id, work)
+            let change = try body.edit(part, as: id, work)
             show(change, isOwn: true)
         } catch {
             Log.error("본문을 고치지 못했다", error)
         }
     }
 
-    private var chosenKeys: (from: String, to: String)? {
+    var chosenKeys: (from: String, to: String)? {
         guard let view, let range = Range(view.chosen) else { return nil }
         let indexes = text.lines(in: range)
         guard !indexes.isEmpty else { return nil }
@@ -409,33 +775,42 @@ protocol EditorView: AnyObject {
         perform { try $0.insertBlock(key: keys.to, block: block.text) }
     }
 
-    func check(_ key: String, _ isChecked: Bool) {
-        let caret = view.flatMap { Range($0.chosen) }.flatMap(points)
-        perform { $0.setAttributes(key: key, attributes: JSON.object(["checked": .bool(isChecked)]).text) }
-        if let (from, to) = caret, let start = text.place(of: from), let end = text.place(of: to) { choose(start..<max(start, end)) }
+    func check(_ key: String, _ isChecked: Bool) { setAttributes(key, ["checked": .bool(isChecked)]) }
+
+    /// Changes what a block has beside its text, and leaves the caret where it is. `null` takes something away.
+    func setAttributes(_ key: String, _ changes: [String: JSON]) {
+        performInPlace { $0.setAttributes(key: key, attributes: JSON.object(changes).text) }
+    }
+
+    /// Does something elsewhere in the text than at the caret.
+    func performInPlace(_ work: (Body) throws -> BodyChange) {
+        guard isEditable else { return }
+        do {
+            let change = try body.edit(part, as: id, work)
+            show(change, isOwn: false)
+        } catch {
+            Log.error("본문을 고치지 못했다", error)
+        }
     }
 
     /// Ticks the item of the caret.
     func toggleCheck() {
         guard let index = view.map({ text.index(at: $0.chosen.location) }), text.lines.indices.contains(index) else { return }
         guard let item = text.lines[index].path.last(where: { $0.list == "taskList" }) else { return }
-        check(item.key, !(item.values["checked"].bool ?? false))
+        press(item.key, !(item.values["checked"].bool ?? false))
     }
 
-    private func checkbox(at x: Double, line index: Int) -> (key: String, isChecked: Bool)? {
-        guard isEditable, text.lines.indices.contains(index) else { return nil }
-        let look = styler.look(of: index, in: text.lines)
-        guard x < look.left, x > look.left - 30, let key = look.markerKey, case .checkbox(let isChecked) = look.marker else { return nil }
-        return (key, isChecked)
-    }
-
-    /// Whether something before a line can be pressed. `x` counts from the left of the text.
-    func isMarker(at x: Double, line index: Int) -> Bool { checkbox(at: x, line: index) != nil }
-
-    func press(at x: Double, line index: Int) -> Bool {
-        guard let (key, isChecked) = checkbox(at: x, line: index) else { return false }
-        check(key, !isChecked)
-        return true
+    /// What a press beside the letters of a line does. `x` counts from the left of the text, which is `width` wide.
+    func pressMarker(at x: Double, of width: Double, line index: Int) -> (() -> Void)? {
+        guard text.lines.indices.contains(index) else { return nil }
+        let (line, look) = (text.lines[index], looks.look(of: index, in: text.lines))
+        if x > width - 24, line.isHeading, line.path.isEmpty, part == nil { return { self.toggleFold(line.key) } }
+        guard x < look.left, x > look.left - 30, let key = look.markerKey else { return nil }
+        switch look.marker {
+        case .checkbox(let isChecked) where isEditable: return { self.press(key, !isChecked) }
+        case .fold: return { self.toggleFold(key) }
+        default: return nil
+        }
     }
 
     func undo() { perform { $0.undo() } }
@@ -464,22 +839,34 @@ protocol EditorView: AnyObject {
         if !view.isComposing {
             let range = view.chosen
             if NSMaxRange(range) > text.end { return choose(min(range.location, text.end)..<text.end) }
+            if range.length == 0, let place = visiblePlace(near: range.location) { return choose(place..<place) }
+            lastCaret = range.location
             typingMarks = nil
         }
         updateState()
         updateTyping()
     }
 
-    private func updateTyping() {
+    /// Where the caret goes when it comes into something that is folded.
+    private func visiblePlace(near place: Int) -> Int? {
+        let index = text.index(at: place)
+        guard !states.hidden.isEmpty, text.lines.indices.contains(index), states.hidden.contains(text.lines[index].key) else { return nil }
+        let isShown = { [states, text] (index: Int) in !states.hidden.contains(text.lines[index].key) }
+        let before = text.lines[..<index].indices.last(where: isShown).map { text.range(of: $0).upperBound }
+        let after = text.lines[index...].indices.first(where: isShown).map { text.start(of: $0) }
+        return place > lastCaret ? after ?? before : before ?? after
+    }
+
+    func updateTyping() {
         guard let view, !view.isComposing, !text.lines.isEmpty else { return }
         let index = text.index(at: view.chosen.location)
         let end = text.range(of: index).upperBound
         guard end < view.letters.length else { return }
         let base = view.letters.attributes(at: end, effectiveRange: nil)
-        view.setTyping(styler.attributes(of: typingMarks ?? text.marks(at: view.chosen.location), on: base, text.lines[index]))
+        view.setTyping(looks.attributes(of: typingMarks ?? text.marks(at: view.chosen.location), on: base, text.lines[index]))
     }
 
-    private func updateState() {
+    func updateState() {
         guard let view, let range = Range(view.chosen), !text.lines.isEmpty else { return }
         let indexes = text.lines(in: range)
         let line = text.lines[indexes.lowerBound]
@@ -487,6 +874,7 @@ protocol EditorView: AnyObject {
         next.kind = line.kind
         next.level = line.level
         next.isEmptyChoice = range.isEmpty
+        next.isOnBlock = line.isObject && line.kind != "horizontalRule"
         next.list = line.path.last { $0.list != nil }?.list
         next.isInItem = next.list != nil
         next.isQuoted = line.path.contains { $0.kind == "blockquote" }
@@ -494,7 +882,21 @@ protocol EditorView: AnyObject {
         next.canIndent = line.path.last { $0.list != nil }.map { $0.place > 0 } ?? false
         next.marks = marks(in: range, indexes)
         next.link = text.link(at: range.lowerBound)?.address
+        next.style = readStyle(at: range)
+        next.hasChecklist = text.lines.contains(where: \.isTask)
+        next.hasHeadings = part == nil && text.lines.contains { $0.isHeading && $0.path.isEmpty }
+        if isEditable, !range.isEmpty || !next.isOnBlock || part == nil {
+            let group = text.group(at: range)
+            next.canMoveUp = text.neighbor(of: group, isDown: false) != nil
+            next.canMoveDown = text.neighbor(of: group, isDown: true) != nil
+            next.canMakeTable = canMakeTable
+            next.columnCount = columns?.block.parts.count ?? 0
+        }
+        for (key, block) in blocks { block.isChosen = isFocused && indexes.contains { text.lines[$0].key == key && text.lines[$0].isObject } }
+        view.setCaretHidden(next.isOnBlock && range.isEmpty)
         if next != state { state = next }
+        readQuery()
+        hint = findHint(at: range, in: indexes.lowerBound)
     }
 
     /// The marks that all chosen letters have.

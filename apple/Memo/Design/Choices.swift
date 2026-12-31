@@ -1,0 +1,93 @@
+import SwiftUI
+
+/// A field that opens a list of names, of which one holds.
+struct OptionBox<Value: Hashable>: View {
+    let label: String
+    let options: [(value: Value, name: String)]
+    let value: Value
+    /// The value that says that nothing was chosen.
+    var none: Value?
+    var isMono = false
+    var width: Double?
+    let onChange: (Value) -> Void
+
+    var body: some View {
+        BoxMenu(alignsEnd: false, width: width.map { max($0, 176) }) {
+            MenuRows(
+                actions: options.enumerated().map { index, option in
+                    var action = MenuAction(String(index), option.name, isOn: option.value == value) { onChange(option.value) }
+                    action.isOfField = true
+                    return action
+                })
+        } label: { _ in
+            HStack(spacing: 8) {
+                Text(verbatim: options.first { $0.value == value }?.name ?? "").text(.xs, .regular, isMono ? .mono : .sans).lineLimit(1)
+                    .foregroundStyle(value == none ? Tone.mutedInk : .ink)
+                Spacer(minLength: 0)
+                Icon(.chevronDown, size: 14).foregroundStyle(.mutedInk)
+            }
+            .padding(.horizontal, 10)
+            .frame(width: width.map { CGFloat($0) }, height: 32)
+            .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(.field) }
+            .contentShape(.rect)
+        }
+        .accessibilityLabel(label)
+        .accessibilityValue(options.first { $0.value == value }?.name ?? "")
+    }
+}
+
+/// A field with its name above it.
+struct FormField<Content: View>: View {
+    let label: String
+    var hint: String?
+    var error: String?
+    @ViewBuilder let content: () -> Content
+
+    init(_ label: String, hint: String? = nil, error: String? = nil, @ViewBuilder content: @escaping () -> Content) {
+        self.label = label
+        self.hint = hint
+        self.error = error
+        self.content = content
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: label).text(.xs, .medium).foregroundStyle(.ink)
+            content()
+            if let error {
+                Text(verbatim: error).text(.xxs, lineHeight: 15).foregroundStyle(.destructive)
+            } else if let hint {
+                Text(verbatim: hint).text(.xxs, lineHeight: 15).foregroundStyle(.mutedInk)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A switch with its name, and with more words below it where they are needed.
+struct SwitchField: View {
+    let label: String
+    var hint: String?
+    let isOn: Bool
+    let onChange: (Bool) -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(_ label: String, hint: String? = nil, isOn: Bool, onChange: @escaping (Bool) -> Void) {
+        self.label = label
+        self.hint = hint
+        self.isOn = isOn
+        self.onChange = onChange
+    }
+
+    var body: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: label).text(.xs, .medium, lineHeight: 16).foregroundStyle(.ink)
+                if let hint { Text(verbatim: hint).text(.xxs, lineHeight: 15).foregroundStyle(.mutedInk) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            BoxSwitch(label: label, isOn: isOn, onChange: onChange)
+        }
+        .opacity(isEnabled ? 1 : 0.4)
+    }
+}

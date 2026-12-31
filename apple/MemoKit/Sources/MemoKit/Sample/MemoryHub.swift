@@ -3,7 +3,8 @@
     import MemoCore
 
     /// A hub that keeps pages and texts in memory, for tests and for pictures of the app.
-    public actor MemoryHub: MemoAPI {
+    public actor MemoryHub: MemoAPI, FileAPI, HistoryAPI {
+        private var files: [String: (info: FileInfo, content: URL)] = [:]
         public private(set) var pages: PageMap = [:]
         var bodies: [String: (body: Body, revision: Int)] = [:]
         var seq = 0
@@ -62,6 +63,7 @@
         }
 
         func text(of pageId: String) -> String { bodies[pageId]?.body.snippet() ?? "" }
+        func lineCount(of pageId: String) -> Int { bodies[pageId]?.body.lines().count ?? 0 }
         private func tell(_ event: LiveEvent) { for listener in listeners { listener.yield(event) } }
 
         // MARK: - Requests
@@ -130,7 +132,107 @@
             return BodyReceipt(revision: known.revision + 1, seq: seq)
         }
 
+        /// Keeps a file whose content lies on this device.
+        public func put(_ id: String, _ info: FileInfo, content: URL) { files[id] = (info, content) }
+
+        func readFile(_ id: String) async throws -> MemoFile {
+            try check()
+            guard let file = files[id] else { throw HubError(code: "NOT_FOUND", status: 404) }
+            let state: [String: JSON] = ["id": .string(id), "status": "ready", "url": .string(file.content.absoluteString)]
+            return try JSON(encoding: file.info).merging(state).read() ?? { throw HubError.invalidResponse }()
+        }
+
+        func loadContent(_ address: String) async throws -> URL {
+            try check()
+            let copy = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            guard let url = URL(string: address) else { throw HubError.invalidResponse }
+            try FileManager.default.copyItem(at: url, to: copy)
+            return copy
+        }
+
+        func sendFile(_ file: StoredFile, content: URL, onProgress: @escaping @Sendable (Int) -> Void) async throws {
+            try check()
+            let copy = FileManager.default.temporaryDirectory.appending(path: file.fileName)
+            try? FileManager.default.removeItem(at: copy)
+            try FileManager.default.copyItem(at: content, to: copy)
+            onProgress(100)
+            files[file.id] = (file.info, copy)
+        }
+
+        func content(of id: String) throws -> Data? { try files[id].map { try Data(contentsOf: $0.content) } }
+
         func leaveVersion(of pageId: String) async throws { versions.append(pageId) }
+
+        // MARK: - Versions
+
+        /// The newest first.
+        private var histories: [String: [HistoryEntry]] = [:]
+        private var texts: [String: Data] = [:]
+
+        public func put(_ version: MemoVersion, _ body: Body, of pageId: String) {
+            histories[pageId, default: []].insert(.version(version), at: 0)
+            texts[version.id] = body.encode()
+        }
+
+        public func put(_ activity: MemoActivity, of pageId: String) { histories[pageId, default: []].insert(.activity(activity), at: 0) }
+
+        func readHistory(of pageId: String, after cursor: String?) async throws -> HistoryAnswer {
+            try check()
+            let entries = histories[pageId] ?? []
+            let start = cursor.flatMap(Int.init) ?? 0
+            let end = min(start + 4, entries.count)
+            return HistoryAnswer(items: Array(entries[start..<end]), nextCursor: end < entries.count ? String(end) : nil)
+        }
+
+        func readVersion(_ id: String, of pageId: String) async throws -> VersionText {
+            try check()
+            guard let version = histories[pageId]?.versions.first(where: { $0.id == id }), let text = texts[id] else {
+                throw HubError(code: "NOT_FOUND", status: 404)
+            }
+            return VersionText(version: version, update: text)
+        }
+
+        private func keep(_ pageId: String, _ reason: MemoVersion.Reason, _ name: String? = nil) {
+            guard let body = bodies[pageId]?.body else { return }
+            put(MemoVersion(id: UUID().uuidString, reason: reason, name: name, title: pages[pageId]?.title ?? "", createdAt: Moment.now), body, of: pageId)
+        }
+
+        func keepVersion(of pageId: String, as name: String) async throws {
+            try check()
+            keep(pageId, .manual, name)
+        }
+
+        private func change(_ id: String, of pageId: String, _ work: (MemoVersion) -> MemoVersion?) throws {
+            try check()
+            histories[pageId] = histories[pageId]?.compactMap { entry in
+                guard let version = entry.version, version.id == id else { return entry }
+                return work(version).map(HistoryEntry.version)
+            }
+        }
+
+        func renameVersion(_ id: String, of pageId: String, to name: String?) async throws {
+            try change(id, of: pageId) { version in
+                var version = version
+                version.name = name
+                return version
+            }
+        }
+
+        func removeVersion(_ id: String, of pageId: String) async throws { try change(id, of: pageId) { _ in nil } }
+
+        func restoreVersion(_ id: String, of pageId: String) async throws {
+            try check()
+            guard let text = texts[id], let body = bodies[pageId]?.body, let first = body.lines().first, let last = body.lines().last else { return }
+            keep(pageId, .restore)
+            let old = try Body.open(updates: [text])
+            let blocks = old.blocks(from: old.lines()[0].key, to: old.lines().last?.key ?? "", depth: 0)
+            _ = try body.exchangeBlocks(from: first.key, to: last.key, depth: 0, blocks: blocks)
+            guard var page = pages[pageId] else { return }
+            let revision = (bodies[pageId]?.revision ?? 0) + 1
+            page.documentRevision = revision
+            bodies[pageId] = (body, revision)
+            put(page)
+        }
 
         nonisolated func listen(to pageIds: [String], clientId: String) -> AsyncThrowingStream<LiveEvent, any Error> {
             AsyncThrowingStream { continuation in Task { await self.add(continuation) } }

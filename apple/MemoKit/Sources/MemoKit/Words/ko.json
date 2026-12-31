@@ -59,6 +59,15 @@
         "allMemos": "모든 메모",
         "allTags": "모든 태그",
         "appDescription": "메모, 폴더, 체크리스트를 한 곳에 두는 메모장",
+        "appLogin": {
+            "title": "메모 앱에 로그인",
+            "description": "이 브라우저에서 쓰는 계정으로 메모 앱에 들어갑니다.",
+            "hint": "메모 앱을 이 계정으로 엽니다. 다른 계정을 쓰려면 로그아웃하고 다시 로그인하세요.",
+            "open": "메모 앱 열기",
+            "failed": "앱을 열 코드를 받지 못했습니다. 연결을 확인하고 다시 시도하세요.",
+            "brokenTitle": "앱에서 다시 시작하세요",
+            "brokenDescription": "앱이 보낸 값이 주소에 없습니다. 메모 앱에서 로그인을 다시 누르세요."
+        },
         "archive": "보관",
         "archiveEmptyDescription": "지우지 않고 목록에서만 치울 메모와 폴더를 보관하세요.",
         "archiveEmptyTitle": "보관한 것이 없습니다",
@@ -156,6 +165,7 @@
         "blockMoveUp": "위로 옮기기",
         "blockName": {
             "blockquote": "인용",
+            "articleQuote": "내 북마크에서 인용하기",
             "bookmark": "북마크",
             "bulletList": "목록",
             "codeBlock": "코드",
@@ -1495,7 +1505,6 @@
             "accessGranted": "권한 요청이 받아들여졌습니다",
             "automation": "자동화 {name}: {text}",
             "automationFailed": "자동화가 멈췄습니다: {name}",
-            "webhook": "받지 못해 꺼졌습니다. 주소를 확인하세요.",
             "other": "새 소식이 있습니다"
         },
         "reminderComplete": "완료",
@@ -1521,7 +1530,6 @@
             "access_request": "권한 요청",
             "assigned": "맡은 일",
             "automation": "자동화",
-            "webhook": "웹훅 꺼짐",
             "test": "시험 알림이 잘 왔습니다",
             "other": "새 소식"
         },
@@ -3202,5 +3210,20 @@
         "themeDark": "다크",
         "themeLight": "라이트",
         "themeSystem": "시스템"
+    },
+    "articlePicker": {
+        "title": "내 북마크에서 인용하기",
+        "description": "trend에서 북마크한 기사를 카드로 넣습니다.",
+        "search": "북마크 찾기",
+        "empty": "북마크한 기사가 없습니다. trend에서 먼저 북마크해 주세요.",
+        "none": "맞는 북마크가 없습니다.",
+        "failed": "기사를 불러오지 못했습니다. 연결을 확인하고 다시 해 보세요.",
+        "loadFailed": "북마크를 불러오지 못했습니다",
+        "moreFailed": "북마크를 더 불러오지 못했습니다",
+        "loadHint": "연결을 확인하고 다시 해 보세요.",
+        "retry": "다시 시도",
+        "more": "더 보기",
+        "loading": "불러오는 중",
+        "end": "마지막 북마크입니다"
     }
 }

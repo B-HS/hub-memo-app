@@ -62,6 +62,7 @@ public struct Words: Sendable {
         }
         collect(root["memo"], "")
         collect(root["ui"], "ui")
+        collect(root["articlePicker"], "articlePicker")
         collect(read("app-\(language.rawValue)"), "app")
         return texts
     }

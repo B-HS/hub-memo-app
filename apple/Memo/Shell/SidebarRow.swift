@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One row of the sidebar, 36 points high. In the narrow sidebar only its picture stays.
+/// One row of the sidebar, 36 points high. The narrow sidebar cuts off everything behind its picture, which stays where it is.
 struct SidebarRow<Leading: View>: View {
     let label: String
     var count: Int?
@@ -8,13 +8,13 @@ struct SidebarRow<Leading: View>: View {
     var isActive = false
     var isCollapsed = false
     var isLight = false
-    var indent: Double = 14
+    var indent: Double = 16
     @ViewBuilder let icon: () -> Leading
     let action: () -> Void
 
     init(
         _ label: String, count: Int? = nil, shortcut: String? = nil, isActive: Bool = false, isCollapsed: Bool = false, isLight: Bool = false,
-        indent: Double = 14, @ViewBuilder icon: @escaping () -> Leading, action: @escaping () -> Void
+        indent: Double = 16, @ViewBuilder icon: @escaping () -> Leading, action: @escaping () -> Void
     ) {
         self.label = label
         self.count = count
@@ -32,17 +32,19 @@ struct SidebarRow<Leading: View>: View {
             Hovering { isHovered in
                 HStack(spacing: 10) {
                     icon()
-                    if !isCollapsed {
-                        Text(verbatim: label).text(.xs, isLight && !isActive ? .regular : .medium).lineLimit(1)
-                        Spacer(minLength: 0)
+                    Text(verbatim: label).text(.xs, isLight && !isActive ? .regular : .medium).lineLimit(1)
+                        .opacity(isCollapsed ? 0 : 1)
+                    Spacer(minLength: 0)
+                    Group {
                         if let count { CountText(count) }
                         if let shortcut, !Platform.isTouched { KeyLabel(shortcut) }
                     }
+                    .opacity(isCollapsed ? 0 : 1)
                 }
                 .foregroundStyle(isActive || isHovered ? Tone.onSidebarAccent : .sidebarInk)
-                .padding(.leading, isCollapsed ? 0 : indent)
-                .padding(.trailing, isCollapsed ? 0 : 14)
-                .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36, alignment: isCollapsed ? .center : .leading)
+                .padding(.leading, indent)
+                .padding(.trailing, 16)
+                .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36, alignment: .leading)
                 .background(isActive ? .sidebarAccent : isHovered ? .sidebarAccent.faded(0.7) : Tone.clear)
                 .contentShape(.rect)
             }
@@ -67,11 +69,16 @@ extension SidebarRow where Leading == Icon {
 /// Rows of the sidebar that belong together.
 struct SidebarGroup<Rows: View, End: View>: View {
     var label: String?
+    /// The line of the name stays empty, so that the rows below do not move.
+    var isLabelHidden = false
     @ViewBuilder let rows: () -> Rows
     @ViewBuilder let end: () -> End
 
-    init(_ label: String? = nil, @ViewBuilder rows: @escaping () -> Rows, @ViewBuilder end: @escaping () -> End = { EmptyView() }) {
+    init(
+        _ label: String? = nil, isLabelHidden: Bool = false, @ViewBuilder rows: @escaping () -> Rows, @ViewBuilder end: @escaping () -> End = { EmptyView() }
+    ) {
         self.label = label
+        self.isLabelHidden = isLabelHidden
         self.rows = rows
         self.end = end
     }
@@ -84,8 +91,11 @@ struct SidebarGroup<Rows: View, End: View>: View {
                     Spacer(minLength: 0)
                     end()
                 }
-                .padding(.leading, 14)
+                .padding(.leading, 16)
                 .frame(height: 28)
+                .opacity(isLabelHidden ? 0 : 1)
+                .disabled(isLabelHidden)
+                .accessibilityHidden(isLabelHidden)
             }
             rows()
             Hairline()

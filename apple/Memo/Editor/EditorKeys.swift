@@ -7,6 +7,9 @@ struct EditorKey {
     let modifiers: EventModifiers
     let run: (BodyEditor) -> Void
 
+    static let up = "\u{F700}"
+    static let down = "\u{F701}"
+
     private init(_ key: String, _ modifiers: EventModifiers, _ run: @escaping (BodyEditor) -> Void) {
         self.key = key
         self.modifiers = modifiers
@@ -24,6 +27,13 @@ struct EditorKey {
         EditorKey("9", [.command, .shift]) { $0.toggleList("taskList") },
         EditorKey("k", .command) { $0.isLinking = true },
         EditorKey("\r", .command) { $0.toggleCheck() },
+        EditorKey("c", [.command, .option]) { $0.copyStyle() },
+        EditorKey("v", [.command, .option]) { $0.pasteStyle() },
+        EditorKey("d", .command) { $0.duplicateGroup() },
+        EditorKey(up, .option) { $0.moveGroup(isDown: false) },
+        EditorKey(down, .option) { $0.moveGroup(isDown: true) },
+        EditorKey(up, [.command, .control]) { $0.moveGroup(isDown: false) },
+        EditorKey(down, [.command, .control]) { $0.moveGroup(isDown: true) },
     ]
 
     private static let notes: [EditorKey] = [
@@ -32,6 +42,7 @@ struct EditorKey {
         EditorKey("b", [.command, .shift]) { $0.setKind("paragraph") },
         EditorKey("l", [.command, .shift]) { $0.toggleList("taskList") },
         EditorKey("u", [.command, .shift]) { $0.toggleCheck() },
+        EditorKey("t", [.command, .option]) { BlockCommand.run("table", in: $0) },
     ]
 
     private static let notion: [EditorKey] = [
@@ -45,6 +56,8 @@ struct EditorKey {
         EditorKey("6", [.command, .option]) { $0.toggleList("orderedList") },
         EditorKey("7", [.command, .option]) { $0.wrap("details") },
         EditorKey("8", [.command, .option]) { $0.setKind("codeBlock") },
+        EditorKey(up, [.command, .shift]) { $0.moveGroup(isDown: false) },
+        EditorKey(down, [.command, .shift]) { $0.moveGroup(isDown: true) },
     ]
 
     static func all(_ set: ShortcutSet) -> [EditorKey] { (set == .notes ? notes : notion) + shared }

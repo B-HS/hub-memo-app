@@ -264,6 +264,7 @@ nonisolated enum IconName: String, CaseIterable {
     case text
     case textCursorInput = "text-cursor-input"
     case textSearch = "text-search"
+    case textWrap = "text-wrap"
     case trainFront = "train-front"
     case trash2 = "trash-2"
     case triangleAlert = "triangle-alert"
