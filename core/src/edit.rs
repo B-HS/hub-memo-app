@@ -7,6 +7,8 @@ use crate::{
     node::{ID, Mark, Node},
 };
 
+const TEXT_STYLE: &str = "textStyle";
+
 /// A place in the text. In front of something that is no text it is 0, and after it 1.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Point {
@@ -430,6 +432,8 @@ impl Draft {
 
     /// Changes what a block has beside its text. `null` takes something away.
     pub fn set_attributes(&mut self, key: &str, changes: &Map<String, Value>) -> Option<Point> {
+        // An item and its text have one name. Where letters stand belongs to the text.
+        let is_of_text = changes.keys().all(|name| matches!(name.as_str(), "textAlign" | "dir"));
         let change = |attributes: &mut Map<String, Value>| {
             for (name, value) in changes.iter().filter(|(name, _)| *name != ID) {
                 if value.is_null() {
@@ -441,7 +445,7 @@ impl Draft {
         };
         let mut is_found = false;
         for line in &mut self.lines {
-            for container in line.path.iter_mut().filter(|container| container.key == key) {
+            for container in line.path.iter_mut().filter(|container| !is_of_text && container.key == key) {
                 change(&mut container.attributes);
                 is_found = true;
             }
@@ -455,6 +459,23 @@ impl Draft {
             }
         }
         Some(Point::new(key, 0))
+    }
+
+    pub fn set_list_attributes(&mut self, item: &str, changes: &Map<String, Value>) -> Option<Point> {
+        let is_own = |container: &&mut Container| container.key == item;
+        let list = self.lines.iter_mut().flat_map(|line| &mut line.path).find(is_own)?.list.clone()?;
+        for own in self
+            .lines
+            .iter_mut()
+            .flat_map(|line| &mut line.path)
+            .filter_map(|container| container.list.as_mut())
+        {
+            if own.key == list.key {
+                own.attributes.extend(changes.clone());
+                own.attributes.retain(|_, value| !value.is_null());
+            }
+        }
+        Some(Point::new(item, 0))
     }
 
     /// Gives letters a mark, or takes it away with `None`.
@@ -472,11 +493,20 @@ impl Draft {
             middle.set_letters(line.split_letters(last).0);
             let (_, mut middle) = middle.split_letters(first);
             for node in middle.iter_mut().filter(|node| node.is_text()) {
+                let mut wanted = attributes.cloned();
+                if let Some(wanted) = wanted.as_mut().filter(|_| kind == TEXT_STYLE) {
+                    if let Some(mark) = node.marks.iter().find(|mark| mark.kind == kind) {
+                        for (name, value) in &mark.attributes {
+                            wanted.entry(name).or_insert_with(|| value.clone());
+                        }
+                    }
+                    wanted.retain(|_, value| !value.is_null());
+                }
                 node.marks.retain(|mark| mark.kind != kind);
-                if let Some(attributes) = attributes {
+                if let Some(attributes) = wanted.filter(|wanted| kind != TEXT_STYLE || !wanted.is_empty()) {
                     node.marks.push(Mark {
                         kind: kind.to_owned(),
-                        attributes: attributes.clone(),
+                        attributes,
                     });
                     node.marks.sort_by(|one, other| one.kind.cmp(&other.kind));
                 }
@@ -510,6 +540,143 @@ impl Draft {
             self.insert_paragraph(place + 1, &[], false);
         }
         Some(Point::new(&id, 1))
+    }
+
+    /// Puts a block that is no text where a line is, under the name of the line.
+    pub fn exchange_object(&mut self, key: &str, mut object: Node) -> Option<Point> {
+        let index = self.find(key)?;
+        object.attributes.insert(ID.to_owned(), Value::from(key));
+        let line = &mut self.lines[index];
+        *line = Line {
+            kind: object.kind.clone(),
+            attributes: object.attributes.clone(),
+            object: Some(object),
+            ..Line::paragraph(key.to_owned(), std::mem::take(&mut line.path))
+        };
+        Some(Point::new(key, 0))
+    }
+
+    pub fn remove_line(&mut self, key: &str) -> Option<Point> {
+        let index = self.find(key)?;
+        self.lines.remove(index);
+        if self.lines.is_empty() {
+            return Some(self.insert_paragraph(0, &[], false));
+        }
+        if let Some(before) = index.checked_sub(1) {
+            let before = &self.lines[before];
+            return Some(Point::new(&before.key, before.length()));
+        }
+        Some(Point::new(&self.lines[0].key, 0))
+    }
+
+    /// Puts other lines in the place of some. They lie in the first `depth` things that the old ones lie in.
+    pub fn exchange_lines(&mut self, from: &str, to: &str, depth: usize, added: Vec<Line>) -> Option<Point> {
+        let (start, end) = (self.find(from)?, self.find(to)?);
+        let outer = self.lines[start].path.get(..depth)?.to_vec();
+        let count = added.len();
+        self.lines
+            .splice(start..=end, added.into_iter().map(|line| line.moved_into(&outer, 0)));
+        if self.lines.is_empty() {
+            return Some(self.insert_paragraph(0, &[], false));
+        }
+        let first = &self.lines[start.min(self.lines.len() - 1)];
+        let at = if count == 0 { 0 } else { first.length() };
+        Some(Point::new(&first.key, at))
+    }
+
+    /// Puts lines behind a line, in the first `depth` things that it lies in. Items that come to a list of their kind become a part of it.
+    pub fn insert_lines(&mut self, key: &str, depth: usize, added: Vec<Line>) -> Option<Point> {
+        let index = self.find(key)?;
+        let outer = self.lines[index].path.get(..depth)?.to_vec();
+        let last = added.last()?;
+        let caret = Point::new(&last.key, if last.is_text() { last.length() } else { 1 });
+        let list = self.lines[index].path.get(depth).and_then(|container| container.list.clone());
+        let mut added: Vec<_> = added.into_iter().map(|line| line.moved_into(&outer, 0)).collect();
+        if let Some(list) = list {
+            let containers = added.iter_mut().map_while(|line| line.path.get_mut(depth));
+            for own in containers.map_while(|container| container.list.as_mut().filter(|own| own.kind == list.kind)) {
+                *own = list.clone();
+            }
+        }
+        self.lines.splice((index + 1)..=index, added);
+        Some(caret)
+    }
+
+    /// Writes blocks that were copied. The first one goes on in the line of the point if both are plain text, and the rest of that line comes
+    /// behind the last one.
+    pub fn paste(&mut self, point: &Point, mut added: Vec<Line>) -> Option<Point> {
+        let index = self.find(&point.key)?;
+        let line = &self.lines[index];
+        if &*line.kind == CODE {
+            let text: Vec<_> = added.iter().map(Line::text).collect();
+            return self.replace(point, 0, vec![Node::letters(&text.join("\n"), Vec::new())]);
+        }
+        let is_plain = |line: &Line| &*line.kind == PARAGRAPH && line.path.is_empty();
+        if line.is_text() && line.length() == 0 && !added.iter().all(is_plain) {
+            let depth = line.path.len();
+            if !line.is_item_head() && &*line.kind == PARAGRAPH {
+                let last = added.last()?.key.clone();
+                self.exchange_lines(&point.key, &point.key, depth, added)?;
+                return self.end_of(&last);
+            }
+            let list = line.path.last().and_then(|item| item.list.as_ref());
+            let first = added.first()?.path.first().and_then(|item| item.list.as_ref());
+            if list.zip(first).is_some_and(|(own, other)| own.kind == other.kind) && line.is_item_head() {
+                let caret = self.insert_lines(&point.key, depth - 1, added)?;
+                self.lines.remove(index);
+                return Some(caret);
+            }
+        }
+
+        let (outer, is_open) = (line.path.len(), line.is_text());
+        let mut point = point.clone();
+        if is_open && is_plain(added.first()?) {
+            point = self.replace(&point, 0, added.remove(0).letters)?;
+        }
+        let Some(last) = added.last().map(|line| line.key.clone()) else {
+            return Some(point);
+        };
+        if is_open && point.at < self.lines[index].length() {
+            self.split_plainly(&point)?;
+        }
+        self.insert_lines(&self.lines[index].key.clone(), outer, added)?;
+        self.end_of(&last)
+    }
+
+    fn end_of(&self, key: &str) -> Option<Point> {
+        let line = &self.lines[self.find(key)?];
+        Some(Point::new(key, if line.is_text() { line.length() } else { 1 }))
+    }
+
+    /// Moves lines before or behind another one, into the first `target_depth` things that this one lies in. What they lie in from `depth` on goes
+    /// along. An item that comes to the items of another list becomes one of those.
+    pub fn move_lines(&mut self, from: &str, to: &str, depth: usize, target: &str, is_after: bool, target_depth: usize) -> Option<Point> {
+        let (start, end, target) = (self.find(from)?, self.find(to)?, self.find(target)?);
+        if (start..=end).contains(&target) || end < start {
+            return None;
+        }
+        let outer = self.lines[target].path.get(..target_depth)?.to_vec();
+        let list = self.lines[target]
+            .path
+            .get(target_depth)
+            .and_then(|container| container.list.clone());
+        let mut moved: Vec<_> = self.lines.drain(start..=end).map(|line| line.moved_into(&outer, depth)).collect();
+        if let Some(list) = list {
+            for container in moved.iter_mut().filter_map(|line| line.path.get_mut(target_depth)) {
+                if container.list.as_ref().is_some_and(|own| own.kind != list.kind) {
+                    let model = Container::item(String::new(), list.clone());
+                    container.kind = model.kind;
+                    container.attributes.remove(CHECKED);
+                    container.attributes.extend(model.attributes);
+                }
+                if container.list.is_some() {
+                    container.list = Some(list.clone());
+                }
+            }
+        }
+        let place = if target > end { target - moved.len() } else { target } + usize::from(is_after);
+        self.lines.splice(place..place, moved);
+        Some(Point::new(from, 0))
     }
 
     /// Lines can lose what they lie in, such as the text of an item that was deleted. What was below it moves up then.

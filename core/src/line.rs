@@ -119,6 +119,14 @@ impl Line {
         }
     }
 
+    /// The letters alone.
+    pub fn text(&self) -> String {
+        self.letters
+            .iter()
+            .map(|part| if &*part.kind == "hardBreak" { "\n" } else { &*part.text })
+            .collect()
+    }
+
     pub fn is_text(&self) -> bool {
         self.object.is_none()
     }
@@ -134,6 +142,16 @@ impl Line {
 
     pub fn lies_in(&self, key: &str) -> bool {
         self.path.iter().any(|container| container.key == key)
+    }
+
+    /// The line in other surroundings. Of what it lies in, the first `depth` things are left behind.
+    pub fn moved_into(mut self, outer: &[Container], depth: usize) -> Self {
+        let mut inner = self.path.split_off(depth.min(self.path.len()));
+        if let Some(list) = inner.first_mut().and_then(|container| container.list.as_mut()) {
+            list.key = None;
+        }
+        self.path = [outer, &inner].concat();
+        self
     }
 
     /// The letters before and after a place.
