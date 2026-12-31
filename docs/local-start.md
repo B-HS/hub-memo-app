@@ -105,7 +105,7 @@ hub와의 약속은 프로젝트 파일 `memo-app-native/`에 있다: `hub-contr
 
 ## PR 순서
 
-`main` ← PR 6(`build/mac-by-hand`) ← PR 5(`feat/apple-sharing`) ← `feat/apple-native`. 앞의 것부터 병합한다. 모두 Mac에서 한 번 통과한 다음에 병합하고, 힘으로 밀어 넣기(force push)는 하지 않는다. Actions는 2027-01-01에 돌아올 예정이고, 그때 맨 위 브랜치에서 Apple을 한 번만 실행한다.
+`main` ← PR 6(`build/mac-by-hand`) ← PR 5(`feat/apple-sharing`) ← PR 7(`feat/apple-native`). 앞의 것부터 병합한다. 모두 Mac에서 한 번 통과한 다음에 병합하고, 힘으로 밀어 넣기(force push)는 하지 않는다. Actions는 2027-01-01에 돌아올 예정이고, 그때 맨 위 브랜치에서 Apple을 한 번만 실행한다.
 
 ## 지킬 것
 
