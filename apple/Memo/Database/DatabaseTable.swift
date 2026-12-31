@@ -166,7 +166,7 @@ struct DatabaseTable: View {
             .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
     }
 
-    private struct ActivePlace: Equatable { var frame, visible: CGRect }
+    private nonisolated struct ActivePlace: Equatable { var frame, visible: CGRect }
 
     /// Follows the chosen cell with the field, and brings it into sight when a key went there.
     private func show(_ place: ActivePlace, isFirst: Bool, _ columns: [Column]) {
