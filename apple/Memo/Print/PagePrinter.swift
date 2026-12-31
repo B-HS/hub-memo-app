@@ -1,3 +1,4 @@
+import MemoCore
 import MemoKit
 import PDFKit
 import SwiftUI

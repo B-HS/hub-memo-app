@@ -506,6 +506,22 @@ pub fn read_markdown(text: &str) -> Option<String> {
     Some(blocks.iter().map(Node::to_json).collect::<Value>().to_string())
 }
 
+/// The blocks that the HTML of another program describes, as a JSON array.
+#[uniffi::export]
+pub fn read_html(html: &str) -> String {
+    crate::html::parse(html).iter().map(Node::to_json).collect::<Value>().to_string()
+}
+
+/// Writes blocks, a JSON array, as the HTML that other programs and the web take.
+#[uniffi::export]
+pub fn write_html(blocks: &str) -> String {
+    let Ok(Value::Array(blocks)) = serde_json::from_str(blocks) else {
+        return String::new();
+    };
+    let blocks: Vec<_> = blocks.iter().filter_map(Node::from_json).collect();
+    crate::html::write(&blocks)
+}
+
 /// Puts several updates of one body together.
 #[uniffi::export]
 pub fn merge_body_updates(updates: Vec<Vec<u8>>) -> Result<Vec<u8>, BodyError> {

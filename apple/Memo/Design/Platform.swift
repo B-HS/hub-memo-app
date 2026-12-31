@@ -55,11 +55,13 @@ enum Clipboard {
     private static let blocksType = "net.gumyo.memo.blocks"
 
     static func copy(_ text: String, blocks: String) {
+        let html = writeHtml(blocks: blocks)
         #if os(macOS)
             copy(text)
             NSPasteboard.general.setString(blocks, forType: NSPasteboard.PasteboardType(blocksType))
+            NSPasteboard.general.setString(html, forType: .html)
         #else
-            UIPasteboard.general.items = [["public.utf8-plain-text": text, blocksType: Data(blocks.utf8)]]
+            UIPasteboard.general.items = [["public.utf8-plain-text": text, "public.html": Data(html.utf8), blocksType: Data(blocks.utf8)]]
         #endif
     }
 
@@ -71,6 +73,15 @@ enum Clipboard {
             let board = UIPasteboard.general
             guard !board.hasStrings, !board.hasURLs || board.hasImages, !board.itemProviders.isEmpty else { return nil }
             return PastedFiles(board.itemProviders)
+        #endif
+    }
+
+    /// What another program has copied, with its lists, tables and marks.
+    static var html: String? {
+        #if os(macOS)
+            NSPasteboard.general.string(forType: .html)
+        #else
+            UIPasteboard.general.data(forPasteboardType: "public.html").map { String(decoding: $0, as: UTF8.self) }
         #endif
     }
 

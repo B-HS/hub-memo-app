@@ -8,7 +8,7 @@ use serde_json::json;
 use crate::node::{Mark, Node, TEXT};
 
 const FILE_ADDRESS: &str = "/app/f/";
-const ADDRESSES: [&str; 5] = ["http://", "https://", "mailto:", "tel:", "/"];
+pub const ADDRESSES: [&str; 5] = ["http://", "https://", "mailto:", "tel:", "/"];
 /// The title of a link that a quote begins with, when both of them stand for a card. Other applications show the quote.
 const CARD: &str = "bookmark";
 
@@ -376,7 +376,7 @@ fn kind_of(tag: &str) -> Option<&'static str> {
 }
 
 /// Gives a block what the editor expects of it. What does not fit is taken apart, so that nothing that somebody wrote gets lost.
-fn finish(mut node: Node, parent: &str) -> Vec<Node> {
+pub fn finish(mut node: Node, parent: &str) -> Vec<Node> {
     match &*node.kind {
         "paragraph" => {
             if let [math] = &node.children[..]
@@ -575,7 +575,7 @@ fn attribute(attributes: &str, name: &str) -> Option<String> {
 }
 
 /// An empty one, for places that cannot be without a block.
-fn paragraph() -> Node {
+pub fn paragraph() -> Node {
     Node::new("paragraph")
 }
 

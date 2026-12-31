@@ -287,6 +287,8 @@
             return offset(from: beginningOfDocument, to: range.start)
         }
 
+        func frame(ofLine index: Int) -> (frame: CGRect, row: Double)? { lines.frame(at: editor.text.start(of: index), in: self) }
+
         private func place(of point: CGPoint) -> CGPoint { CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top) }
     }
 

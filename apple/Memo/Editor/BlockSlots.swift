@@ -89,7 +89,8 @@ final class BlockSlots {
     /// Pictures of every block that is placed, with their places in the text.
     func takePictures() -> [SlotPicture] {
         hosts.values.compactMap { host in
-            guard let view = host.controller.view, view.superview != nil else { return nil }
+            let view: PlatformView = host.controller.view
+            guard view.superview != nil else { return nil }
             return SlotPicture(view, frame: view.frame.offsetBy(dx: -origin.x, dy: -origin.y))
         }
     }

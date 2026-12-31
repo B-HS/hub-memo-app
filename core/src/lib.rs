@@ -3,6 +3,7 @@
 mod body;
 mod compare;
 mod edit;
+mod html;
 mod line;
 mod markdown;
 mod node;
@@ -11,7 +12,7 @@ mod summary;
 
 pub use body::{
     Body, BodyChange, BodyContainer, BodyError, BodyLine, BodyMark, BodyPoint, BodyRun, BodySplice, body_schema_version, body_state_vector,
-    merge_body_updates, read_markdown,
+    merge_body_updates, read_html, read_markdown, write_html,
 };
 pub use compare::{AuthorSearch, AuthoredBody, BodyComparison, compare_bodies};
 

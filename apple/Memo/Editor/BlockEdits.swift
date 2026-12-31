@@ -333,7 +333,7 @@ extension BodyEditor {
         Clipboard.copy(chosenText, blocks: core.copy(from: points.from, to: points.to))
     }
 
-    /// Puts in what was copied. Blocks of this app stay as they are, and the signs of Markdown become blocks.
+    /// Puts in what was copied. Blocks of this app stay as they are, and pages of others and the signs of Markdown become blocks.
     func paste() {
         guard isEditable, let view, let points = Range(view.chosen).flatMap(points) else { return }
         view.finishComposing()
@@ -342,7 +342,10 @@ extension BodyEditor {
         if !isCode, let files = Clipboard.files, let takeFiles = root.takeFiles { return takeFiles(self, files) }
         guard let letters = Clipboard.text, !letters.isEmpty else { return }
         if !isCode, pasteAddress(letters) { return }
-        if !isCode, MarkdownSigns.isIn(letters), let blocks = readMarkdown(text: letters) {
+        if !isCode, let html = Clipboard.html, !html.isEmpty {
+            let blocks = readHtml(html: html)
+            if blocks != "[]" { return perform { try $0.paste(from: points.from, to: points.to, blocks: blocks) } }
+        } else if !isCode, MarkdownSigns.isIn(letters), let blocks = readMarkdown(text: letters) {
             return perform { try $0.paste(from: points.from, to: points.to, blocks: blocks) }
         }
         insert(letters)
