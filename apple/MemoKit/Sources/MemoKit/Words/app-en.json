@@ -41,5 +41,11 @@
             "off": "The system asks whether you allow it when you turn this on.",
             "denied": "Notifications of this app are blocked in the system settings. Allow them there to turn this on."
         }
+    },
+    "widget": {
+        "today": "Today",
+        "recent": "Recent notes",
+        "noMemos": "No notes yet.",
+        "signedOut": "Open the app to sign in."
     }
 }

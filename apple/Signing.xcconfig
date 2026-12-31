@@ -1,0 +1,2 @@
+// The team of whoever builds is no secret, but nobody else has it. Write `DEVELOPMENT_TEAM = <Team ID>` into Local.xcconfig, which git leaves out.
+#include? "Local.xcconfig"

@@ -122,7 +122,9 @@ import SwiftUI
     }
 
     private func setAll() async {
-        guard status == .on, !Sample.isAsked else { return }
+        guard !Sample.isAsked else { return }
+        // The widgets show them as well.
+        guard status == .on else { return await inbox.readSchedules() }
         // Read before the reminders, so that the hub never takes this device for one that knows more than it does.
         let seq = store.changeSeq
         await inbox.readSchedules()

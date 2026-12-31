@@ -8,7 +8,6 @@ import SwiftUI
         case signedIn(MemoSession)
     }
 
-    static let group = "group.net.gumyo.memo"
     /// For what the system starts by itself, such as a button of a notification.
     private(set) static weak var current: AppModel?
 
@@ -22,7 +21,7 @@ import SwiftUI
     let hub: HubClient
     private let defaults: UserDefaults
 
-    init(hub: HubClient = HubClient(session: HubClient.makeSession()), defaults: UserDefaults = .standard) {
+    init(hub: HubClient = HubClient(session: HubClient.makeSession(cookies: AppGroup.cookies)), defaults: UserDefaults = .standard) {
         self.hub = hub
         self.defaults = defaults
         language = defaults.string(forKey: DeviceKey.language).flatMap(Language.init) ?? .preferred
@@ -56,8 +55,7 @@ import SwiftUI
 
     /// Where the memos of a user lie, for the app and its widgets.
     static func folder(of userId: String) -> URL {
-        let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) ?? .applicationSupportDirectory
-        return base.appending(path: "Memos/\(HubClient.escape(userId))")
+        AppGroup.folder.appending(path: "Memos/\(HubClient.escape(userId))")
     }
 
     /// Opens the memos of the last user at once, and asks the hub whether the session still holds.
@@ -95,6 +93,8 @@ import SwiftUI
     private func leave() async {
         if case .signedIn(let session) = phase { session.store.stop() }
         defaults.removeObject(forKey: DeviceKey.account)
+        WidgetFeed.clear()
+        SpotlightIndex.clear(defaults)
         phase = .signedOut
     }
 

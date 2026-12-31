@@ -77,15 +77,8 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
             }
             return
         }
-        // The system finds a window for the address, or opens one.
         let route = (about["pageId"] as? String).map { MemoRoute.page(PagePlace(pageId: $0)) } ?? .inbox
-        if response.actionIdentifier == UNNotificationDefaultActionIdentifier, let url = URL(string: "\(MemoRoute.scheme):\(route.address)") {
-            #if os(macOS)
-                NSWorkspace.shared.open(url)
-            #else
-                UIApplication.shared.open(url)
-            #endif
-        }
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier { AppLink.open(route) }
         finish()
     }
 }
@@ -128,6 +121,7 @@ private struct SessionView: View {
         FloatingHost { MemoShell() }
             .modifier(LockWatch())
             .modifier(AlertUpkeep())
+            .modifier(WidgetFeed())
             .environment(navigator)
             .onAppear {
                 if let dialog = Sample.dialog { navigator.dialog = dialog }
