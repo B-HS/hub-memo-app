@@ -47,7 +47,9 @@ nonisolated final class SoundWriter: @unchecked Sendable {
         }
         let length = (Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate).rounded(.up)
         guard let converter, let result = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(length) + 1024) else { return nil }
-        var isTaken = false
+        // The converter asks for the sound at once, on this thread.
+        nonisolated(unsafe) var isTaken = false
+        nonisolated(unsafe) let sound = buffer
         converter.convert(to: result, error: nil) { _, status in
             guard !isTaken else {
                 status.pointee = .noDataNow
@@ -55,7 +57,7 @@ nonisolated final class SoundWriter: @unchecked Sendable {
             }
             isTaken = true
             status.pointee = .haveData
-            return buffer
+            return sound
         }
         return result.frameLength > 0 ? result : nil
     }

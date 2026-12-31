@@ -6,7 +6,7 @@ import SwiftUI
     import AlarmKit
     import AppIntents
 
-    nonisolated struct ReminderAlarm: AlarmMetadata {}
+    @available(iOS 26.1, *) nonisolated struct ReminderAlarm: AlarmMetadata {}
 
     /// Lets an alarm ring again in ten minutes.
     nonisolated struct SnoozeAlarmIntent: LiveActivityIntent {

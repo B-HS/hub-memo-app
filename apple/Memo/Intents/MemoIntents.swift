@@ -1,6 +1,7 @@
 import AppIntents
 @preconcurrency import CoreSpotlight
 import MemoKit
+import UniformTypeIdentifiers
 
 /// A memo as Shortcuts, Siri and Spotlight know it. Of a locked one they know the name and nothing of its text.
 nonisolated struct MemoEntity: IndexedEntity {

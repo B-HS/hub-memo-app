@@ -34,7 +34,7 @@ import SwiftUI
 /// Hears of notifications, which only a delegate does.
 final class AppDelegate: NSObject {
     #if os(macOS)
-        private let services = ServiceProvider()
+        private lazy var services = ServiceProvider()
     #endif
 
     private func listen() { UNUserNotificationCenter.current().delegate = self }

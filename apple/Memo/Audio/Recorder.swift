@@ -84,8 +84,14 @@ struct Recording {
         guard recording?.status == .recording else { return }
         stopHearing()
         capture?.pause()
-        recording?.keptMs = recording?.ms ?? 0
+        stopClock()
         recording?.status = .paused
+    }
+
+    /// Reads the time first, because nothing may be read of what is being changed.
+    private func stopClock() {
+        guard let ms = recording?.ms else { return }
+        recording?.keptMs = ms
     }
 
     func resume() {
@@ -133,7 +139,7 @@ struct Recording {
     func finish() async {
         guard let capture, let status = recording?.status, status != .saving else { return }
         stopHearing()
-        recording?.keptMs = recording?.ms ?? 0
+        stopClock()
         recording?.status = .saving
         capture.stop()
         guard let recording else { return }
