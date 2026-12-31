@@ -47,5 +47,10 @@
         "recent": "Recent notes",
         "noMemos": "No notes yet.",
         "signedOut": "Open the app to sign in."
+    },
+    "share": {
+        "title": "Add to notes",
+        "save": "Save",
+        "waits": "Kept on this device. It goes into your notes when you open the app."
     }
 }

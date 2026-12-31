@@ -122,6 +122,7 @@ private struct SessionView: View {
             .modifier(LockWatch())
             .modifier(AlertUpkeep())
             .modifier(WidgetFeed())
+            .modifier(HandoffBox())
             .environment(navigator)
             .onAppear {
                 if let dialog = Sample.dialog { navigator.dialog = dialog }

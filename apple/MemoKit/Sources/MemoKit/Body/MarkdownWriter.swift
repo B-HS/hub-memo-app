@@ -25,7 +25,7 @@ public struct MarkdownWriter {
     // MARK: - Letters
 
     /// Puts a backslash before letters that would mean something else otherwise.
-    static func escape(_ text: String) -> String {
+    public static func escape(_ text: String) -> String {
         let letters = Array(text)
         func isWord(_ letter: Character) -> Bool { letter.isLetter || letter.isNumber }
         var result = ""

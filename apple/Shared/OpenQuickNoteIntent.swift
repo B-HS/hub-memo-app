@@ -7,7 +7,7 @@ nonisolated struct OpenQuickNoteIntent: AppIntent {
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
-        #if !WIDGET
+        #if !EXTENSION
             AppLink.open(.quickNote)
         #endif
         return .result()
