@@ -28,7 +28,7 @@
 
         private static func article(_ id: Int, _ title: String, _ source: String, _ day: String) -> JSON {
             [
-                "id": .integer(id), "title": .string(title), "url": .string("https://example.com/\(id)"), "source": .string(source),
+                "id": .number(Double(id)), "title": .string(title), "url": .string("https://example.com/\(id)"), "sourceValue": .string(source),
                 "publishedAt": .string("\(day)T03:00:00.000Z"),
             ]
         }
