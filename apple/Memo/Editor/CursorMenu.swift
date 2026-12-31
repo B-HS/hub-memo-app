@@ -16,10 +16,13 @@ struct CursorChoice: Identifiable {
 }
 
 /// Which of the choices the keys are at.
-@Observable private final class ChoiceState {
+@Observable final class ChoiceState {
     var choices: [CursorChoice] = []
     var active = 0
     var isClosed = false
+
+    /// Goes on by one, and from an end to the other.
+    func step(_ step: Int) { if !choices.isEmpty { active = (active + step + choices.count) % choices.count } }
 }
 
 /// Shows the choices for what is being typed at the caret: blocks, tags, memos, days and what an address can become.
@@ -75,11 +78,10 @@ struct CursorMenu: View {
 
     private func take(_ key: ChoiceKey) -> Bool {
         guard editor.query != nil, !state.isClosed, !state.choices.isEmpty else { return false }
-        let count = state.choices.count
         switch key {
-        case .up: state.active = (state.active - 1 + count) % count
-        case .down: state.active = (state.active + 1) % count
-        case .take: choose(state.choices[min(state.active, count - 1)])
+        case .up: state.step(-1)
+        case .down: state.step(1)
+        case .take: choose(state.choices[min(state.active, state.choices.count - 1)])
         case .close:
             state.isClosed = true
             floating.hide(id)
@@ -187,7 +189,7 @@ struct CursorMenu: View {
 }
 
 /// The list of the choices. The focus stays in the text.
-private struct ChoiceBox: View {
+struct ChoiceBox: View {
     let state: ChoiceState
     let label: String
     let onChoose: (CursorChoice) -> Void

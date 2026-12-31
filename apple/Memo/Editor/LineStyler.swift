@@ -23,6 +23,10 @@ struct LineStates {
     /// Where the words of a search stand, by the name of the line.
     var matches: [String: [Match]] = [:]
 
+    /// What people talk about, and where the others on the page are, by the name of the line.
+    var talks: [String: [Talk]] = [:]
+    var company: [String: [Company]] = [:]
+
     struct Match: Equatable {
         var range: Range<Int>
         var isCurrent: Bool
@@ -147,6 +151,13 @@ struct LineStyler {
                 at: 0)
         }
 
+        for talk in states.talks[line.key] ?? [] where talk.range == nil {
+            let isSame = { (other: BodyLine?) in other.map { states.talks[$0.key]?.contains(talk) ?? false } ?? false }
+            let fill = Tone.signal.faded(talk.isActive ? 0.16 : 0.08)
+            look.boxes.insert(LineLook.Box(kind: .paint, left: 0, right: 0, fill: fill, top: isSame(above) ? nil : 0, bottom: isSame(below) ? nil : 0), at: 0)
+        }
+        look.cursors = (states.company[line.key] ?? []).filter { $0.cursor != nil }
+
         let isQuoted = line.path.contains { $0.kind == "blockquote" }
         switch line.kind {
         case "heading":
@@ -249,6 +260,14 @@ struct LineStyler {
             text.addAttribute(.kern, value: LineStates.Gap.width, range: NSRange(location: gap.at, length: 1))
         }
         if line.isCode { color(text, line) } else if !line.isObject { markDetected(text, line) }
+        for talk in states.talks[line.key] ?? [] {
+            guard let range = talk.range, range.upperBound < text.length else { continue }
+            text.addAttribute(.backgroundColor, value: Tone.signal.faded(talk.isActive ? 0.32 : 0.16).platform, range: NSRange(range))
+        }
+        for one in states.company[line.key] ?? [] {
+            guard let range = one.range, range.upperBound < text.length else { continue }
+            text.addAttribute(.backgroundColor, value: Tone.people[one.tone].faded(0.24).platform, range: NSRange(range))
+        }
         for match in states.matches[line.key] ?? [] where match.range.upperBound < text.length {
             text.addAttribute(.backgroundColor, value: (match.isCurrent ? Tone.signal : .signal.faded(0.24)).platform, range: NSRange(match.range))
             if match.isCurrent { text.addAttribute(.foregroundColor, value: Tone.onSignal.platform, range: NSRange(match.range)) }

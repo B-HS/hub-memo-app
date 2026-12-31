@@ -38,6 +38,8 @@ struct PinnedProperties: View {
                         HStack(spacing: 6) {
                             Icon(property.icon, size: 14)
                             Text(verbatim: property.name).text(.xxs).lineLimit(1)
+                            Spacer(minLength: 0)
+                            PropertyTalkButton(property: property, isHovered: true).frame(height: 14)
                         }
                         .foregroundStyle(.mutedInk)
                         .padding(.horizontal, 10)
@@ -80,9 +82,12 @@ struct RowProperties: View {
         VStack(spacing: 0) {
             Hairline()
             ForEach(shown) { property in
-                HStack(alignment: .top, spacing: 0) {
-                    name(property)
-                    RowPropertyValue(row: row, property: property, isEditable: isEditable, isLocked: isLocked)
+                Hovering { isHovered in
+                    HStack(alignment: .top, spacing: 0) {
+                        name(property)
+                        RowPropertyValue(row: row, property: property, isEditable: isEditable, isLocked: isLocked)
+                        PropertyTalkButton(property: property, isHovered: isHovered).padding(.top, Platform.isTouched ? 10 : 4)
+                    }
                 }
                 .background(alignment: .leading) { Hairline(isVertical: true).padding(.leading, nameWidth - 1) }
                 Hairline()
@@ -141,6 +146,7 @@ private struct RowPropertyValue: View {
     var isLarge = false
     @State private var isEditing = false
     @DatabaseTools private var tools
+    @Environment(\.people) private var people
     @Environment(\.openURL) private var openURL
     @Environment(\.words) private var words
 
@@ -209,8 +215,8 @@ private struct RowPropertyValue: View {
     private func press() {
         switch property.type {
         case .checkbox: tools.changeCell(row.stored, property, value?.isChecked == true ? nil : .checkbox(true))
-        case .person: tools.changeCell(row.stored, property, value == nil ? .person([tools.store.userId]) : nil)
-        default: if property.hasEditor { isEditing = true }
+        case .person where people.isEmpty: tools.changeCell(row.stored, property, value == nil ? .person([tools.store.userId]) : nil)
+        default: if property.hasEditor(among: people) { isEditing = true }
         }
     }
 

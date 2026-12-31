@@ -11,6 +11,8 @@ struct ValueText {
     let pages: PageMap
     let sources: SourceMap
     let userId: String
+    /// Everybody who sees the database, where the user is not alone with it.
+    var people: [MemoPerson] = []
 
     private var locale: Locale { words.language.locale }
     private var today: String { Day.today }
@@ -66,7 +68,15 @@ struct ValueText {
     }
 
     func page(_ id: String) -> String { pages[id].map(words.name(of:)) ?? words("database.unknownRow") }
-    func person(_ id: String) -> String { words(id == MemoPage.me || id == userId ? "database.me" : "database.somebody") }
+    func person(_ id: String) -> String {
+        if id == MemoPage.me || id == userId { return words("database.me") }
+        return people.first { $0.id == id }?.name ?? words("database.somebody")
+    }
+
+    /// The user, everybody else who sees the database, and those who have been chosen before.
+    func people(with chosen: [String]) -> [String] {
+        ([userId] + people.map(\.id) + chosen).reduce(into: []) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }
+    }
     func group(_ group: StatusGroup) -> String { words("database.statusGroup.\(group.rawValue)") }
     func checked(_ isChecked: Bool) -> String { words(isChecked ? "database.checked" : "database.unchecked") }
 
@@ -184,7 +194,8 @@ struct ValueText {
 /// Gives a view what it needs to write values.
 @propertyWrapper struct Texts: DynamicProperty {
     @Environment(MemoStore.self) private var store
+    @Environment(\.people) private var people
     @Environment(\.words) private var words
 
-    var wrappedValue: ValueText { ValueText(words: words, pages: store.pages, sources: store.sources, userId: store.userId) }
+    var wrappedValue: ValueText { ValueText(words: words, pages: store.pages, sources: store.sources, userId: store.userId, people: people) }
 }

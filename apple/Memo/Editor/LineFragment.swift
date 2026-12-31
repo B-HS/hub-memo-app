@@ -22,7 +22,8 @@ nonisolated final class LineFragment: NSTextLayoutFragment {
     override var renderingSurfaceBounds: CGRect {
         guard let look else { return super.renderingSurfaceBounds }
         let (top, bottom) = letters
-        let whole = CGRect(x: -layoutFragmentFrame.minX, y: top - look.before - 2, width: width, height: bottom - top + look.before + look.after + 4)
+        let label = look.cursors.contains { $0.name != nil } ? Self.labelHeight : 0
+        let whole = CGRect(x: -layoutFragmentFrame.minX, y: top - look.before - 2 - label, width: width, height: bottom - top + look.before + look.after + 4 + label)
         return super.renderingSurfaceBounds.union(whole)
     }
 
@@ -48,6 +49,7 @@ nonisolated final class LineFragment: NSTextLayoutFragment {
         #if os(macOS)
             inContext(context) { drawLabels(at: point) }
         #endif
+        if !look.cursors.isEmpty { inContext(context) { for cursor in look.cursors { drawCursor(cursor, at: point) } } }
     }
 
     #if os(macOS)
@@ -93,6 +95,25 @@ nonisolated final class LineFragment: NSTextLayoutFragment {
         #else
             UIRectFillUsingBlendMode(rect, .normal)
         #endif
+    }
+
+    // MARK: - The others
+
+    private static let labelHeight = 18.0
+
+    /// Draws the caret of somebody else, with their name over it for a while.
+    private func drawCursor(_ cursor: LineStates.Company, at point: CGPoint) {
+        guard let at = cursor.cursor, let line = textLineFragments.last(where: { $0.characterRange.location <= at }) else { return }
+        let bounds = line.typographicBounds
+        let left = point.x + bounds.minX + line.locationForCharacter(at: at).x - 1
+        let top = point.y + bounds.minY
+        let tone = Tone.people[cursor.tone]
+        fill(tone, CGRect(x: left, y: top, width: 2, height: bounds.height))
+        guard let name = cursor.name else { return }
+        let text = NSAttributedString(string: name, attributes: [.font: LineStyler.font(11, .medium, .sans), .foregroundColor: Tone.onPeople.platform])
+        let size = text.size()
+        fill(tone, CGRect(x: left, y: top - Self.labelHeight, width: size.width + 12, height: Self.labelHeight))
+        text.draw(at: CGPoint(x: left + 6, y: top - Self.labelHeight + (Self.labelHeight - size.height) / 2))
     }
 
     // MARK: - Boxes

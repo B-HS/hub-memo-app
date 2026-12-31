@@ -108,6 +108,10 @@ import SwiftUI
     let looks: DeviceLooks
     let smartLists: SmartLists
     let seen: SeenSources
+    let sharing: SharingRoom
+    let inbox: Inbox
+    /// What people say about the pages that were open.
+    @ObservationIgnored private var talks: [String: PageThreads] = [:]
     /// Rows whose parts do not show.
     private(set) var foldedRows: [String]
     let defaults: UserDefaults
@@ -120,11 +124,32 @@ import SwiftUI
         looks = DeviceLooks(defaults)
         smartLists = SmartLists(hub: hub)
         seen = SeenSources(store: store, hub: hub)
+        sharing = SharingRoom(hub: hub)
+        inbox = Inbox(hub: hub)
         foldedRows = defaults.stringArray(forKey: DeviceKey.foldedRows) ?? []
         openFolders = Set(defaults.stringArray(forKey: DeviceKey.openFolders) ?? [])
         recentPages = defaults.stringArray(forKey: DeviceKey.recentPages) ?? []
         keptPages = Set(defaults.stringArray(forKey: DeviceKey.keptPages) ?? [])
         store.readChosenIds = { [weak self] in self?.keptPages ?? [] }
+        store.onLiveEvent = { [weak self] in self?.hear($0) }
+    }
+
+    func threads(of pageId: String) -> PageThreads {
+        if let threads = talks[pageId] { return threads }
+        let threads = PageThreads(pageId: pageId, hub: hub)
+        talks[pageId] = threads
+        return threads
+    }
+
+    /// What somebody else has done, or the user on another device.
+    private func hear(_ event: LiveEvent) {
+        switch event {
+        case .thread(let pageId, let threadId):
+            guard let threads = talks[pageId] else { return }
+            Task { await threads.readAgain(threadId) }
+        case .notification: Task { await inbox.read(.inbox) }
+        default: break
+        }
     }
 
     func toggleFolder(_ id: String) { setFolder(id, isOpen: !openFolders.contains(id)) }

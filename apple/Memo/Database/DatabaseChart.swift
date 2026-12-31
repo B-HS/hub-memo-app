@@ -28,7 +28,6 @@ struct ChartDrawing {
         let tone: Tone
     }
 
-
     let label: String
     let chart: ChartLook
     let scale: ChartScale

@@ -41,9 +41,17 @@ extension MemoCommands {
         ]
     }
 
+    /// Whoever was invited to a page gives it up instead of deleting it.
     private func goingActions(_ page: MemoPage) -> [MenuAction] {
-        !page.isInvited && store.pages.canLeavePlace(page) ? [removeAction(page)] : []
+        if page.isInvited { return [MenuAction("leave", words("share.leave"), .logOut, isDestructive: true) { navigator.dialog = .leave(page) }] }
+        return store.pages.canLeavePlace(page) ? [removeAction(page)] : []
     }
+
+    private func shareActions(_ page: MemoPage) -> [MenuAction] {
+        page.isShareable ? [MenuAction("share", words("share.title"), .users) { navigator.dialog = .share(page, .people) }] : []
+    }
+
+    func publishAction(_ page: MemoPage) -> MenuAction { MenuAction("publish", words("publish"), .globe) { navigator.dialog = .share(page, .web) } }
 
     /// The three of the swipe. The first is short, since its cell is 56 points wide.
     func memoActions(_ page: MemoPage) -> [MenuAction] {
@@ -74,7 +82,7 @@ extension MemoCommands {
     func rowMenuActions(_ page: MemoPage) -> [MenuAction] {
         let actions = memoActions(page)
         return actions.filter { !$0.isDestructive } + copyActions(page) + (store.pages.canLeavePlace(page) ? [archiveAction(page)] : []) + [keepAction(page)]
-            + idActions(page) + actions.filter(\.isDestructive)
+            + shareActions(page) + idActions(page) + actions.filter(\.isDestructive)
     }
 
     private func readOnlyActions(_ page: MemoPage) -> [MenuAction] {
@@ -125,7 +133,7 @@ extension MemoCommands {
         let actions = rowMenuActions(page)
         // The hub knows neither the text nor versions of a locked memo.
         let more = page.isLocked
-            ? [] : historyActions(page, view) + readOnlyActions(page) + checkActions(page) + saveAsTemplateActions(page) + markdownActions(page)
+            ? [] : (page.isOwn ? [publishAction(page)] : []) + historyActions(page, view) + readOnlyActions(page) + checkActions(page) + saveAsTemplateActions(page) + markdownActions(page)
         return actions.filter { !$0.isDestructive } + more + actions.filter(\.isDestructive)
     }
 
@@ -156,6 +164,7 @@ extension MemoCommands {
         let canLeave = store.pages.canLeavePlace(folder)
         let convert = MenuAction("convert", words("database.convert"), .database) { navigator.dialog = .convertFolder(folder) }
         return actions + renameActions(folder) + (folder.isOwn ? [convert] : []) + (canLeave ? [moveAction(folder)] : []) + orderActions(folder) + copyActions(folder)
+            + shareActions(folder) + (folder.isOwn ? [publishAction(folder)] : [])
             + (canLeave ? [archiveAction(folder)] : []) + idActions(folder) + goingActions(folder)
     }
 
@@ -165,7 +174,7 @@ extension MemoCommands {
             toggleReadOnly(database)
         }
         return [favoriteAction(database)] + renameActions(database) + (canLeave ? [moveAction(database)] : []) + orderActions(database) + copyActions(database)
-            + (database.isEditable ? [lock] : []) + [keepAction(database)] + idActions(database) + (canLeave ? [archiveAction(database)] : [])
+            + shareActions(database) + (database.isEditable ? [lock] : []) + [keepAction(database)] + idActions(database) + (canLeave ? [archiveAction(database)] : [])
             + goingActions(database)
     }
 

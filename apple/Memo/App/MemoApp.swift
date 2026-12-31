@@ -79,6 +79,7 @@ private struct SessionView: View {
                 if let peek = Sample.peek { navigator.peek = peek }
             }
             .focusedSceneValue(navigator)
+            .task { await session.inbox.read(.inbox) }
             .onOpenURL { address in
                 hasBegun = true
                 guard let route = MemoRoute(address: address.absoluteString) else { return }
@@ -87,7 +88,9 @@ private struct SessionView: View {
             .onChange(of: store.isComplete || store.status == .failed, initial: true) { _, isKnown in if isKnown { begin() } }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
-                case .active: store.wake()
+                case .active:
+                    store.wake()
+                    Task { await session.inbox.read(.inbox) }
                 case .background: Background.finish { await store.hide() }
                 default: break
                 }

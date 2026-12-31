@@ -62,31 +62,65 @@ struct TextBox: View {
     }
 }
 
-/// Several lines to write into.
+/// Several lines to write into. It grows with its text up to `maxLines`.
 struct TextArea: View {
     let label: String
     @Binding var text: String
     var placeholder = ""
     var lines = 5
+    var maxLines = 12
     var hasError = false
+    var isAutoFocused = false
+    /// Where the caret is, for what follows it.
+    var selection: Binding<TextSelection?>?
     /// Runs when the user goes on to something else.
     var onLeave: () -> Void = {}
+    /// Sees each key before the text does.
+    var onKey: (KeyPress) -> KeyPress.Result = { _ in .ignored }
+    @State private var ownSelection: TextSelection?
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        TextField("", text: $text, prompt: Text(verbatim: placeholder).foregroundStyle(.mutedInk), axis: .vertical)
-            .textFieldStyle(.plain)
-            .text(.xs, lineHeight: 18)
+        field
             .foregroundStyle(.ink)
-            .lineLimit(lines...max(lines, 12))
             .focused($isFocused)
             .onChange(of: isFocused) { if !isFocused { onLeave() } }
+            .onKeyPress(phases: [.down, .repeat], action: onKey)
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(hasError ? Tone.destructive : isFocused ? .ring : .field) }
             .contentShape(.rect)
             .onTapGesture { isFocused = true }
+            .onAppear { if isAutoFocused { isFocused = true } }
             .accessibilityLabel(label)
+    }
+
+    private var range: ClosedRange<Int> { lines...max(lines, maxLines) }
+
+    @ViewBuilder private var field: some View {
+        #if os(macOS)
+            // A field of the Mac would end with the return key. This one takes it as a new line, and the hidden text gives it its height.
+            Text(verbatim: text.isEmpty || text.last?.isNewline == true ? text + " " : text)
+                .text(.xs, lineHeight: 18)
+                .lineLimit(range)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .hidden()
+                .overlay {
+                    TextEditor(text: $text, selection: selection ?? $ownSelection)
+                        .text(.xs, lineHeight: 18)
+                        .scrollContentBackground(.hidden)
+                        .scrollIndicators(.never)
+                        .padding(.horizontal, -5)
+                }
+                .overlay(alignment: .topLeading) {
+                    if text.isEmpty { Text(verbatim: placeholder).text(.xs, lineHeight: 18).foregroundStyle(.mutedInk).allowsHitTesting(false).accessibilityHidden(true) }
+                }
+        #else
+            TextField("", text: $text, selection: selection ?? $ownSelection, prompt: Text(verbatim: placeholder).foregroundStyle(.mutedInk), axis: .vertical)
+                .textFieldStyle(.plain)
+                .text(.xs, lineHeight: 18)
+                .lineLimit(range)
+        #endif
     }
 }
 

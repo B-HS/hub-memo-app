@@ -53,11 +53,17 @@ private struct DialogView: View {
                 title: words("rename"), label: words("folderName"), text: folder.title, confirmLabel: words("renameSubmit"), maxLength: Self.maxTitle
             ) { commands.rename(folder, $0) }
         case .move(let moved): MoveDialog(moved: moved)
-        case .moveIntoShared(let moved, let folder):
-            ConfirmDialog(
-                title: words("share.moveTitle"), description: words("share.moveSomebody", ["folder": .text(words.name(of: folder))]),
-                confirmLabel: words("move"), isDestructive: false
-            ) { commands.move(moved, into: folder.id) }
+        case .moveIntoShared(let moved, let folder): MoveIntoSharedDialog(moved: moved, folder: folder)
+        case .share(let page, let tab): ShareDialog(page: page, tab: tab)
+        case .acceptInvite(let invite):
+            let invited = words("share.invitedBy", ["name": .text(invite.from.name), "title": .text(invite.title.isEmpty ? words("nameless") : invite.title)])
+            AcceptDialog(description: "\(invited) \(words.rights(invite.role)). \(words("share.acceptDescription"))") { try await session.hub.acceptInvite(id: invite.id) }
+        case .acceptLink(let token):
+            AcceptDialog(
+                description: words(token == nil ? "share.acceptBroken" : "share.acceptDescription"),
+                accept: token.map { token in { try await session.hub.acceptInvite(token: token) } })
+        case .requestAccess(let pageId): RequestAccessDialog(pageId: pageId)
+        case .leave(let page): LeaveDialog(page: page)
         case .emptyTrash:
             ConfirmDialog(
                 title: words("trashEmptying"),
@@ -121,7 +127,7 @@ private struct DialogView: View {
         case .chartStyle(let viewId): if let view = store.views[viewId] { ChartStyleDialog(view: view) }
         case .addWidget(let viewId): if let view = store.views[viewId] { AddWidgetDialog(dashboard: view, store: store) }
         case .property(let sourceId, let propertyId, let viewId):
-            if let source = store.sources[sourceId] { PropertyDialog(source: source, property: source.property(propertyId), viewId: viewId, sources: store.sources) }
+            if let source = store.sources[sourceId] { PropertyDialog(source: source, property: source.property(propertyId), viewId: viewId, sources: store.sources).withPeople(of: store.pages[source.databaseId]) }
         case .pageLayout(let sourceId): if let source = store.sources[sourceId] { PageLayoutDialog(source: source) }
         case .rowLinks(let sourceId): if let source = store.sources[sourceId] { RowLinksDialog(source: source) }
         case .importCsv(let sourceId): if let source = store.sources[sourceId] { CsvDialog(source: source) }

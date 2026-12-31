@@ -91,6 +91,8 @@ protocol EditorView: AnyObject {
     @ObservationIgnored var isFollowing = false
     /// Colors the words that somebody looks for.
     @ObservationIgnored weak var finder: Finder?
+    /// Colors what people talk about, for the whole memo.
+    @ObservationIgnored private(set) lazy var marks = TextMarks(self)
     /// Whether the box for an address is open.
     var isLinking = false
     /// What the letters before the caret ask for.
@@ -200,6 +202,34 @@ protocol EditorView: AnyObject {
         changeCount += 1
         measureWidth()
         root.finder?.noteChange()
+        root.marks.noteChange()
+        root.marks.onCursorMove()
+    }
+
+    var talks: [String: [LineStates.Talk]] { states.talks }
+
+    func showMarks(_ talks: [String: [LineStates.Talk]], _ company: [String: [LineStates.Company]]) {
+        let (oldTalks, oldCompany) = (states.talks, states.company)
+        guard talks != oldTalks || company != oldCompany else { return }
+        (states.talks, states.company) = (talks, company)
+        applying {
+            for index in text.lines.indices {
+                let key = text.lines[index].key
+                if talks[key] != oldTalks[key] || company[key] != oldCompany[key] { restyle(index) }
+            }
+        }
+    }
+
+    /// Brings a line into sight, wherever it is folded, and leaves the caret.
+    func showWithin(_ key: String) {
+        var chain: [(editor: BodyEditor, key: String)] = [(self, key)]
+        while let block = chain[0].editor.block, let outer = block.editor { chain.insert((outer, block.key), at: 0) }
+        for (index, step) in chain.enumerated() {
+            step.editor.unfold(step.key)
+            if index + 1 < chain.count, let part = chain[index + 1].editor.part { step.editor.block(step.key).show(of: part) }
+        }
+        guard let outer = chain.first, let index = outer.editor.text.index(of: outer.key) else { return }
+        outer.editor.view?.showMiddle(of: outer.editor.text.range(of: index))
     }
 
     /// Colors the places where the words of a search stand.
@@ -845,6 +875,7 @@ protocol EditorView: AnyObject {
         }
         updateState()
         updateTyping()
+        root.marks.onCursorMove()
     }
 
     /// Where the caret goes when it comes into something that is folded.

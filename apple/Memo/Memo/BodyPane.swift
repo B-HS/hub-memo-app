@@ -15,7 +15,13 @@ struct BodyPane: View {
     @State private var editor: BodyEditor?
     @State private var isFinding = Sample.words != nil
     @State private var isLookOpen = Sample.showsLook
+    /// The others who have the memo open.
+    @State private var peers: [Peer] = []
+    @State private var bubbleId = UUID()
     @Commands private var commands
+    @Environment(Floating.self) private var floating
+    @Environment(\.people) private var people
+    @Environment(\.hasSidePane) private var hasSidePane
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -29,18 +35,111 @@ struct BodyPane: View {
 
     var body: some View {
         Group {
-            if let page { memo(page) } else { nothing }
+            if let page {
+                HStack(spacing: 0) {
+                    memo(page)
+                    if hasTalk, talk.isOpen, hasSidePane {
+                        Hairline(isVertical: true)
+                        CommentsPane(pageId: page.id).frame(width: SidePaneWidth.panel)
+                    }
+                }
+            } else {
+                nothing
+            }
         }
+        .withPeople(of: page)
+        .task(id: companyId) { await watchCompany() }
         .task(id: pageId) {
             guard let pageId else { return }
             session.noteOpening(of: pageId)
+            if hasTalk { if let threadId = openedThreadId { talk.open(threadId) } else { talk.close() } }
             memoBody = store.openBody(pageId)
         }
         .task(id: address) { await showPlace() }
         .onDisappear {
+            floating.hide(bubbleId)
+            if hasTalk, talk.marks === editor?.marks { talk.close() }
             editor?.close()
             if let memoBody { store.closeBody(memoBody) }
         }
+    }
+
+    // MARK: - Others
+
+    /// The conversation that the address of the window names.
+    private var openedThreadId: String? {
+        guard case .page(let place) = navigator.route, place.pageId == pageId || place.rowId == pageId else { return nil }
+        return place.threadId
+    }
+
+    private var talk: PageTalk { navigator.talk }
+    /// A memo over or beside another one has no room for what people say about it.
+    private var hasTalk: Bool { page != nil && (!isBeside || onClose != nil) }
+    private func canTalk(_ page: MemoPage) -> Bool { hasTalk && page.hasComments && page.allows(.commenter) }
+
+    /// The memo, while others may have it open too. The hub cannot tell who has a locked one.
+    private var companyId: String? {
+        guard let page, !page.isLocked, page.trashedAt == nil, store.pages.isShared(page) else { return nil }
+        return page.id
+    }
+
+    private func watchCompany() async {
+        guard let companyId else { return peers = [] }
+        let id = store.presence.join(companyId) { peers = $0 }
+        store.presence.setCursor(on: companyId) { [weak editor] in editor?.marks.cursor }
+        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+        store.presence.leave(companyId, id)
+    }
+
+    private var shownPeers: [ShownPeer] {
+        peers.map { peer in
+            let person = people.first { $0.id == peer.userId }
+            let name = peer.userId == session.account.id ? words("presence.me") : person?.name ?? words("presence.somebody")
+            return ShownPeer(peer: peer, name: name, image: person?.image)
+        }
+    }
+
+    private struct Marked: Equatable {
+        var threads: [MemoThread]
+        var activeId: String?
+        var draft: ThreadPlace?
+        var editor: ObjectIdentifier?
+    }
+
+    private func marked(_ page: MemoPage) -> Marked {
+        let isShown = hasTalk && talk.isOpen
+        return Marked(
+            threads: hasTalk && page.hasComments ? session.threads(of: page.id).open : [], activeId: isShown ? talk.activeId : nil, draft: isShown ? talk.draft : nil,
+            editor: editor.map(ObjectIdentifier.init))
+    }
+
+    private func connectMarks(_ page: MemoPage) {
+        guard let editor else { return }
+        let marks = editor.marks
+        if hasTalk { talk.marks = marks }
+        marks.canTalk = canTalk(page)
+        marks.onStart = { talk.start($0) }
+        marks.onOpen = { if hasTalk { talk.open($0) } }
+        let pageId = page.id
+        marks.onCursorMove = {
+            store.presence.move(on: pageId)
+            showBubble()
+        }
+        if companyId == pageId { store.presence.setCursor(on: pageId) { [weak editor] in editor?.marks.cursor } }
+        marks.show(shownPeers)
+    }
+
+    /// A button at the chosen text, for those who may talk about it but have no toolbar to change it.
+    private func showBubble() {
+        guard let editor, editor.marks.canTalk, !editor.isEditable, let range = editor.active.view.flatMap({ Range($0.chosen) }), !range.isEmpty,
+            let frame = editor.active.view?.frame(of: range)
+        else { return floating.hide(bubbleId) }
+        let place = editor.marks.place
+        let button = BoxButton(words("comment.add"), icon: .messageSquarePlus, look: .outline, size: .sm) {
+            floating.hide(bubbleId)
+            talk.start(place)
+        }
+        floating.show(FloatingItem(id: bubbleId, kind: .choices(anchor: frame), content: AnyView(button.background(.popover)), onDismiss: {}))
     }
 
     private struct Address: Equatable {
@@ -85,7 +184,9 @@ struct BodyPane: View {
                 } else if store.status == .loading || store.status == .ready && !store.isComplete {
                     RowSkeleton()
                 } else {
-                    EmptyBox(words("memoUnknownTitle"), description: words("memoUnknownDescription"), icon: .fileText)
+                    EmptyBox(words("memoUnknownTitle"), description: words("memoUnknownDescription"), icon: .fileText) {
+                        if let pageId { BoxButton(words("share.request"), icon: .userPlus, look: .outline) { navigator.dialog = .requestAccess(pageId: pageId) } }
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -121,6 +222,13 @@ struct BodyPane: View {
         .onChange(of: store.settings) { prepare(page) }
         .onChange(of: isDark(page)) { prepare(page) }
         .onChange(of: session.looks.scale(of: page)) { prepare(page) }
+        .onChange(of: marked(page), initial: true) { _, marked in
+            connectMarks(page)
+            editor?.marks.show(marked.threads, activeId: marked.activeId, draft: marked.draft)
+        }
+        .onChange(of: canTalk(page)) { connectMarks(page) }
+        .onChange(of: shownPeers) { _, shown in editor?.marks.show(shown) }
+        .task(id: hasTalk && page.hasComments) { if hasTalk, page.hasComments { await session.threads(of: page.id).read(.open) } }
         .onChange(of: ArtRoom.shared.arrivals) { editor?.refreshFormulas() }
         .background {
             if let editor { InlineHost(editor: editor).id(ObjectIdentifier(editor)) }
@@ -136,6 +244,11 @@ struct BodyPane: View {
             BarMenu(words("more"), .ellipsis) { MenuRows(actions: commands.trashActions(page).filter { $0.id != "restore" }) }
             BarButton(words("restore"), icon: .archiveRestore) { commands.restore(page) }
         } else {
+            PeerFaces(peers: shownPeers)
+            if hasTalk, page.hasComments {
+                let count = session.threads(of: page.id).open.count
+                BarIconButton(count == 0 ? words("comment.title") : "\(words("comment.title")) \(count)", .messageSquare, isActive: talk.isOpen, hasMark: count > 0) { talk.toggle() }
+            }
             if isBeside {
                 BarIconButton(words("database.openWhole"), .maximize2) { navigator.open(page.route()) }
             } else if page.kind == .page, !page.isLocked, page.isEditable, width != .phone {
@@ -154,6 +267,11 @@ struct BodyPane: View {
                         + actions(page))
             }
             .box(isPresented: $isLookOpen, alignsEnd: true) { PageLookForm(pageId: page.id, isEditable: page.isEditable && !page.isReadOnly) }
+            if !isBeside, page.isShareable, width != .phone {
+                BarButton(words(page.isPublished ? "published" : "share.title"), icon: page.isPublished ? .globe : .users) {
+                    navigator.dialog = .share(page, page.isPublished ? .web : .people)
+                }
+            }
             if isBeside { BarIconButton(words("close"), .x) { if let onClose { onClose() } else { navigator.peek = nil } } }
         }
     }
@@ -238,6 +356,7 @@ struct BodyPane: View {
         }
         .background(Tone.background)
         .environment(\.colorScheme, isDark(page) ? .dark : .light)
+        .environment(\.propertyTalk, hasTalk && page.hasComments ? PropertyTalk(threads: session.threads(of: page.id), talk: talk, canTalk: canTalk(page)) : nil)
     }
 
     /// Whether the memo is dark on this device, which can be chosen for each one.
@@ -297,6 +416,10 @@ struct BodyPane: View {
 
     private func title(_ page: MemoPage, canEdit: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            if page.trashedAt == nil {
+                PublicationNotice(page: page)
+                ShareNotice(page: page)
+            }
             if let icon = page.icon {
                 Button { navigator.dialog = .pageIcon(page) } label: {
                     PageIconView(icon: icon, size: 36).frame(width: 48, height: 48).contentShape(.rect)

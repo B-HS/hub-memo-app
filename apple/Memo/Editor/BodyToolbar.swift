@@ -106,6 +106,9 @@ struct BodyToolbar: View {
                         TextToolsButton(editor: editor)
                     }
                 }
+                if editor.root.marks.canTalk {
+                    BarIconButton("\(words("comment.add")) ⇧⌘M", .messageSquarePlus, line: .leading, width: 40) { editor.root.marks.startTalk() }
+                }
                 LinkButton(editor: editor, line: .leading, width: 40)
                 ForEach([InsertKind.file, .drawing], id: \.self) { kind in
                     BarIconButton(words("blockName.\(kind.rawValue)"), kind.icon, line: .leading, width: 40) { editor.root.insertRequest = kind }
@@ -149,6 +152,7 @@ struct BodyKeyboardBar: View {
                         TableButton(editor: editor, line: .leading, width: 48, place: .above)
                         LinkButton(editor: editor, line: .leading, width: 48, place: .above)
                         InsertButton(editor: editor)
+                        if editor.root.marks.canTalk { cell("comment.add", .messageSquarePlus) { editor.root.marks.startTalk() } }
                         TextToolsButton(editor: editor, line: .leading, width: 48, place: .above)
                         cell("outdent", .indentDecrease) { editor.indent(isDeeper: false) }.disabled(!state.canOutdent)
                         cell("indent", .indentIncrease) { editor.indent(isDeeper: true) }.disabled(!state.canIndent)

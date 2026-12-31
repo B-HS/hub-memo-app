@@ -194,6 +194,7 @@ private struct FloatingBox<Box: View>: ViewModifier {
     @State private var id = UUID()
     @State private var anchor = CGRect.zero
     @Environment(Floating.self) private var floating
+    @Environment(\.people) private var people
 
     func body(content: Content) -> some View {
         content
@@ -208,7 +209,7 @@ private struct FloatingBox<Box: View>: ViewModifier {
     private func show() {
         let item = FloatingItem(
             id: id, kind: .box(anchor: anchor, place: place, alignsEnd: alignsEnd),
-            content: AnyView(BoxFrame(content: box)), onDismiss: { isPresented = false })
+            content: AnyView(BoxFrame(content: box).environment(\.people, people)), onDismiss: { isPresented = false })
         floating.show(item)
     }
 }
@@ -229,6 +230,7 @@ private struct FloatingDialog<Item, Box: View>: ViewModifier {
 
     @State private var id = UUID()
     @Environment(Floating.self) private var floating
+    @Environment(\.people) private var people
 
     func body(content: Content) -> some View {
         content
@@ -236,7 +238,7 @@ private struct FloatingDialog<Item, Box: View>: ViewModifier {
                 guard !isMissing, let item else { return floating.hide(id) }
                 floating.show(
                     FloatingItem(
-                        id: id, kind: isDrawer ? .drawer : .dialog, content: AnyView(box(item)),
+                        id: id, kind: isDrawer ? .drawer : .dialog, content: AnyView(box(item).environment(\.people, people)),
                         onDismiss: { self.item = nil }))
             }
             .onDisappear { floating.hide(id) }

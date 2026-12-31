@@ -25,6 +25,12 @@ enum DialogRequest {
     /// `next` is where to go once it is removed.
     case removeVersion(MemoVersion, pageId: String, next: MemoRoute)
     case convertFolder(MemoPage)
+    case share(MemoPage, ShareTab)
+    case acceptInvite(ReceivedInvite)
+    /// Without a token the link was cut off.
+    case acceptLink(token: String?)
+    case requestAccess(pageId: String)
+    case leave(MemoPage)
     /// Without a property it makes a new one, which the view shows from the beginning.
     case property(sourceId: String, String?, viewId: String?)
     case renameView(MemoView, name: String)
@@ -56,6 +62,9 @@ struct SmartFolderDraft {
     private(set) var dialogNumber = 0
     /// The memo beside or over what is open. It goes when another screen opens.
     var peek: Peek?
+    /// What people say about the memo that is open.
+    let talk = PageTalk()
+    var isInboxOpen = false
 
     private static let maxPast = 100
 

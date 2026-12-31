@@ -25,6 +25,8 @@ nonisolated enum ShellWidth {
 
 extension EnvironmentValues {
     @Entry var shellWidth = ShellWidth.wide
+    /// Whether something can stand beside a memo. It lies over it otherwise.
+    @Entry var hasSidePane = true
 }
 
 /// The sidebar, the list and the memo side by side, or one of them on a phone.
@@ -38,6 +40,8 @@ struct MemoShell: View {
     @State private var isTightCollapsed = true
     /// Whether the list can stay when something stands beside the memo.
     @State private var hasRoomForAll = false
+    /// Whether a database can stay when a row and what is said about it are beside it.
+    @State private var hasRoomForRows = false
     @Commands private var commands
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -46,15 +50,35 @@ struct MemoShell: View {
     var body: some View {
         content
             .environment(\.shellWidth, width)
+            .environment(\.hasSidePane, hasSidePane)
             .onGeometryChange(for: ShellWidth.self) { ShellWidth($0.size.width) } action: { width = $0 }
             .onGeometryChange(for: Bool.self) { $0.size.width >= 1280 } action: { hasRoomForAll = $0 }
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 1536 } action: { hasRoomForRows = $0 }
             .onGeometryChange(for: Bool.self) { $0.size.width >= Peek.minWidth } action: { hasSidePane = $0 }
             .foregroundStyle(.ink)
             .modifier(PeekDialogs(page: hasPeekBeside ? nil : peeked, width: width))
             .modifier(MemoDialogs())
+            .modifier(TalkSheet(isWanted: !hasSidePane, width: width))
+            .onChange(of: navigator.route, initial: true) { old, new in handle(new, since: old) }
             .focusedSceneValue(\.memoCommands, commands)
             .navigationTitle(title)
     }
+
+    /// A link to a comment opens it, and one with an invite asks whether to take it.
+    private func handle(_ route: MemoRoute, since old: MemoRoute) {
+        if case .page(let place) = route, let threadId = place.threadId { navigator.talk.open(threadId) }
+        if route == .inbox {
+            navigator.isInboxOpen = true
+            navigator.replace(old == route || width == .phone ? .home : old)
+        }
+        if case .invite(let token) = route {
+            navigator.dialog = .acceptLink(token: token)
+            navigator.replace(old == route ? .home : old)
+        }
+    }
+
+    /// What people say stands beside the memo.
+    private var hasTalkBeside: Bool { navigator.talk.isOpen && hasSidePane }
 
     private var title: String {
         switch navigator.route {
@@ -126,11 +150,11 @@ struct MemoShell: View {
                         if navigator.route.isWholeScreen {
                             WholeScreen(route: navigator.route)
                         } else if let database {
-                            DatabaseColumns(open: database, view: view, hasSidePane: hasSidePane && !hasPeekBeside)
+                            DatabaseColumns(open: database, view: view, hasSidePane: hasSidePane && !hasPeekBeside, hasRoomForTalk: hasRoomForRows)
                         } else if let rowDatabaseRoute, history == nil {
                             BodyColumn(view: view, pageId: pageId, databaseRoute: rowDatabaseRoute)
                         } else {
-                            if width.hasList && !(hasPeekBeside && peeked != nil && !hasRoomForAll) || !hasBody {
+                            if width.hasList && !((hasPeekBeside && peeked != nil || hasTalkBeside && pageId != nil) && !hasRoomForAll) || !hasBody {
                                 ListColumn(view: view, selectedId: pageId, history: history, settings: settings)
                                     .frame(width: width.hasList ? Self.listWidth : nil)
                                 if width.hasList { Hairline(isVertical: true) }
@@ -185,17 +209,19 @@ private struct DatabaseColumns: View {
     let open: DatabasePlace
     let view: ListView
     let hasSidePane: Bool
+    var hasRoomForTalk = true
     @Environment(Navigator.self) private var navigator
 
     var body: some View {
-        if open.row == nil || hasSidePane { DatabasePane(database: open.page, place: open.place).id(open.page.id) }
+        let isTalkBeside = navigator.talk.isOpen && hasSidePane && open.row != nil
+        if open.row == nil || hasSidePane, !isTalkBeside || hasRoomForTalk { DatabasePane(database: open.page, place: open.place).id(open.page.id) }
         if let row = open.row {
             if hasSidePane {
                 HStack(spacing: 0) {
                     Hairline(isVertical: true)
                     BodyPane(view: view, pageId: row.id, isBeside: true, onClose: { navigator.goUp(to: open.route) }).id(row.id)
                 }
-                .frame(maxWidth: Peek.maxWidth)
+                .frame(maxWidth: isTalkBeside ? hasRoomForTalk ? Peek.maxWidth + SidePaneWidth.panel : .infinity : Peek.maxWidth)
             } else {
                 BodyPane(view: view, pageId: row.id, databaseRoute: open.route).id(row.id)
             }
@@ -337,7 +363,12 @@ private struct PhoneFolders: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageBar(words.brand, end: { BarIconButton(words("files"), .paperclip, width: 48) { navigator.open(.list(.files(kind: nil))) } })
+            PageBar(
+                words.brand,
+                end: {
+                    BarIconButton(words("files"), .paperclip, width: 48) { navigator.open(.list(.files(kind: nil))) }
+                    InboxButton()
+                })
             ThinScroll { SidebarNav() }
             Hairline()
             HStack(spacing: 0) {
@@ -377,6 +408,7 @@ private struct HeaderBar: View {
                 Hairline(isVertical: true)
                 Color.clear.contentShape(.rect).windowDrag()
                 BarButton(words("files"), icon: .paperclip, hasSelection: isInFiles) { navigator.open(.list(.files(kind: nil))) }
+                InboxButton()
             }
             .frame(height: BarHeight.bar - 1)
             Hairline()

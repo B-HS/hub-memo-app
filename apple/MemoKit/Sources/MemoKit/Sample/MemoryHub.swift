@@ -19,6 +19,10 @@
         var deleted: [(id: String, seq: Int)] = []
         private var listeners: [AsyncThrowingStream<LiveEvent, any Error>.Continuation] = []
 
+        private var company: [LiveEvent] = []
+
+        /// Lets others be on pages, which everybody who comes there hears of.
+        public func put(company: [LiveEvent]) { self.company = company }
         public func setAway(_ isAway: Bool) { self.isAway = isAway }
         public init() {}
 
@@ -245,12 +249,17 @@
         }
 
         nonisolated func listen(to pageIds: [String], clientId: String) -> AsyncThrowingStream<LiveEvent, any Error> {
-            AsyncThrowingStream { continuation in Task { await self.add(continuation) } }
+            AsyncThrowingStream { continuation in Task { await self.add(continuation, pageIds) } }
         }
 
-        private func add(_ continuation: AsyncThrowingStream<LiveEvent, any Error>.Continuation) {
+        func sendPresence(_ clientId: String, on pageId: String, _ state: Data?) async throws -> Int { 0 }
+
+        private func add(_ continuation: AsyncThrowingStream<LiveEvent, any Error>.Continuation, _ pageIds: [String]) {
             listeners.append(continuation)
             continuation.yield(.changed(seq: seq))
+            for case .presence(let userId, let clientId, let pageId, let state) in company where pageIds.contains(pageId) {
+                continuation.yield(.presence(userId: userId, clientId: clientId, pageId: pageId, state: state))
+            }
         }
     }
 #endif

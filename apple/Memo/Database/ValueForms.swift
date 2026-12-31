@@ -7,7 +7,9 @@ extension MemoProperty {
     var isTextEdited: Bool { isWritten && [.title, .text, .number, .url, .email, .phone].contains(type) }
 
     /// Whether a press opens something to change the value with. A checkbox changes at once, and so does a person where nobody else sees the database.
-    var hasEditor: Bool {
+    func hasEditor(among people: [MemoPerson]) -> Bool { hasEditor || type == .person && isWritten && !people.isEmpty }
+
+    private var hasEditor: Bool {
         isTextEdited || isWritten && [.select, .multiSelect, .status, .date, .files, .relation, .place, .verification].contains(type)
     }
 }
@@ -44,6 +46,7 @@ struct ValueForm: View {
             } onDone: {
                 dismiss()
             }
+        case .person: PersonPicker(label: property.name, chosenIds: value?.people ?? [], initialText: initialText) { ids in save(ids.isEmpty ? nil : .person(ids)) }
         case .verification: VerificationForm(value: value, onChange: save)
         case .files: FileListForm(rowId: rowId, ids: value?.files ?? []) { ids in save(ids.isEmpty ? nil : .files(ids)) }
         case .place: RowPlaceForm(place: { if case .place(let place)? = value { place } else { nil } }(), onSave: save)
@@ -198,6 +201,25 @@ struct RelationPicker: View {
         guard property.config["isSingle"].bool == true else { return onChange(isChosen ? chosenIds.filter { $0 != id } : chosenIds + [id]) }
         onChange(isChosen ? [] : [id])
         onDone()
+    }
+}
+
+/// Chooses people for a row. Somebody who no longer sees the database stays until they are taken out.
+struct PersonPicker: View {
+    private struct Choice: Identifiable { let id: String }
+
+    let label: String
+    let chosenIds: [String]
+    var initialText = ""
+    let onChange: ([String]) -> Void
+    @Texts private var texts
+
+    var body: some View {
+        SearchPicker(
+            label: label, texts: ("database.personSearch", "database.personSearch", "database.personSearch", "database.personNone"),
+            items: texts.people(with: chosenIds).map(Choice.init), name: { texts.person($0.id) }, chosenIds: chosenIds, initialText: initialText,
+            onToggle: { id in onChange(chosenIds.contains(id) ? chosenIds.filter { $0 != id } : chosenIds + [id]) }
+        ) { PersonChip(name: texts.person($0.id)) }
     }
 }
 

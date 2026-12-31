@@ -326,7 +326,12 @@
         override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard recognizer.delegate === self, recognizer is UITapGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
             let point = recognizer.location(in: self)
-            return marker(at: point) != nil || letter(at: point).map(editor.isPressed) ?? false
+            if marker(at: point) != nil { return true }
+            guard let place = letter(at: point) else { return false }
+            if editor.isPressed(place) { return true }
+            // The press moves the caret as well.
+            editor.openThread(at: place)
+            return false
         }
 
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { true }

@@ -47,6 +47,7 @@ struct DatabaseTable: View {
     @Environment(MemoSession.self) private var session
     @Environment(PlaneControl.self) private var plane
     @Environment(\.planeSize) private var planeSize
+    @Environment(\.people) private var people
     @Environment(\.words) private var words
 
     private var tools: DatabaseCommands { view.tools }
@@ -237,14 +238,14 @@ struct DatabaseTable: View {
         let value = page.value(of: property)
         switch property.type {
         case .checkbox: tools.changeCell(page, property, value == nil ? .checkbox(true) : nil)
-        case .person: tools.changeCell(page, property, value == nil ? .person([tools.store.userId]) : nil)
+        case .person where people.isEmpty: tools.changeCell(page, property, value == nil ? .person([tools.store.userId]) : nil)
         default: return false
         }
         return true
     }
 
     private func edit(_ cell: GridCell, _ text: String? = nil) {
-        guard !view.isReadOnly, let page = page(cell), let property = property(cell), property.hasEditor else { return }
+        guard !view.isReadOnly, let page = page(cell), let property = property(cell), property.hasEditor(among: people) else { return }
         range = GridRange(cell)
         if property.isTextEdited {
             writing = GridWriting(cell: cell, text: text ?? page.value(of: property)?.written ?? "")

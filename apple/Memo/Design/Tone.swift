@@ -142,6 +142,8 @@ nonisolated extension Tone {
         Tone(0x195CC7, 0x195CC7), Tone(0x067132, 0x067132), Tone(0x7F36BC, 0x7F36BC), Tone(0xBD1F44, 0xBD1F44), Tone(0x8C541F, 0x8C541F),
         Tone(0x006B79, 0x006B79),
     ]
+    /// Letters on the color of somebody.
+    static let onPeople = Tone(0xFFFFFF, 0xFFFFFF)
     static let clear = Tone(light: Paint(0, 0), dark: Paint(0, 0))
     static let shade = Tone(light: Paint(0, 0.55), dark: Paint(0, 0.55))
 }

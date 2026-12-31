@@ -291,9 +291,8 @@ struct FixedValueField: View {
             }
         case .person:
             let ids = value?.people ?? []
-            let known = (store.userId.isEmpty ? [] : [store.userId]) + ids.filter { $0 != store.userId }
             FlowLayout(spacing: 6, lineSpacing: 6) {
-                ForEach(known, id: \.self) { id in
+                ForEach(texts.people(with: ids), id: \.self) { id in
                     ChoiceBadge(text: texts.person(id), isChosen: ids.contains(id)) { onChange(.person(ids.contains(id) ? ids.filter { $0 != id } : ids + [id])) }
                 }
             }

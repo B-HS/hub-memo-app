@@ -27,6 +27,7 @@ enum Sample {
                 return .smartFolder(
                     nil, draft: SmartFolderDraft(name: "이번 주 집안일", filter: MemoFilter([.tag(.any, ["집"]), .within(.editedAt, .last(7, .day))])))
             case "quick": return .quickNote(QuickNote(text: "현관 전구 60W 하나"))
+            case "share", "publish": return pages.first { $0.0.id == SampleTalk.pageId }.map { .share($0.0, name == "share" ? .people : .web) }
             case "icon": return pages.first { $0.0.id == "book" }.map { .pageIcon($0.0) }
             default: return nil
             }
@@ -59,7 +60,11 @@ enum Sample {
                 account: account, hub: SampleHub.makeClient(), store: MemoStore(userId: account.id, sample: hub, folder: folder),
                 defaults: defaults)
             self.session = session
+            let pages = pages
+            let talked = pages.first { $0.0.id == SampleTalk.pageId }?.1
+            if let talked { SampleHub.added = SampleTalk.answers(talked) }
             Task {
+                if let talked { await hub.put(company: SampleTalk.company(talked)) }
                 for (id, info, content) in SampleFiles.make() { await hub.put(id, info, content: content) }
                 for (page, body) in pages {
                     if let body { await hub.put(page, body) } else { await hub.put(page) }
@@ -173,7 +178,7 @@ enum Sample {
                 (page("meetings", "회의", .folder, in: "work", at: "V"), nil),
                 (page("home", "집", .folder, at: "k", symbol: "house", color: .orange), nil),
                 (page("read", "읽을거리", .folder, at: "s", symbol: "book", color: .green), nil),
-                (page("release", "가을 업데이트 준비", in: "work", at: "V", hour: 0.4) { ($0.isPinned, $0.tags) = (true, ["업데이트", "할 일"]) }, release),
+                (page("release", "가을 업데이트 준비", in: "work", at: "V", hour: 0.4) { ($0.isPinned, $0.tags, $0.isShared) = (true, ["업데이트", "할 일"], true) }, release),
                 (page("blocks", "부엌 고치기", in: "home", at: "g", daysAgo: 12), blocks),
                 (page("garden", "베란다 텃밭", in: "home", at: "h", daysAgo: 3) { $0.tags = ["텃밭", "주말"] }, garden),
                 (page("study", "물리 공부", in: "read", at: "k", daysAgo: 5), study),

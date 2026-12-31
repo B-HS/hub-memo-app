@@ -16,13 +16,17 @@
 
         override func startLoading() {
             guard let url = request.url else { return }
-            let answer = Self.answers["\(request.httpMethod ?? "GET") \(url.path())"]
+            let name = "\(request.httpMethod ?? "GET") \(url.path())"
+            let answer = Self.added[name] ?? Self.answers[name]
             let body: JSON = answer.map { ["success": true, "data": $0] } ?? ["success": false, "error": ["code": "NOT_FOUND", "message": ""]]
             let response = HTTPURLResponse(url: url, statusCode: answer == nil ? 404 : 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])
             if let response { client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed) }
             client?.urlProtocol(self, didLoad: Data(body.text.utf8))
             client?.urlProtocolDidFinishLoading(self)
         }
+
+        /// What other parts of the sample answer. It is set before the first request.
+        nonisolated(unsafe) static var added: [String: JSON] = [:]
 
         /// A small picture as an address, which the app makes when it starts.
         nonisolated(unsafe) static var thumbnail: String?

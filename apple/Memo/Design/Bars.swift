@@ -62,12 +62,15 @@ struct BarButton: View {
     var isActive = false
     var hasSelection = false
     var isBusy = false
+    /// Says on the icon that there is something new.
+    var hasMark = false
     var minWidth: Double = 80
     let action: () -> Void
 
     init(
         _ label: String, icon: IconName? = nil, trailing: IconName? = nil, shortcut: String? = nil, look: Look = .plain, line: CellLine = .leading,
-        isActive: Bool = false, hasSelection: Bool = false, isBusy: Bool = false, minWidth: Double = 80, action: @escaping () -> Void
+        isActive: Bool = false, hasSelection: Bool = false, isBusy: Bool = false, hasMark: Bool = false, minWidth: Double = 80,
+        action: @escaping () -> Void
     ) {
         self.label = label
         self.icon = icon
@@ -78,6 +81,7 @@ struct BarButton: View {
         self.isActive = isActive
         self.hasSelection = hasSelection
         self.isBusy = isBusy
+        self.hasMark = hasMark
         self.minWidth = minWidth
         self.action = action
     }
@@ -101,7 +105,7 @@ struct BarButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if isBusy { Spinner() } else if let icon { Icon(icon, size: 14) }
+                if isBusy || icon != nil { BarIcon(icon: icon ?? .check, isBusy: isBusy, hasMark: hasMark) }
                 Text(verbatim: label).lineLimit(1)
                 if let trailing { Icon(trailing, size: 12) }
                 if let shortcut, !Platform.isTouched { KeyLabel(shortcut) }

@@ -54,6 +54,7 @@ extension BodyEditor {
         guard !text.lines.isEmpty, place < text.end else { return false }
         let index = text.index(at: place)
         let (line, at) = (text.lines[index], place - text.start(of: index))
+        openThread(at: place)
         guard !line.isObject, at < line.length else { return false }
         func tell(_ kind: PressedInline.Kind, _ range: Range<Int>) {
             let start = text.start(of: index)

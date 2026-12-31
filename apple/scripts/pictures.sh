@@ -59,6 +59,12 @@ if [ "$kind" = mac ]; then
     take mac-db-page light /app/p/row-books -size 1500x860
     take mac-db-memo light /app/p/move-memo -size 1360x1000
     take mac-tasks light /app/tasks -size 1360x860
+    take mac-talk light "/app/p/release?thread=slow" -size 1500x960
+    take mac-talk-dark dark "/app/p/release?thread=notice" -size 1360x960
+    take mac-share light /app/p/release -size 1360x860 -dialog share
+    take mac-publish light /app/p/release -size 1360x860 -dialog publish
+    take mac-inbox light /app/inbox -size 1360x860
+    take mac-shared light /app/shared -size 1360x860
 else
     take "$4-home" light /app
     take "$4-list" light /app/all
@@ -83,4 +89,7 @@ else
     take "$4-db-row" light /app/p/row-books
     take "$4-db-memo" light /app/p/move-memo
     take "$4-tasks" light /app/tasks
+    take "$4-talk" light "/app/p/release?thread=slow"
+    take "$4-inbox" light /app/inbox
+    take "$4-share" light /app/p/release -dialog share
 fi
