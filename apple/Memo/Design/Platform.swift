@@ -42,4 +42,32 @@ enum Clipboard {
             UIPasteboard.general.string = text
         #endif
     }
+
+    static var text: String? {
+        #if os(macOS)
+            NSPasteboard.general.string(forType: .string)
+        #else
+            UIPasteboard.general.string
+        #endif
+    }
+
+    /// What this app copies out of a text, with everything that plain letters lack.
+    private static let blocksType = "net.gumyo.memo.blocks"
+
+    static func copy(_ text: String, blocks: String) {
+        #if os(macOS)
+            copy(text)
+            NSPasteboard.general.setString(blocks, forType: NSPasteboard.PasteboardType(blocksType))
+        #else
+            UIPasteboard.general.items = [["public.utf8-plain-text": text, blocksType: Data(blocks.utf8)]]
+        #endif
+    }
+
+    static var blocks: String? {
+        #if os(macOS)
+            NSPasteboard.general.string(forType: NSPasteboard.PasteboardType(blocksType))
+        #else
+            UIPasteboard.general.data(forPasteboardType: blocksType).map { String(decoding: $0, as: UTF8.self) }
+        #endif
+    }
 }

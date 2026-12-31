@@ -118,6 +118,17 @@ extension PageMap {
         return byTitle.sorted(by: isNewer) + byText.sorted(by: isNewer)
     }
 
+    /// Memos by what they are called, for a word at the caret. Without a word the ones that were edited last come first.
+    public func called(_ text: String, limit: Int, except ownId: String, name: (MemoPage) -> String) -> [MemoPage] {
+        let words = text.lowercased().split(separator: " ")
+        let found = values.filter { page in
+            guard page.kind == .page, page.isListed, page.id != ownId else { return false }
+            let name = name(page).lowercased()
+            return words.allSatisfy { name.contains($0) }
+        }
+        return Array(found.sorted { $1.updatedAt.precedes($0.updatedAt) }.prefix(limit))
+    }
+
     private var rows: [MemoPage] { values.filter { $0.kind == .page && $0.sourceId != nil && $0.isListed } }
 
     /// Folders and databases by their name. Without words there are none.

@@ -59,6 +59,15 @@
         "allMemos": "All memos",
         "allTags": "All tags",
         "appDescription": "One place for memos, folders and checklists",
+        "appLogin": {
+            "title": "Sign in to the Memo app",
+            "description": "The Memo app uses the account that you are signed in to in this browser.",
+            "hint": "The Memo app opens with this account. To use another one, sign out and sign in again.",
+            "open": "Open the Memo app",
+            "failed": "The code that opens the app did not arrive. Check your connection and try again.",
+            "brokenTitle": "Start again in the app",
+            "brokenDescription": "The address lacks what the app sends along. Choose to sign in once more in the Memo app."
+        },
         "archive": "Archive",
         "archiveEmptyDescription": "Archive memos and folders to clear them from your lists without deleting them.",
         "archiveEmptyTitle": "Nothing in the archive",
@@ -156,6 +165,7 @@
         "blockMoveUp": "Move up",
         "blockName": {
             "blockquote": "Quote",
+            "articleQuote": "Quote from my bookmarks",
             "bookmark": "Bookmark",
             "bulletList": "List",
             "codeBlock": "Code",
@@ -1495,7 +1505,6 @@
             "accessGranted": "Your request for access was granted",
             "automation": "Automation {name}: {text}",
             "automationFailed": "An automation failed: {name}",
-            "webhook": "Turned off, because it could not be reached. Check its address.",
             "other": "Something is new"
         },
         "reminderComplete": "Done",
@@ -1521,7 +1530,6 @@
             "access_request": "Access request",
             "assigned": "Assigned to you",
             "automation": "Automation",
-            "webhook": "Webhook turned off",
             "test": "The test notification has arrived",
             "other": "Something new"
         },
@@ -3202,5 +3210,20 @@
         "themeDark": "Dark",
         "themeLight": "Light",
         "themeSystem": "System"
+    },
+    "articlePicker": {
+        "title": "Quote from my bookmarks",
+        "description": "Adds an article that you bookmarked in trend as a card.",
+        "search": "Find a bookmark",
+        "empty": "No bookmarked articles yet. Bookmark one in trend first.",
+        "none": "No bookmark matches.",
+        "failed": "The article could not be loaded. Check your connection and try again.",
+        "loadFailed": "The bookmarks could not be loaded",
+        "moreFailed": "More bookmarks could not be loaded",
+        "loadHint": "Check your connection and try again.",
+        "retry": "Try again",
+        "more": "Show more",
+        "loading": "Loading",
+        "end": "No more bookmarks"
     }
 }

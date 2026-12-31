@@ -353,6 +353,12 @@ public struct MemoStoreDelays: Sendable {
     /// Sends the waiting changes and reads what is new.
     public func sync() async { await sync(.everything) }
 
+    /// Sends what this device has written, for what only the hub can do.
+    public func sendEverything() async throws {
+        await sync()
+        if connection != .online { throw URLError(.notConnectedToInternet) }
+    }
+
     // MARK: - What the user does
 
     /// Changes pages at once, and sends the changes when the hub can be reached.

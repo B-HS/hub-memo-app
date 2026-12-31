@@ -19,6 +19,8 @@ protocol EditorView: AnyObject {
     func frame(of range: Range<Int>) -> CGRect?
     /// Puts the views of blocks where their lines are.
     func placeBlocks()
+    /// Takes a character that is being put together as it is.
+    func finishComposing()
     func takeFocus()
     func leaveFocus()
 }
@@ -47,6 +49,11 @@ protocol EditorView: AnyObject {
         /// The text has a checklist, or headings that can fold.
         var hasChecklist = false
         var hasHeadings = false
+        var canMoveUp = false
+        var canMoveDown = false
+        var columnCount = 0
+        /// The chosen lines can become a table.
+        var canMakeTable = false
     }
 
     let body: MemoBody
@@ -61,8 +68,21 @@ protocol EditorView: AnyObject {
     private var isOpenToEdits = true
     /// Counts the changes of the text, for what reads all of it.
     private(set) var changeCount = 0
+    /// What the user wants to put in that has to be chosen or made first.
+    var insertRequest: InsertKind?
+    /// The names of the blocks that go to another memo.
+    var moveRequest: [String]?
+    /// Ticked items go below the others, and a word after a `#` becomes a tag.
+    @ObservationIgnored var sortsChecked = false
+    @ObservationIgnored var detectsTags = true
     /// Whether the box for an address is open.
     var isLinking = false
+    /// What the letters before the caret ask for.
+    var query: CursorQuery?
+    /// Gives the choices at the caret a key before the text gets it. Returns whether they took it.
+    @ObservationIgnored var takeKey: ((ChoiceKey) -> Bool)?
+    /// The address that was pasted last, until something else is typed.
+    @ObservationIgnored var pasted: (key: String, at: Int, href: String)?
 
     @ObservationIgnored weak var view: (any EditorView)?
     @ObservationIgnored private(set) var text = BodyText()
@@ -290,6 +310,10 @@ protocol EditorView: AnyObject {
         applying { for index in text.lines.indices where keys.contains(text.lines[index].key) { restyle(index) } }
     }
 
+    /// How far from the left edge a line begins, without what stands before its letters.
+    func indent(of index: Int) -> Double { looks.look(of: index, in: text.lines).left }
+    func isHidden(_ index: Int) -> Bool { states.hidden.contains(text.lines[index].key) }
+
     private func applying(_ work: () -> Void) {
         isApplying = true
         view?.change(work)
@@ -384,6 +408,7 @@ protocol EditorView: AnyObject {
         if replacement.isEmpty {
             removeLetters(range)
         } else if replacement == "\n" {
+            if takeKey?(.take) == true { return false }
             breakLine(range)
         } else {
             insert(replacement, in: range)
@@ -450,7 +475,10 @@ protocol EditorView: AnyObject {
     /// Tells the core what the view has put in.
     func didChange() {
         guard !isApplying, let view else { return }
-        if view.isComposing { return body.setHeld(true) }
+        if view.isComposing {
+            readQuery()
+            return body.setHeld(true)
+        }
         readTyped()
         body.setHeld(false)
         updateState()
@@ -501,6 +529,7 @@ protocol EditorView: AnyObject {
         if applyLineRule(at: caret) { return }
         let index = text.index(at: caret)
         let line = text.lines[index]
+        if applyTagRule(at: caret, in: index) { return }
         guard !line.isCode, let typed = typed(before: caret, in: index), let rule = MarkRule.find(typed) else { return }
         guard !text.marks(at: caret).contains(where: { $0.kind == "code" }) else { return }
 
@@ -515,6 +544,21 @@ protocol EditorView: AnyObject {
         choose(place..<place)
         typingMarks = text.marks(at: place).filter { $0.kind != rule.kind }
         updateState()
+    }
+
+    /// Makes a tag of a word after a `#` when a space follows, unless the user wants none.
+    private func applyTagRule(at caret: Int, in index: Int) -> Bool {
+        let line = text.lines[index]
+        guard root.detectsTags, !line.isCode, let typed = typed(before: caret, in: index), typed.hasSuffix(" "),
+            let query = CursorQuery.read(String(typed.dropLast()), isParagraph: false), query.kind == .tag, TagName.isValid(query.text),
+            !text.marks(at: caret).contains(where: { $0.kind == "code" })
+        else { return false }
+        let start = UInt32(typed.utf16.count - 1 - query.length)
+        step {
+            perform { $0.replace(point: BodyPoint(key: line.key, at: start), removed: UInt32(query.length + 1), text: "", marks: []) }
+            insertAtom(["type": "tag", "attrs": ["name": .string(query.text)]])
+        }
+        return true
     }
 
     private func typed(before caret: Int, in index: Int) -> String? {
@@ -666,7 +710,7 @@ protocol EditorView: AnyObject {
     func toggleCheck() {
         guard let index = view.map({ text.index(at: $0.chosen.location) }), text.lines.indices.contains(index) else { return }
         guard let item = text.lines[index].path.last(where: { $0.list == "taskList" }) else { return }
-        check(item.key, !(item.values["checked"].bool ?? false))
+        press(item.key, !(item.values["checked"].bool ?? false))
     }
 
     /// What a press beside the letters of a line does. `x` counts from the left of the text, which is `width` wide.
@@ -676,7 +720,7 @@ protocol EditorView: AnyObject {
         if x > width - 24, line.isHeading, line.path.isEmpty, part == nil { return { self.toggleFold(line.key) } }
         guard x < look.left, x > look.left - 30, let key = look.markerKey else { return nil }
         switch look.marker {
-        case .checkbox(let isChecked) where isEditable: return { self.check(key, !isChecked) }
+        case .checkbox(let isChecked) where isEditable: return { self.press(key, !isChecked) }
         case .fold: return { self.toggleFold(key) }
         default: return nil
         }
@@ -754,9 +798,17 @@ protocol EditorView: AnyObject {
         next.style = readStyle(at: range)
         next.hasChecklist = text.lines.contains(where: \.isTask)
         next.hasHeadings = part == nil && text.lines.contains { $0.isHeading && $0.path.isEmpty }
+        if isEditable, !range.isEmpty || !next.isOnBlock || part == nil {
+            let group = text.group(at: range)
+            next.canMoveUp = text.neighbor(of: group, isDown: false) != nil
+            next.canMoveDown = text.neighbor(of: group, isDown: true) != nil
+            next.canMakeTable = canMakeTable
+            next.columnCount = columns?.block.parts.count ?? 0
+        }
         for (key, block) in blocks { block.isChosen = isFocused && indexes.contains { text.lines[$0].key == key && text.lines[$0].isObject } }
         view.setCaretHidden(next.isOnBlock && range.isEmpty)
         if next != state { state = next }
+        readQuery()
     }
 
     /// The marks that all chosen letters have.

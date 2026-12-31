@@ -128,6 +128,56 @@ import Testing
         #expect(typist.isTrue)
     }
 
+    @Test func blocksMoveAndAreCopied() async throws {
+        let typist = try await open([("paragraph", "가"), ("paragraph", "나"), ("paragraph", "다")])
+        typist.put(at: 3)
+        typist.editor.moveGroup(isDown: false)
+        #expect(typist.lines == ["paragraph 나", "paragraph 가", "paragraph 다"])
+        #expect(typist.view.chosen.location == 1)
+        typist.editor.duplicateGroup()
+        #expect(typist.lines == ["paragraph 나", "paragraph 나", "paragraph 가", "paragraph 다"])
+        typist.editor.undo()
+        #expect(typist.lines.count == 3)
+        #expect(typist.isTrue)
+    }
+
+    @Test func aSlashOpensTheBlocks() async throws {
+        let typist = try await open([("paragraph", "앞")])
+        typist.put(at: 1)
+        typist.pressReturn()
+        typist.view.takeFocus()
+        typist.type("/3단")
+        #expect(typist.editor.query == CursorQuery(.block, "3단", length: 3))
+        let command = try #require(BlockCommand.find("3단", isWithinShared: false).first)
+        typist.editor.answerQuery { command.run(typist.editor) }
+        #expect(typist.editor.text.lines[1].kind == "columnList")
+        #expect(typist.editor.block(typist.editor.text.lines[1].key).parts.count == 3)
+        typist.editor.undo()
+        #expect(typist.lines == ["paragraph 앞", "paragraph /3단"])
+        #expect(typist.isTrue)
+    }
+
+    @Test func lettersGetTheirLook() async throws {
+        let typist = try await open([("paragraph", "하나 둘")])
+        typist.put(at: 0, length: 2)
+        typist.editor.setLetters("color", "red")
+        typist.editor.setLetters("fontSize", "24px")
+        typist.editor.setLine("textAlign", "center")
+        #expect(typist.editor.state.style.ink == .red)
+        #expect(typist.editor.state.style.size == "24px")
+        #expect(typist.editor.state.style.align == "center")
+        typist.editor.clearStyle()
+        #expect(typist.editor.state.style == TextStyle())
+        #expect(typist.isTrue)
+    }
+
+    @Test func aTagIsMadeOfItsWord() async throws {
+        let typist = try await open()
+        typist.type("집 #할일 끝")
+        #expect(typist.editor.core.tags() == ["할일"])
+        #expect(typist.isTrue)
+    }
+
     @Test func whatIsFoldedTakesNoRoom() async throws {
         let typist = try await open([("heading2", "가"), ("paragraph", "나"), ("heading2", "다")])
         let whole = typist.textHeight

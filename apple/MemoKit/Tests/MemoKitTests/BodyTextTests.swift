@@ -100,3 +100,29 @@ struct BodyTextTests {
         #expect(text.group(at: 8..<11) == BodyUnit(lines: 4..<6, depth: 1))
     }
 }
+
+@Suite struct MarkdownSignsTests {
+    @Test(arguments: ["# 제목", "글\n- 하나", "1. 하나", "> 인용", "**굵게**", "`code`", "[집](https://a.b)", "| a | b |\n|---|---|", "---"]) func areFound(_ text: String) {
+        #expect(MarkdownSigns.isIn(text))
+    }
+
+    @Test(arguments: ["#태그 글", "그냥 글 - 그리고", "2 * 3 * 4", "3.5 점", "a_b_c"]) func otherTextStays(_ text: String) { #expect(!MarkdownSigns.isIn(text)) }
+}
+
+@Suite struct CursorQueryTests {
+    @Test(arguments: [
+        ("/", CursorQuery.Kind.block, "", 1), ("앞 /표", .block, "표", 2), ("#", .tag, "", 1), ("글 #할일/집", .tag, "할일/집", 5),
+        ("[[부엌 고", .page, "부엌 고", 6), ("글[[", .page, "", 2), (">>", .page, "", 2), ("글 @내일", .person, "내일", 3), ("@김 민", .person, "김 민", 4),
+    ]) func aSignOpensChoices(_ typed: String, _ kind: CursorQuery.Kind, _ text: String, _ length: Int) {
+        #expect(CursorQuery.read(typed, isParagraph: true) == CursorQuery(kind, text, length: length))
+    }
+
+    @Test(arguments: ["글/표", "/표 를", "a#b", "글>>", "메일@집", "[[끝]]", String(repeating: "가", count: 200) + "/"]) func otherLettersStay(_ typed: String) {
+        #expect(CursorQuery.read(typed, isParagraph: true) == nil)
+    }
+
+    @Test func onlyAParagraphTakesBlocks() {
+        #expect(CursorQuery.read("/표", isParagraph: false) == nil)
+        #expect(CursorQuery.read("#표", isParagraph: false)?.kind == .tag)
+    }
+}

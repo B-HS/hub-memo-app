@@ -156,6 +156,35 @@ struct BarIconButton: View {
     }
 }
 
+/// The face of a cell that opens a menu.
+struct BarIconFace: View {
+    let icon: IconName
+    var line = CellLine.leading
+    var isActive = false
+    var isOpen = false
+    var width = 40.0
+
+    init(_ icon: IconName, line: CellLine = .leading, isActive: Bool = false, isOpen: Bool = false, width: Double = 40) {
+        self.icon = icon
+        self.line = line
+        self.isActive = isActive
+        self.isOpen = isOpen
+        self.width = width
+    }
+
+    var body: some View {
+        Hovering { isHovered in
+            BarIcon(icon: icon)
+                .foregroundStyle(isActive ? Tone.background : isOpen || isHovered ? .ink : .mutedInk)
+                .frame(width: width)
+                .frame(maxHeight: .infinity)
+                .background(isActive ? Tone.ink.faded(isHovered ? 0.9 : 1) : isOpen ? .muted : isHovered ? .muted.faded(0.6) : .clear)
+                .contentShape(.rect)
+        }
+        .modifier(CellFrame(line: line))
+    }
+}
+
 private struct BarIcon: View {
     let icon: IconName
     var isBusy = false
@@ -187,19 +216,9 @@ struct BarMenu<Items: View>: View {
     }
 
     var body: some View {
-        BoxMenu(content: items) { isOpen in
-            Hovering { isHovered in
-                BarIcon(icon: icon)
-                    .foregroundStyle(isOpen || isHovered ? Tone.ink : .mutedInk)
-                    .frame(width: 40)
-                    .frame(maxHeight: .infinity)
-                    .background(isOpen ? .muted : isHovered ? .muted.faded(0.6) : Tone.clear)
-                    .contentShape(.rect)
-            }
-        }
+        BoxMenu(content: items) { BarIconFace(icon, line: line, isOpen: $0) }
         .accessibilityLabel(label)
         .help(label)
-        .modifier(CellFrame(line: line))
     }
 }
 

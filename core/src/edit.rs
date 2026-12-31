@@ -584,15 +584,68 @@ impl Draft {
         Some(Point::new(&first.key, at))
     }
 
-    /// Puts lines behind a line, in the first `depth` things that it lies in.
+    /// Puts lines behind a line, in the first `depth` things that it lies in. Items that come to a list of their kind become a part of it.
     pub fn insert_lines(&mut self, key: &str, depth: usize, added: Vec<Line>) -> Option<Point> {
         let index = self.find(key)?;
         let outer = self.lines[index].path.get(..depth)?.to_vec();
         let last = added.last()?;
         let caret = Point::new(&last.key, if last.is_text() { last.length() } else { 1 });
-        self.lines
-            .splice((index + 1)..=index, added.into_iter().map(|line| line.moved_into(&outer, 0)));
+        let list = self.lines[index].path.get(depth).and_then(|container| container.list.clone());
+        let mut added: Vec<_> = added.into_iter().map(|line| line.moved_into(&outer, 0)).collect();
+        if let Some(list) = list {
+            let containers = added.iter_mut().map_while(|line| line.path.get_mut(depth));
+            for own in containers.map_while(|container| container.list.as_mut().filter(|own| own.kind == list.kind)) {
+                *own = list.clone();
+            }
+        }
+        self.lines.splice((index + 1)..=index, added);
         Some(caret)
+    }
+
+    /// Writes blocks that were copied. The first one goes on in the line of the point if both are plain text, and the rest of that line comes
+    /// behind the last one.
+    pub fn paste(&mut self, point: &Point, mut added: Vec<Line>) -> Option<Point> {
+        let index = self.find(&point.key)?;
+        let line = &self.lines[index];
+        if &*line.kind == CODE {
+            let text: Vec<_> = added.iter().map(Line::text).collect();
+            return self.replace(point, 0, vec![Node::letters(&text.join("\n"), Vec::new())]);
+        }
+        let is_plain = |line: &Line| &*line.kind == PARAGRAPH && line.path.is_empty();
+        if line.is_text() && line.length() == 0 && !added.iter().all(is_plain) {
+            let depth = line.path.len();
+            if !line.is_item_head() && &*line.kind == PARAGRAPH {
+                let last = added.last()?.key.clone();
+                self.exchange_lines(&point.key, &point.key, depth, added)?;
+                return self.end_of(&last);
+            }
+            let list = line.path.last().and_then(|item| item.list.as_ref());
+            let first = added.first()?.path.first().and_then(|item| item.list.as_ref());
+            if list.zip(first).is_some_and(|(own, other)| own.kind == other.kind) && line.is_item_head() {
+                let caret = self.insert_lines(&point.key, depth - 1, added)?;
+                self.lines.remove(index);
+                return Some(caret);
+            }
+        }
+
+        let (outer, is_open) = (line.path.len(), line.is_text());
+        let mut point = point.clone();
+        if is_open && is_plain(added.first()?) {
+            point = self.replace(&point, 0, added.remove(0).letters)?;
+        }
+        let Some(last) = added.last().map(|line| line.key.clone()) else {
+            return Some(point);
+        };
+        if is_open && point.at < self.lines[index].length() {
+            self.split_plainly(&point)?;
+        }
+        self.insert_lines(&self.lines[index].key.clone(), outer, added)?;
+        self.end_of(&last)
+    }
+
+    fn end_of(&self, key: &str) -> Option<Point> {
+        let line = &self.lines[self.find(key)?];
+        Some(Point::new(key, if line.is_text() { line.length() } else { 1 }))
     }
 
     /// Moves lines before or behind another one, into the first `target_depth` things that this one lies in. What they lie in from `depth` on goes

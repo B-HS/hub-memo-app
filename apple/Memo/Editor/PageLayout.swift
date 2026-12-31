@@ -48,4 +48,15 @@ final class LineProvider: NSObject, NSTextLayoutManagerDelegate, NSTextContentSt
         let place = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
         return (place, Double(point.x))
     }
+
+    /// Where the line that begins at a place is in the text, and how high its first row is. `nil` for one that is not laid out or folded.
+    func frame(at place: Int, in view: TextView) -> (frame: CGRect, row: Double)? {
+        guard let manager = view.textLayoutManager, let content = manager.textContentManager,
+            let location = content.location(content.documentRange.location, offsetBy: place),
+            let fragment = manager.textLayoutFragment(for: location), fragment.rangeInElement.location.compare(location) == .orderedSame,
+            fragment.layoutFragmentFrame.height > 0
+        else { return nil }
+        let row = fragment.textLineFragments.first?.typographicBounds
+        return (fragment.layoutFragmentFrame, Double(row.map { $0.minY + $0.height } ?? fragment.layoutFragmentFrame.height))
+    }
 }

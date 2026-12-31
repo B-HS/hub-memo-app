@@ -42,6 +42,7 @@
             page.text.shortcuts = shortcuts
             page.text.setAccessibilityLabel(label)
             page.text.slots.surroundings.values = context.environment
+            page.setSurroundings(context.environment)
         }
     }
 
@@ -76,14 +77,74 @@
         private let head = NSHostingView(rootView: AnyView(EmptyView()))
         private var headView = AnyView(EmptyView())
         private var headHeight = 0.0
+        private let handle: BlockHandleState
+        private let handleView: NSHostingView<AnyView>
+        private let dropLine = NSView()
         private var observers: [any NSObjectProtocol] = []
 
         init(editor: BodyEditor) {
             self.editor = editor
             text = MemoTextView(editor: editor)
+            handle = BlockHandleState(editor: editor)
+            handleView = NSHostingView(rootView: AnyView(EmptyView()))
             super.init(frame: .zero)
             addSubview(head)
             addSubview(text)
+            addSubview(handleView)
+            addSubview(dropLine)
+            handleView.isHidden = true
+            dropLine.isHidden = true
+            dropLine.wantsLayer = true
+            handle.place = { [weak self] in self?.placeHandle($0) }
+            handle.drop = { [weak self] in self?.findDrop(near: $0) }
+            handle.showDrop = { [weak self] in self?.showDrop($0) }
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        }
+
+        func setSurroundings(_ values: EnvironmentValues) { handleView.rootView = AnyView(BlockHandle(state: handle).environment(\.self, values)) }
+
+        override func mouseMoved(with event: NSEvent) {
+            super.mouseMoved(with: event)
+            guard !handle.isBusy, editor.isEditable else { return }
+            let point = text.convert(event.locationInWindow, from: nil)
+            handle.show(text.lineIndex(at: point).map(editor.text.unit(at:)))
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            super.mouseExited(with: event)
+            if !handle.isBusy { handle.show(nil) }
+        }
+
+        private func placeHandle(_ unit: BodyUnit?) {
+            guard let unit, let place = text.frame(ofLine: unit.lines.lowerBound) else { return handleView.isHidden = true }
+            let isMarked = editor.text.lines[unit.lines.lowerBound].path.last.map { $0.list != nil || $0.kind == "details" } ?? false
+            let left = editor.indent(of: unit.lines.lowerBound) - (isMarked ? 48 : 24)
+            handleView.frame = CGRect(
+                x: text.frame.minX + left, y: text.frame.minY + place.frame.minY + (min(place.row, 36) - 24) / 2, width: 24, height: 24)
+            handleView.isHidden = false
+        }
+
+        /// The edge of a block that is nearest to a height in the window, as SwiftUI counts it.
+        private func findDrop(near height: Double) -> BlockHandleState.Drop? {
+            guard let content = window?.contentView else { return nil }
+            let y = Double(text.convert(CGPoint(x: 0, y: content.isFlipped ? height : content.bounds.height - height), from: content).y)
+            var best: (drop: BlockHandleState.Drop, distance: Double)?
+            for (index, unit) in editor.text.units.enumerated() where !editor.isHidden(index) {
+                guard let first = text.frame(ofLine: unit.lines.lowerBound) else { continue }
+                let last = unit.lines.reversed().lazy.compactMap { self.text.frame(ofLine: $0) }.first ?? first
+                for (isAfter, edge) in [(false, Double(first.frame.minY)), (true, Double(last.frame.maxY))] where abs(edge - y) < best?.distance ?? .infinity {
+                    best = (BlockHandleState.Drop(unit: unit, isAfter: isAfter, y: edge), abs(edge - y))
+                }
+            }
+            return best?.drop
+        }
+
+        private func showDrop(_ drop: BlockHandleState.Drop?) {
+            guard let drop else { return dropLine.isHidden = true }
+            let left = editor.indent(of: drop.unit.lines.lowerBound)
+            dropLine.frame = CGRect(x: text.frame.minX + left, y: text.frame.minY + drop.y, width: text.frame.width - left, height: 1)
+            effectiveAppearance.performAsCurrentDrawingAppearance { dropLine.layer?.backgroundColor = Tone.signal.platform.cgColor }
+            dropLine.isHidden = false
         }
 
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:)") }
@@ -221,6 +282,9 @@
             editor.setHeight(Double(textLayoutManager.usageBoundsForTextContainer.height))
         }
 
+        func lineIndex(at point: CGPoint) -> Int? { lines.line(at: point, in: self).map { editor.text.index(at: $0.place) } }
+        func frame(ofLine index: Int) -> (frame: CGRect, row: Double)? { lines.frame(at: editor.text.start(of: index), in: self) }
+
         // MARK: - Typing
 
         override func shouldChangeText(in range: NSRange, replacementString: String?) -> Bool {
@@ -269,35 +333,43 @@
         override func insertLineBreak(_ sender: Any?) { editor.breakSoftly() }
 
         override func keyDown(with event: NSEvent) {
-            if event.keyCode == 36, event.modifierFlags.contains(.shift), !hasMarkedText() { return editor.breakSoftly() }
+            let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            if flags.isEmpty, let key = Self.choiceKeys[event.keyCode], editor.takeKey?(key) == true { return }
+            if event.keyCode == 36, flags.contains(.shift), !hasMarkedText() { return editor.breakSoftly() }
+            if !flags.isEmpty, runShortcut(event) { return }
             super.keyDown(with: event)
         }
 
+        private static let choiceKeys: [UInt16: ChoiceKey] = [126: .up, 125: .down, 36: .take, 76: .take, 48: .take, 53: .close]
+
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
-            guard window?.firstResponder === self, editor.isEditable else { return super.performKeyEquivalent(with: event) }
+            window?.firstResponder === self && runShortcut(event) || super.performKeyEquivalent(with: event)
+        }
+
+        private func runShortcut(_ event: NSEvent) -> Bool {
+            guard editor.isEditable else { return false }
             var modifiers: EventModifiers = []
             if event.modifierFlags.contains(.command) { modifiers.insert(.command) }
             if event.modifierFlags.contains(.shift) { modifiers.insert(.shift) }
             if event.modifierFlags.contains(.option) { modifiers.insert(.option) }
+            if event.modifierFlags.contains(.control) { modifiers.insert(.control) }
             let letter = event.characters(byApplyingModifiers: [])?.lowercased()
-            guard let key = EditorKey.all(shortcuts).first(where: { $0.key == letter && $0.modifiers == modifiers }) else {
-                return super.performKeyEquivalent(with: event)
-            }
+            guard let key = EditorKey.all(shortcuts).first(where: { $0.key == letter && $0.modifiers == modifiers }) else { return false }
             key.run(editor)
             return true
         }
 
         // MARK: - The clipboard and undoing
 
-        override func copy(_ sender: Any?) { Clipboard.copy(editor.chosenText) }
+        override func copy(_ sender: Any?) { editor.copy() }
 
         override func cut(_ sender: Any?) {
             copy(sender)
             editor.cut()
         }
 
-        override func paste(_ sender: Any?) { if let text = NSPasteboard.general.string(forType: .string) { editor.insert(text) } }
-        override func pasteAsPlainText(_ sender: Any?) { paste(sender) }
+        override func paste(_ sender: Any?) { editor.paste() }
+        override func pasteAsPlainText(_ sender: Any?) { if let text = Clipboard.text { editor.insert(text) } }
         override var undoManager: UndoManager? { editor.undoManager }
         @objc func undo(_ sender: Any?) { editor.undo() }
         @objc func redo(_ sender: Any?) { editor.redo() }
@@ -388,6 +460,12 @@
             let most = max(0, (scroll.documentView?.frame.height ?? 0) - clip.bounds.height)
             clip.scroll(to: CGPoint(x: 0, y: min(most, max(0, clip.bounds.minY + top - 16))))
             scroll.reflectScrolledClipView(clip)
+        }
+
+        func finishComposing() {
+            guard hasMarkedText() else { return }
+            inputContext?.discardMarkedText()
+            unmarkText()
         }
 
         func takeFocus() { window?.makeFirstResponder(self) }

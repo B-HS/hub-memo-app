@@ -166,21 +166,35 @@
                 if key.modifiers.contains(.command) { flags.insert(.command) }
                 if key.modifiers.contains(.shift) { flags.insert(.shift) }
                 if key.modifiers.contains(.option) { flags.insert(.alternate) }
-                return UIKeyCommand(input: key.key, modifierFlags: flags, action: #selector(runKey))
+                if key.modifiers.contains(.control) { flags.insert(.control) }
+                return UIKeyCommand(input: Self.arrows[key.key] ?? key.key, modifierFlags: flags, action: #selector(runKey))
             }
             let own = [
                 UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(runKey)),
                 UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(runKey)),
                 UIKeyCommand(input: "\r", modifierFlags: .shift, action: #selector(runKey)),
             ]
-            for command in own { command.wantsPriorityOverSystemBehavior = true }
-            return editor.isEditable ? keys + own : []
+            let choosing = editor.query == nil ? [] : Self.choiceKeys.keys.map { UIKeyCommand(input: $0, modifierFlags: [], action: #selector(chooseByKey)) }
+            for command in own + choosing { command.wantsPriorityOverSystemBehavior = true }
+            return editor.isEditable ? choosing + keys + own : []
+        }
+
+        private static let arrows = [EditorKey.up: UIKeyCommand.inputUpArrow, EditorKey.down: UIKeyCommand.inputDownArrow]
+        private static let choiceKeys: [String: ChoiceKey] = [
+            UIKeyCommand.inputUpArrow: .up, UIKeyCommand.inputDownArrow: .down, UIKeyCommand.inputEscape: .close,
+        ]
+
+        @objc private func chooseByKey(_ command: UIKeyCommand) {
+            guard let key = command.input.flatMap({ Self.choiceKeys[$0] }), editor.takeKey?(key) != true, key != .close else { return }
+            let place = selectedTextRange.flatMap { position(from: $0.start, in: key == .up ? .up : .down, offset: 1) }
+            if let place { selectedTextRange = textRange(from: place, to: place) }
         }
 
         @objc private func runKey(_ command: UIKeyCommand) {
             let flags = command.modifierFlags
             if command.input == "\r", flags == .shift { return editor.breakSoftly() }
             if command.input == "\t" {
+                if flags.isEmpty, editor.takeKey?(.take) == true { return }
                 if !editor.state.isInItem, editor.block?.step(from: editor, by: flags == .shift ? -1 : 1) == true { return }
                 if editor.state.isInItem || flags == .shift { return editor.indent(isDeeper: flags != .shift) }
                 return editor.insert("\t")
@@ -189,19 +203,21 @@
             if flags.contains(.command) { modifiers.insert(.command) }
             if flags.contains(.shift) { modifiers.insert(.shift) }
             if flags.contains(.alternate) { modifiers.insert(.option) }
-            EditorKey.all(shortcuts).first { $0.key == command.input && $0.modifiers == modifiers }?.run(editor)
+            if flags.contains(.control) { modifiers.insert(.control) }
+            EditorKey.all(shortcuts).first { (Self.arrows[$0.key] ?? $0.key) == command.input && $0.modifiers == modifiers }?.run(editor)
         }
 
         // MARK: - The clipboard and undoing
 
-        override func copy(_ sender: Any?) { Clipboard.copy(editor.chosenText) }
+        override func copy(_ sender: Any?) { editor.copy() }
 
         override func cut(_ sender: Any?) {
             copy(sender)
             editor.cut()
         }
 
-        override func paste(_ sender: Any?) { if let text = UIPasteboard.general.string { editor.insert(text) } }
+        override func paste(_ sender: Any?) { editor.paste() }
+        override func pasteAndMatchStyle(_ sender: Any?) { if let text = Clipboard.text { editor.insert(text) } }
         override var undoManager: UndoManager? { editor.undoManager }
 
         // MARK: - Presses
@@ -271,6 +287,7 @@
             return convert(firstRect(for: letters), to: nil)
         }
 
+        func finishComposing() { if markedTextRange != nil { unmarkText() } }
         func takeFocus() { becomeFirstResponder() }
         func leaveFocus() { resignFirstResponder() }
     }

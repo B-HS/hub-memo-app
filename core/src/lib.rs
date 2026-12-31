@@ -3,13 +3,14 @@
 mod body;
 mod edit;
 mod line;
+mod markdown;
 mod node;
 mod rewrite;
 mod summary;
 
 pub use body::{
     Body, BodyChange, BodyContainer, BodyError, BodyLine, BodyMark, BodyPoint, BodyRun, BodySplice, body_schema_version, body_state_vector,
-    merge_body_updates,
+    merge_body_updates, read_markdown,
 };
 
 uniffi::setup_scaffolding!();

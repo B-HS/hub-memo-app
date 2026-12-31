@@ -178,3 +178,84 @@ fn looks_are_changed_in_one_step() {
     body.set_list_attributes(key.clone(), r#"{"style":"dash"}"#.to_owned());
     assert_eq!(body.lines()[0].path[0].list_attributes, r#"{"style":"dash"}"#);
 }
+
+#[test]
+fn a_copied_item_stays_in_its_list() {
+    let body = written(&["a", "b", "c"]);
+    let keys: Vec<_> = body.lines().iter().map(|line| line.key.clone()).collect();
+    body.set_list(keys[0].clone(), keys[1].clone(), Some("orderedList".to_owned()));
+    let item = body.blocks(keys[0].clone(), keys[0].clone(), 0);
+    body.insert_blocks(keys[0].clone(), 0, item).unwrap();
+    assert_eq!(shown(&body), ["-a", "-a", "-b", "c"]);
+    let places: Vec<_> = body.lines()[..3].iter().map(|line| line.path[0].place).collect();
+    assert_eq!(places, [0, 1, 2]);
+    body.exchange_blocks(keys[0].clone(), keys[1].clone(), 0, "[]".to_owned()).unwrap();
+    assert_eq!(shown(&body), ["c"]);
+    body.exchange_blocks(keys[2].clone(), keys[2].clone(), 0, "[]".to_owned()).unwrap();
+    assert_eq!(shown(&body), [""]);
+}
+
+#[test]
+fn markdown_becomes_blocks() {
+    let text = "# 제목\n\n글 **굵게** [집](https://example.com) [나쁨](javascript:a) #할일\n\n- 하나\n  - 둘\n- [x] 셋\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n> [기사](https://example.com/a \"bookmark\")\n>\n> 요약\n\n```rust\nlet a = 1;\n```\n\n---\n";
+    let blocks: Value = serde_json::from_str(&memo_core::read_markdown(text).unwrap()).unwrap();
+    let kinds: Vec<_> = blocks
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|block| block["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "heading",
+            "paragraph",
+            "bulletList",
+            "taskList",
+            "table",
+            "bookmark",
+            "codeBlock",
+            "horizontalRule"
+        ]
+    );
+    assert_eq!(blocks[5]["attrs"]["description"], "요약");
+    assert!(!blocks.to_string().contains("javascript"));
+    let body = Body::open(Vec::new()).unwrap();
+    let key = body.lines()[0].key.clone();
+    body.exchange_blocks(key.clone(), key, 0, blocks.to_string()).unwrap();
+    assert_eq!(body.tags(), ["할일"]);
+}
+
+#[test]
+fn copied_blocks_are_pasted() {
+    let body = written(&["abcd", "ef", "gh"]);
+    let keys: Vec<_> = body.lines().iter().map(|line| line.key.clone()).collect();
+    let at = |line: usize, at| BodyPoint {
+        key: keys[line].clone(),
+        at,
+    };
+    let letters = body.copy(at(0, 1), at(0, 3));
+    body.paste(at(1, 1), at(1, 1), letters).unwrap();
+    assert_eq!(shown(&body), ["abcd", "ebcf", "gh"]);
+
+    body.set_list(keys[0].clone(), keys[1].clone(), Some("bulletList".to_owned()));
+    let items = body.copy(at(0, 2), at(1, 4));
+    body.paste(at(2, 1), at(2, 1), items.clone()).unwrap();
+    assert_eq!(shown(&body), ["-abcd", "-ebcf", "g", "-cd", "-ebcf", "h"]);
+    body.undo();
+    body.paste(at(2, 0), at(2, 2), items.clone()).unwrap();
+    assert_eq!(shown(&body), ["-abcd", "-ebcf", "-cd", "-ebcf"]);
+    body.undo();
+    body.paste(at(1, 0), at(1, 4), items).unwrap();
+    assert_eq!(shown(&body), ["-abcd", "-cd", "-ebcf", "gh"]);
+
+    let body = written(&["", "z"]);
+    let first = BodyPoint {
+        key: body.lines()[0].key.clone(),
+        at: 0,
+    };
+    let markdown = memo_core::read_markdown("# a\n\nb").unwrap();
+    body.paste(first.clone(), first, markdown).unwrap();
+    assert_eq!(shown(&body), ["a", "b", "z"]);
+    assert_eq!(body.lines()[0].kind, "heading");
+}

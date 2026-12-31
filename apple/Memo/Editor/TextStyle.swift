@@ -226,45 +226,56 @@ private struct StyleBox: View {
         editor.view?.takeFocus()
     }
 
+    private typealias Choice = (value: String?, face: SegmentFace)
+
+    private var fonts: [Choice] {
+        var choices: [Choice] = [(nil, .text(words("style.default")))]
+        for font in TextStyle.fonts { choices.append((font, .text(words("style.fonts.\(font)")))) }
+        return choices
+    }
+
+    private var sizes: [Choice] {
+        let sizes: [String?] = TextStyle.sizes.prefix(2) + [nil] + TextStyle.sizes.dropFirst(2)
+        return sizes.map { size in (size, .code(size.map { String($0.dropLast(2)) } ?? "14")) }
+    }
+
+    private var aligns: [Choice] {
+        let icons: [IconName] = [.alignLeft, .alignCenter, .alignRight, .alignJustify]
+        let names: [String?] = [nil] + TextStyle.aligns
+        return zip(names, icons).map { name, icon in (name, .icon(icon, words("style.aligns.\(name ?? "none")"))) }
+    }
+
+    private var directions: [Choice] {
+        [
+            (nil, .text(words("style.directions.none"))), ("ltr", .icon(.pilcrowRight, words("style.directions.ltr"))),
+            ("rtl", .icon(.pilcrowLeft, words("style.directions.rtl"))),
+        ]
+    }
+
+    private func signs(of list: String) -> [Choice] {
+        let isNumbered = list == "orderedList"
+        var choices: [Choice] = [(nil, .text(words(isNumbered ? "style.lists.number" : "style.lists.square")))]
+        for style in isNumbered ? TextStyle.numberStyles : TextStyle.bulletStyles { choices.append((style, .text(words("style.lists.\(style)")))) }
+        return choices
+    }
+
     private var fields: some View {
         let style = editor.state.style
         return VStack(alignment: .leading, spacing: 16) {
             ColorRow(label: words("style.ink"), noneLabel: words("style.default"), value: style.ink) { editor.setLetters("color", $0?.rawValue) }
             ColorRow(label: words("format.highlight"), noneLabel: words("style.none"), value: style.marker) { editor.setMarker($0) }
             ColorRow(label: words("style.paint"), noneLabel: words("style.none"), value: style.paint) { editor.setPaint($0) }
-            field(
-                "style.font", style.font, [(nil, .text(words("style.default")))] + TextStyle.fonts.map { ($0, .text(words("style.fonts.\($0)"))) }
-            ) { editor.setLetters("fontFamily", $0) }
-            field(
-                "style.size", style.size,
-                (TextStyle.sizes.prefix(2) + [nil] + TextStyle.sizes.dropFirst(2)).map { ($0, .code($0.map { String($0.dropLast(2)) } ?? "14")) }
-            ) { editor.setLetters("fontSize", $0) }
-            field(
-                "style.align", style.align,
-                zip([nil] + TextStyle.aligns, [IconName.alignLeft, .alignCenter, .alignRight, .alignJustify]).map { value, icon in
-                    (value, .icon(icon, words("style.aligns.\(value ?? "none")")))
-                }
-            ) { editor.setLine("textAlign", $0) }
-            field(
-                "style.direction", style.direction,
-                [
-                    (nil, .text(words("style.directions.none"))), ("ltr", .icon(.pilcrowRight, words("style.directions.ltr"))),
-                    ("rtl", .icon(.pilcrowLeft, words("style.directions.rtl"))),
-                ]
-            ) { editor.setLine("dir", $0) }
-            if let list = style.list {
-                field(
-                    "style.list", style.listStyle,
-                    [(nil, .text(words(list == "orderedList" ? "style.lists.number" : "style.lists.square")))]
-                        + (list == "orderedList" ? TextStyle.numberStyles : TextStyle.bulletStyles).map { ($0, .text(words("style.lists.\($0)"))) }
-                ) { editor.setListStyle($0) }
-            }
+            field("style.font", style.font, fonts) { editor.setLetters("fontFamily", $0) }
+            field("style.size", style.size, sizes) { editor.setLetters("fontSize", $0) }
+            field("style.align", style.align, aligns) { editor.setLine("textAlign", $0) }
+            field("style.direction", style.direction, directions) { editor.setLine("dir", $0) }
+            if let list = style.list { field("style.list", style.listStyle, signs(of: list)) { editor.setListStyle($0) } }
         }
         .padding(12)
     }
 
     private func field(
-        _ key: String, _ value: String?, _ options: [(value: String?, face: SegmentFace)], onChange: @escaping (String?) -> Void
+        _ key: String, _ value: String?, _ options: [Choice], onChange: @escaping (String?) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: words(key)).text(.xs, .medium).foregroundStyle(.ink)

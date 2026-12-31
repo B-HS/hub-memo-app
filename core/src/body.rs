@@ -369,6 +369,60 @@ impl Body {
         Value::Array(build(&lines).iter().map(Node::to_json).collect()).to_string()
     }
 
+    /// The blocks between two places, as a JSON array for `paste`. Of the first and the last line only what lies between is there.
+    pub fn copy(&self, from: BodyPoint, to: BodyPoint) -> String {
+        let state = lock(&self.state);
+        let find = |key: &str| state.lines.iter().position(|line| line.key == key);
+        let (Some(start), Some(end)) = (find(&from.key), find(&to.key)) else {
+            return "[]".to_owned();
+        };
+        let mut lines = state.lines[start..(end + 1).max(start)].to_vec();
+        if let Some(last) = lines.last_mut().filter(|line| line.is_text()) {
+            let (before, _) = last.split_letters(to.at as usize);
+            last.set_letters(before);
+        }
+        let is_single = lines.len() == 1;
+        if let Some(first) = lines.first_mut().filter(|line| line.is_text()) {
+            let (_, after) = first.split_letters(from.at as usize);
+            if is_single && &*first.kind != crate::line::CODE {
+                *first = Line::paragraph(first.key.clone(), Vec::new());
+            }
+            first.set_letters(after);
+        }
+        if !is_single && to.at == 0 && lines.last().is_some_and(Line::is_text) {
+            lines.pop();
+        }
+        let Some(first) = lines.first() else { return "[]".to_owned() };
+        let mut depth = first
+            .path
+            .iter()
+            .enumerate()
+            .take_while(|(depth, container)| {
+                let is_there = |line: &Line| line.path.get(*depth).is_some_and(|other| other.key == container.key);
+                lines.iter().all(is_there)
+            })
+            .count();
+        // An item goes with its text.
+        if depth > 0 && first.is_item_head() && depth == first.path.len() {
+            depth -= 1;
+        }
+        let lines: Vec<_> = lines.into_iter().map(|line| line.moved_into(&[], depth)).collect();
+        Value::Array(build(&lines).iter().map(Node::to_json).collect()).to_string()
+    }
+
+    /// Puts copied blocks, a JSON array, in the place of what lies between two places. They get new names.
+    pub fn paste(&self, from: BodyPoint, to: BodyPoint, blocks: String) -> Result<BodyChange, BodyError> {
+        let lines = read_lines(&blocks, true)?;
+        Ok(lock(&self.state).change(true, |draft| {
+            let point = if from == to {
+                from.into()
+            } else {
+                draft.remove(&from.into(), &to.into())?
+            };
+            draft.paste(&point, lines)
+        }))
+    }
+
     /// Puts blocks, a JSON array, in the place of some lines.
     pub fn exchange_blocks(&self, from: String, to: String, depth: u32, blocks: String) -> Result<BodyChange, BodyError> {
         let lines = read_lines(&blocks, false)?;
@@ -439,6 +493,13 @@ impl Body {
 #[uniffi::export]
 pub fn body_schema_version() -> u32 {
     SCHEMA_VERSION
+}
+
+/// The blocks that a Markdown text describes, as a JSON array. `None` when they lie too deep in each other.
+#[uniffi::export]
+pub fn read_markdown(text: &str) -> Option<String> {
+    let blocks = crate::markdown::parse(text).ok()?;
+    Some(blocks.iter().map(Node::to_json).collect::<Value>().to_string())
 }
 
 /// Puts several updates of one body together.

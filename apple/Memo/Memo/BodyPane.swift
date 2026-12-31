@@ -80,6 +80,13 @@ struct BodyPane: View {
         .onChange(of: memoBody?.status, initial: true) { prepare(page) }
         .onChange(of: canEdit, initial: true) { editor?.isEditable = canEdit }
         .onChange(of: page.style, initial: true) { prepare(page) }
+        .onChange(of: store.settings) { prepare(page) }
+        .background {
+            if canEdit, let editor {
+                CursorMenu(editor: editor.active, page: page).id(ObjectIdentifier(editor.active))
+                InsertHost(editor: editor, page: page).id(ObjectIdentifier(editor))
+            }
+        }
     }
 
     @ViewBuilder private func bar(_ page: MemoPage, isTrashed: Bool) -> some View {
@@ -120,6 +127,10 @@ struct BodyPane: View {
             editor?.close()
             editor = nil
             return
+        }
+        defer {
+            editor?.sortsChecked = store.settings.sortsCheckedItems
+            editor?.detectsTags = store.settings.detectsTags
         }
         if let editor, editor.body === memoBody { editor.styler = styler(page) } else {
             editor?.close()

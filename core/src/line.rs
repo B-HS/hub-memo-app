@@ -119,6 +119,14 @@ impl Line {
         }
     }
 
+    /// The letters alone.
+    pub fn text(&self) -> String {
+        self.letters
+            .iter()
+            .map(|part| if &*part.kind == "hardBreak" { "\n" } else { &*part.text })
+            .collect()
+    }
+
     pub fn is_text(&self) -> bool {
         self.object.is_none()
     }
