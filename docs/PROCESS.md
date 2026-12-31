@@ -20,8 +20,6 @@
 - [ ] 실제 기기에서 확인
 - [ ] GitHub 의 결제나 사용량 한도. 이 때문에 검사가 시작되지 않는다
 
-알려진 작은 문제: iPhone 에 외장 키보드를 연결하면 메모에서 찾기의 `⌘F` 가 시스템의 찾기 메뉴와 겹친다. `CommandGroup(replacing: .textEditing)` 과 `buildMenu` 에서 `.find` 를 빼는 것으로는 없어지지 않았다.
-
 ## 앱
 
 결정과 구조는 [memory/app.md](./memory/app.md) 에 있다.

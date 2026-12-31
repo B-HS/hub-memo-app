@@ -8,6 +8,13 @@ struct MemoMenus: SwiftUI.Commands {
     @FocusedValue(\.find) private var find
     @Environment(\.openWindow) private var openWindow
 
+    #if os(macOS)
+        private static let findKeys: EventModifiers = .command
+    #else
+        /// The system has its own search on Command F there.
+        private static let findKeys: EventModifiers = [.command, .shift]
+    #endif
+
     var body: some SwiftUI.Commands {
         CommandGroup(replacing: .newItem) {
             Button(name("createMemo")) { commands?.openNewMemo() }.keyboardShortcut("n", modifiers: .option).disabled(commands == nil)
@@ -20,7 +27,7 @@ struct MemoMenus: SwiftUI.Commands {
                 Button(name("app.newWindow")) { openWindow(id: "memo") }.keyboardShortcut("n")
             #endif
         }
-        CommandGroup(after: .textEditing) { Button(name("find.open")) { find?() }.keyboardShortcut("f").disabled(find == nil) }
+        CommandGroup(after: .textEditing) { Button(name("find.open")) { find?() }.keyboardShortcut("f", modifiers: Self.findKeys).disabled(find == nil) }
         #if os(macOS)
             CommandGroup(replacing: .appSettings) {
                 Button(name("app.settings")) { navigator?.open(.settings(nil, webhookId: nil)) }.keyboardShortcut(",").disabled(navigator == nil)
