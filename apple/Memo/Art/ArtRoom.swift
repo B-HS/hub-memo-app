@@ -221,6 +221,7 @@ struct DiagramView: View {
     @State private var isFailed = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.slotWidth) private var room
+    @Environment(\.isOnPaper) private var isOnPaper
     @Environment(\.words) private var words
 
     var body: some View {
@@ -229,8 +230,9 @@ struct DiagramView: View {
             let request = ArtRequest.diagram(code, isDark: scheme == .dark)
             VStack(spacing: 8) {
                 if let shown = ArtRoom.shared.find(request) ?? art {
+                    let share = isOnPaper ? min(1, (room - 26) / max(shown.size.width, 1)) : 1
                     WideContent(room: room - 26) {
-                        Image(platform: shown.image).resizable().frame(width: shown.size.width, height: shown.size.height)
+                        Image(platform: shown.image).resizable().frame(width: shown.size.width * share, height: shown.size.height * share)
                             .accessibilityElement().accessibilityLabel(words("code.diagram"))
                     }
                 } else if !isFailed {

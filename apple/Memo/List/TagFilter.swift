@@ -10,7 +10,9 @@ struct TagFilter: View {
     @Environment(MemoStore.self) private var store
     @Environment(\.words) private var words
 
-    var body: some View {
+    var body: some View { if !store.pages.tags.isEmpty { choices } }
+
+    private var choices: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 BoundedScroll(96) {

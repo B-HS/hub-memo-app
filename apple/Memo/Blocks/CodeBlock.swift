@@ -5,6 +5,7 @@ import SwiftUI
 struct CodeHead: View {
     let model: BlockModel
     @Environment(Toasts.self) private var toasts
+    @Environment(\.isOnPaper) private var isOnPaper
     @Environment(\.words) private var words
 
     var body: some View {
@@ -41,7 +42,7 @@ struct CodeHead: View {
                     Text(verbatim: name).text(.xxs).foregroundStyle(.mutedInk).padding(.horizontal, 12)
                 }
                 Spacer(minLength: 0)
-                if isDrawn {
+                if isDrawn, !isOnPaper {
                     let isHidden = model.isCodeHidden
                     BarButton(words(isHidden ? "code.show" : "code.hide"), line: .none, minWidth: 0) { model.editor?.toggleCode(model.key) }
                 }
@@ -50,9 +51,11 @@ struct CodeHead: View {
                     BarIconButton(words("code.wrap"), .textWrap, line: .none, hasMark: isWrapped, width: 28) { model.set(["isWrapped": isWrapped ? .null : true]) }
                     BarIconButton(words("fileCaptionWrite"), .captions, line: .none, width: 28) { model.isCaptionOpen = true }
                 }
-                BarIconButton(words("code.copy"), .copy, line: .none, width: 28) {
-                    Clipboard.copy(model.text)
-                    toasts.show(words("code.copied"))
+                if !isOnPaper {
+                    BarIconButton(words("code.copy"), .copy, line: .none, width: 28) {
+                        Clipboard.copy(model.text)
+                        toasts.show(words("code.copied"))
+                    }
                 }
             }
             .frame(height: 27)

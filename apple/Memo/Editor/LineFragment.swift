@@ -8,6 +8,9 @@ nonisolated final class LineFragment: NSTextLayoutFragment {
         return text.attribute(.lineLook, at: 0, effectiveRange: nil) as? LineLook
     }
 
+    /// Paper keeps pictures only as they are, and cannot color them.
+    var isOnPaper = false
+
     private var width: Double { Double(textLayoutManager?.textContainer?.size.width ?? layoutFragmentFrame.width) }
 
     /// Where the letters are, without the spaces above and below. The place where the last line of a text would go on does not count.
@@ -144,6 +147,9 @@ nonisolated final class LineFragment: NSTextLayoutFragment {
     private func draw(_ icon: IconName, _ tone: Tone, _ rect: CGRect) {
         #if os(macOS)
             guard let image = NSImage(named: icon.rawValue) else { return }
+            if isOnPaper {
+                return image.painted(tone.platform, rect.size).draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            }
             NSImage(size: rect.size, flipped: true) { frame in
                 image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                 tone.platform.setFill()

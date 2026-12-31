@@ -10,7 +10,7 @@ public enum SortField: String, Codable, CaseIterable, Sendable {
     case editedAt, createdAt, title
 }
 
-public enum SortDirection: String, Codable, Sendable {
+public enum SortDirection: String, Codable, Sendable, CaseIterable {
     case asc, desc
 }
 

@@ -165,13 +165,13 @@ enum Sample {
                 (page("meetings", "회의", .folder, in: "work", at: "V"), nil),
                 (page("home", "집", .folder, at: "k", symbol: "house", color: .orange), nil),
                 (page("read", "읽을거리", .folder, at: "s", symbol: "book", color: .green), nil),
-                (page("release", "가을 업데이트 준비", in: "work", at: "V", hour: 0.4) { $0.isPinned = true }, release),
+                (page("release", "가을 업데이트 준비", in: "work", at: "V", hour: 0.4) { ($0.isPinned, $0.tags) = (true, ["업데이트", "할 일"]) }, release),
                 (page("blocks", "부엌 고치기", in: "home", at: "g", daysAgo: 12), blocks),
-                (page("garden", "베란다 텃밭", in: "home", at: "h", daysAgo: 3), garden),
+                (page("garden", "베란다 텃밭", in: "home", at: "h", daysAgo: 3) { $0.tags = ["텃밭", "주말"] }, garden),
                 (page("study", "물리 공부", in: "read", at: "k", daysAgo: 5), study),
                 (page("weekly", "주간 회의", in: "meetings", at: "V", hour: 2), makeBody([("heading2", "오늘 정한 것"), ("bulletList", "검색 결과를 두 줄로 보여 준다"), ("bulletList", "다음 회의는 목요일 오후 3시")])),
-                (page("trip", "제주 여행", in: "home", at: "V", hour: 5) { $0.favoritePosition = "V" }, makeBody([("paragraph", "비행기는 금요일 오전 9시 20분."), ("taskList!", "숙소 예약"), ("taskList", "렌터카 예약"), ("taskList", "우산 챙기기")])),
-                (page("groceries", "장보기", in: "home", at: "k", daysAgo: 1), makeBody([("taskList", "우유"), ("taskList", "달걀 한 판"), ("taskList!", "대파")])),
+                (page("trip", "제주 여행", in: "home", at: "V", hour: 5) { ($0.favoritePosition, $0.tags) = ("V", ["여행", "할 일"]) }, makeBody([("paragraph", "비행기는 금요일 오전 9시 20분."), ("taskList!", "숙소 예약"), ("taskList", "렌터카 예약"), ("taskList", "우산 챙기기")])),
+                (page("groceries", "장보기", in: "home", at: "k", daysAgo: 1) { $0.tags = ["할 일", "주말"] }, makeBody([("taskList", "우유"), ("taskList", "달걀 한 판"), ("taskList!", "대파")])),
                 (page("coffee", "원두 기록", in: "home", at: "s", daysAgo: 2), makeBody([("paragraph", "에티오피아 예가체프, 15g에 물 240g. 2분 40초. 산미가 또렷하고 끝이 깔끔하다.")])),
                 (page("book", "책에서 옮긴 문장", in: "read", at: "V", daysAgo: 4) {
                     $0.icon = .emoji("📖")

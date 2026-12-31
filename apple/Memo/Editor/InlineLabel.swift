@@ -35,7 +35,8 @@ nonisolated final class InlineLabel: NSTextAttachment {
 
     private static func drawBell(in rect: CGRect) {
         #if os(macOS)
-            NSImage(named: "bell")?.tinted(Tone.ink.platform).draw(in: rect)
+            NSImage(named: "bell")?.painted(Tone.ink.platform, rect.size)
+                .draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         #else
             UIImage(named: "bell")?.withTintColor(Tone.ink.platform, renderingMode: .alwaysOriginal).draw(in: rect)
         #endif
@@ -70,9 +71,9 @@ nonisolated final class InlineLabel: NSTextAttachment {
     override func image(
         for bounds: CGRect, attributes: [NSAttributedString.Key: Any], location: any NSTextLocation, textContainer: NSTextContainer?
     ) -> PlatformImage? {
+        if let art { return art.image }
         let text = text
-        let draw = { [isBoxed, padding, hasBell, art] (rect: CGRect) in
-            if let art { return art.draw(in: rect) }
+        let draw = { [isBoxed, padding, hasBell] (rect: CGRect) in
             if isBoxed {
                 Tone.muted.platform.setFill()
                 PlatformPath.rounded(rect, 2).fill()
@@ -113,13 +114,22 @@ nonisolated enum PlatformPath {
 
 #if os(macOS)
     extension NSImage {
-        nonisolated func tinted(_ color: NSColor) -> NSImage {
-            NSImage(size: size, flipped: false) { rect in
-                self.draw(in: rect)
-                color.set()
-                rect.fill(using: .sourceAtop)
-                return true
-            }
+        /// The shape in one color, as dots that any drawing can take.
+        nonisolated func painted(_ color: NSColor, _ size: CGSize) -> NSImage {
+            let image = NSImage(size: size)
+            let dots = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(size.width * 4), pixelsHigh: Int(size.height * 4), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            guard let dots else { return image }
+            dots.size = size
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: dots)
+            draw(in: CGRect(origin: .zero, size: size))
+            color.set()
+            CGRect(origin: .zero, size: size).fill(using: .sourceIn)
+            NSGraphicsContext.restoreGraphicsState()
+            image.addRepresentation(dots)
+            return image
         }
     }
 #endif

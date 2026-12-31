@@ -246,29 +246,24 @@ import Testing
 
     #if os(iOS)
         /// The text of a cell begins where its view does.
+        /// The letters in a block stand where its own text begins, and not above it.
         @Test func aCellStandsAtItsTop() async throws {
             let body = Sample.makeBody([("paragraph", "표")])
             let key = try #require(body.lines().first?.key)
             let table = "[\(body.blocks(from: key, to: key, depth: 0).dropFirst().dropLast()), {\"type\":\"syncedBlock\",\"attrs\":{\"id\":\"s\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"글\"}]}]}]"
             _ = try body.exchangeBlocks(from: key, to: key, depth: 0, blocks: table)
-            let memo = MemoBody(viewing: body, of: "test")
-            let part = try #require(body.openShared(id: "s"))
-            let editor = BodyEditor(body: memo, part: part, styler: LineStyler())
-            let view = MemoTextView(editor: editor)
-            view.isScrollEnabled = false
-            view.textContainerInset = .zero
-            editor.view = view
-            editor.showEverything()
-            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
-            window.addSubview(view)
-            window.isHidden = false
-            view.frame = CGRect(x: 20, y: 40, width: 200, height: 24)
-            view.layoutIfNeeded()
-            try await Task.sleep(for: .milliseconds(200))
-            view.layoutIfNeeded()
-            let caret = view.caretRect(for: view.beginningOfDocument)
-            let frames = view.subviews.map { "\(type(of: $0)) \($0.frame) \($0.bounds.origin)" }
-            #expect(view.bounds.origin == .zero && abs(caret.midY - 12) < 3, "\(view.bounds) \(view.contentOffset) \(view.contentSize) \(caret) \(editor.height) \(frames)")
+            let typist = try await Typist(body: body)
+            self.typist = typist
+            try await typist.settle()
+            let part = try #require(typist.view.firstPart)
+            let window = try #require(part.window)
+            let place = part.convert(part.bounds, to: window)
+            let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+            let rows = picture.darkRows(in: place.insetBy(dx: 0, dy: -12))
+            let tree = part.value(forKey: "recursiveDescription") as? String ?? ""
+            #expect(
+                rows.first.map { Double($0) >= place.minY + 3 } == true && rows.last.map { Double($0) <= place.maxY } == true,
+                "\(rows.first ?? -1)...\(rows.last ?? -1) in \(place), \(part.contentOffset) \(part.adjustedContentInset) \(part.safeAreaInsets) \(part.layer.bounds)\n\(tree)")
         }
     #endif
 }
@@ -377,3 +372,31 @@ import Testing
     #endif
     func finishComposing() { view.unmarkText() }
 }
+
+#if os(iOS)
+    extension UIView {
+        /// The first text of a block inside of this one.
+        fileprivate var firstPart: MemoTextView? {
+            for view in subviews { if let found = view as? MemoTextView ?? view.firstPart { return found } }
+            return nil
+        }
+    }
+
+    extension UIImage {
+        /// The rows that have letters, in points.
+        fileprivate func darkRows(in rect: CGRect) -> [Int] {
+            let (width, height) = (Int(size.width), Int(size.height))
+            var pixels = [UInt8](repeating: 255, count: width * height)
+            pixels.withUnsafeMutableBytes { bytes in
+                guard let image = cgImage,
+                    let context = CGContext(
+                        data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                        bitmapInfo: CGImageAlphaInfo.none.rawValue)
+                else { return }
+                context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            }
+            let columns = max(0, Int(rect.minX) + 2)..<min(width, Int(rect.maxX) - 2)
+            return (max(0, Int(rect.minY))..<min(height, Int(rect.maxY))).filter { row in columns.contains { pixels[row * width + $0] < 110 } }
+        }
+    }
+#endif

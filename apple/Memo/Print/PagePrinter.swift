@@ -61,7 +61,7 @@ final class PagePrinter {
     /// The memo as a PDF.
     func draw(_ body: MemoBody, titled title: String, styler: LineStyler, values: EnvironmentValues) async -> Data {
         var values = values
-        values.colorScheme = .light
+        (values.colorScheme, values.isOnPaper) = (.light, true)
         let room = open(BodyEditor(body: body, styler: styler, isUnfolded: true), values)
         defer { room.close() }
         await settle(room)
@@ -189,6 +189,7 @@ final class PagePrinter {
         manager.enumerateTextLayoutFragments(from: manager.documentRange.location, options: [.ensuresLayout]) { fragment in
             let frame = fragment.layoutFragmentFrame
             if Double(frame.maxY) > part.top, Double(frame.minY) < part.bottom {
+                (fragment as? LineFragment)?.isOnPaper = true
                 fragment.draw(at: CGPoint(x: left + frame.minX, y: top + frame.minY - part.top), in: context)
             }
             return Double(frame.minY) < part.bottom

@@ -307,7 +307,7 @@ private struct HeaderBar: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                if isCollapsed, !SidebarColumn.canHoldToggle { SidebarToggle(isCollapsed: $isCollapsed).padding(.horizontal, 4) }
+                if isCollapsed, !SidebarColumn.canHoldToggle { SidebarToggle(isCollapsed: $isCollapsed).padding(.leading, SidebarColumn.buttonsBesideRail).padding(.trailing, 4) }
                 BarIconButton(words("app.back"), .chevronLeft, line: .none) { navigator.goBack() }.disabled(navigator.past.isEmpty)
                 BarIconButton(words("app.forward"), .chevronRight, line: .none) { navigator.goForward() }.disabled(navigator.future.isEmpty)
                 Hairline(isVertical: true)
@@ -369,13 +369,17 @@ private struct SidebarColumn: View {
     #endif
     /// The buttons of the window leave no room for another one over the narrow sidebar.
     static let canHoldToggle = windowButtons == 0
+    /// How far the buttons of the window reach over the bar beside the narrow sidebar.
+    static let buttonsBesideRail = windowButtons - railWidth
 
     @Binding var isCollapsed: Bool
     @AppStorage(DeviceKey.sidebarWidth) private var storedWidth = Self.standardWidth
     @State private var dragStart: Double?
     @Environment(\.words) private var words
 
-    private var shownWidth: Double { (isCollapsed ? max(Self.railWidth, Self.windowButtons) : storedWidth) - 1 }
+    /// The bar beside the narrow sidebar goes on over it, below the buttons of the window.
+    private var hasBar: Bool { isCollapsed && !Self.canHoldToggle }
+    private var shownWidth: Double { (isCollapsed ? Self.railWidth : storedWidth) - 1 }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -400,8 +404,9 @@ private struct SidebarColumn: View {
                 SidebarFooter(isCollapsed: isCollapsed)
             }
             .frame(width: shownWidth)
-            Hairline(isVertical: true).overlay { if !isCollapsed { handle } }
+            Hairline(isVertical: true).overlay { if !isCollapsed { handle } }.padding(.top, hasBar ? BarHeight.bar - 1 : 0)
         }
+        .background(alignment: .top) { if hasBar { Rectangle().fill(.card).frame(height: BarHeight.bar - 1) } }
         .background { Rectangle().fill(.sidebar).ignoresSafeArea() }
         .animation(dragStart == nil ? .easeOut(duration: 0.18) : nil, value: isCollapsed)
     }

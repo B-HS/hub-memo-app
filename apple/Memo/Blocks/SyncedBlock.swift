@@ -20,6 +20,7 @@ private struct SyncedFrame<Name: View, Content: View>: View {
     let actions: [MenuAction]
     @ViewBuilder let name: () -> Name
     @ViewBuilder let content: () -> Content
+    @Environment(\.isOnPaper) private var isOnPaper
     @Environment(\.words) private var words
 
     var body: some View {
@@ -28,7 +29,7 @@ private struct SyncedFrame<Name: View, Content: View>: View {
                 Icon(.repeat2, size: 12)
                 name()
                 Spacer(minLength: 0)
-                if !actions.isEmpty {
+                if !actions.isEmpty, !isOnPaper {
                     BoxMenu {
                         MenuRows(actions: actions)
                     } label: { _ in

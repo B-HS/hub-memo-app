@@ -75,10 +75,10 @@ struct ColorRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: label).text(.xs, .medium).foregroundStyle(.ink)
-            HStack(spacing: 4) {
+            HStack(spacing: 0) {
                 swatch(nil, noneLabel)
                 ForEach(OptionColor.allCases, id: \.self) { color in
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 0).frame(maxWidth: 12)
                     swatch(color, words("database.color.\(color.rawValue)"))
                 }
             }

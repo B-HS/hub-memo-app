@@ -19,6 +19,8 @@ import SwiftUI
 extension EnvironmentValues {
     /// How wide the place is that a block has in its text.
     @Entry var slotWidth = 600.0
+    /// Whether a block is drawn for paper, where nothing can be pressed or scrolled.
+    @Entry var isOnPaper = false
 }
 
 private struct SlotRoot: View {

@@ -84,7 +84,7 @@ struct VersionPane: View {
                         ? words("versionCompared", ["time": .text(Self.brief(earlier?.createdAt ?? "", beside: version.createdAt))]) : words.name(of: version)
                 )
                 .text(.xs, .semibold).foregroundStyle(.ink).lineLimit(1)
-                if isCompared, let comparison { Text(verbatim: changes(comparison)).text(.xxs).foregroundStyle(.mutedInk).lineLimit(1) }
+                if isCompared, !isNarrow, let comparison { Text(verbatim: changes(comparison)).text(.xxs).foregroundStyle(.mutedInk).lineLimit(1) }
                 Spacer(minLength: 0)
                 if isNarrow { switches(history, comparison) }
             }

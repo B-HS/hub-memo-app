@@ -50,7 +50,7 @@ struct ArticlePicker: View {
     }
 
     private func detail(of article: TrendArticle) -> String {
-        [article.source, article.publishedAt.flatMap(Moment.read)?.formatted(date: .abbreviated, time: .omitted) ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        [article.source, article.publishedAt.flatMap(Moment.read)?.formatted(.dateTime.year().month().day().locale(words.language.locale)) ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     private func load() async {

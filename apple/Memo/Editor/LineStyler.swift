@@ -95,10 +95,12 @@ struct LineStyler {
             (left, right) = (left + 12, right + 12)
         }
 
+        let marked = BodyChangeMark(line.values) == nil ? nil : line.path.last { $0.list != nil }?.key
         for container in line.path {
             let isFirst = !(above?.path.contains { $0.key == container.key } ?? false)
             let isLast = !(below?.path.contains { $0.key == container.key } ?? false)
             addMark(container.values, isFirst: isFirst, isLast: isLast)
+            if container.key == marked { addMark(line.values, isFirst: true, isLast: true) }
             if container.kind != "callout", let paint = OptionColor(container.values["background"])?.paint {
                 opened.append((.paint, left, right, paint.faded(0.18), 0, isFirst, isLast))
                 (left, right) = (left + 8, right + 8)
@@ -121,7 +123,7 @@ struct LineStyler {
             default: break
             }
         }
-        addMark(line.values, isFirst: true, isLast: true)
+        if marked == nil { addMark(line.values, isFirst: true, isLast: true) }
         let codeFoot = states.heights["codeFoot \(line.key)"] ?? 0
         if line.isCode {
             let isHidden = states.hiddenCodes.contains(line.key)
