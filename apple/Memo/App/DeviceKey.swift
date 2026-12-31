@@ -29,6 +29,8 @@ enum DeviceKey {
     static let searchKeys = "memo-keys-search"
     /// The files whose letters this device has looked for.
     static let readFiles = "memo-read-files"
+    /// New memos do not get the place where they are written.
+    static let hidesOrigin = "memo-origin-off"
     /// Up to when Spotlight knows the memos.
     static let indexedUntil = "memo-indexed-until"
     static let exchangeRates = "memo-exchange-rates"

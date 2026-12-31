@@ -187,6 +187,7 @@ extension PageMap {
             case "title": next.title = value.string ?? ""
             case "icon": next.iconSource = value
             case "cover": next.coverSource = value
+            case "origin": next.originSource = value
             case "isPinned": next.isPinned = value.bool ?? false
             case "isReadOnly": next.isReadOnly = value.bool ?? false
             case "isTemplate": next.isTemplate = value.bool ?? false

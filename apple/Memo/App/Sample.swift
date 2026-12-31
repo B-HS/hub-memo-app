@@ -220,7 +220,9 @@ enum Sample {
                     $0.verification = PageVerification(until: Day.adding(20, to: Day.today), by: "sample", at: nil)
                 }, makeBody([("heading2", "1장"), ("quote", "천천히 읽을수록 오래 남는다."), ("paragraph", "이 문장 때문에 아침마다 열 쪽씩만 읽기로 했다."), ("heading2", "2장"), ("quote", "좋은 질문은 오래 들고 다녀도 무겁지 않다.")])),
                 (page("ideas", "앱에 넣고 싶은 것", at: "z", daysAgo: 9), makeBody([("orderedList", "위젯에서 바로 체크하기"), ("orderedList", "사진 속 글자 찾기")])),
-                (page("run", "달리기 계획", in: "home", at: "x", daysAgo: 34), makeBody([("paragraph", "주 3회, 한 번에 5km.")])),
+                (page("run", "달리기 계획", in: "home", at: "x", daysAgo: 34) {
+                    $0.originSource = ["at": "2026-11-27T00:10:00.000Z", "latitude": 37.529, "longitude": 126.934, "name": "한강공원"]
+                }, makeBody([("paragraph", "주 3회, 한 번에 5km.")])),
             ]
         }
 

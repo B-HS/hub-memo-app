@@ -94,5 +94,30 @@
         "copy": "Copy text in picture",
         "copied": "Copied the text in the picture.",
         "none": "No text was found."
+    },
+    "origin": {
+        "title": "Written here",
+        "add": "Written where I am now",
+        "remove": "Remove the place",
+        "setting": "Keep place and weather",
+        "settingHint": "New memos on this device keep where they were written and show the weather of that time. Only you see it, and shared or published memos do not have it.",
+        "refused": "Location is blocked for this app in the system settings. Allow it there to keep places.",
+        "missing": "Could not find where you are."
+    },
+    "sky": {
+        "clear": "Clear",
+        "partlyCloudy": "Partly cloudy",
+        "cloudy": "Cloudy",
+        "fog": "Fog",
+        "wind": "Windy",
+        "drizzle": "Drizzle",
+        "rain": "Rain",
+        "thunder": "Thunderstorm",
+        "snow": "Snow",
+        "sleet": "Sleet",
+        "hail": "Hail",
+        "storm": "Storm",
+        "hot": "Hot",
+        "cold": "Freezing"
     }
 }

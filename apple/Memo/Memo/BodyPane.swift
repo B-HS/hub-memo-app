@@ -457,6 +457,7 @@ struct BodyPane: View {
             if page.archivedAt != nil, page.trashedAt == nil { line(words("archiveNotice")) }
             if page.trashedAt != nil { line(words("trashNotice")) }
             PageCheckLine(page: page, onOpen: page.trashedAt == nil && page.isEditable ? { navigator.dialog = .pageCheck(page) } : nil)
+            OriginLine(page: page, isEditable: canEdit)
             if page.isTemplate {
                 HStack(spacing: 12) {
                     line(words(page.isMemoTemplate ? "template.notice" : "database.templateNotice"))

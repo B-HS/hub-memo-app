@@ -65,6 +65,7 @@ struct WritingSettings: View {
         toggle("sortsCheckedItems", "settingsSortChecked", settings.sortsCheckedItems)
         toggle("detectsTags", "settingsTags", settings.detectsTags)
         toggle("continuesQuickNote", "settingsQuickNote", settings.continuesQuickNote)
+        OriginSetting()
         #if os(iOS)
             SettingSwitch(words("app.camera.keep"), hint: words("app.camera.keepHint"), isOn: keepsPhotos) { keepsPhotos = $0 }
         #endif

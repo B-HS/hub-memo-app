@@ -147,6 +147,7 @@ import SwiftUI
     let imports: ImportRoom
     let recorder: Recorder
     let letters: TextReader
+    @ObservationIgnored private(set) var origins: OriginRoom!
     /// What people say about the pages that were open.
     @ObservationIgnored private var talks: [String: PageThreads] = [:]
     /// Rows whose parts do not show.
@@ -179,6 +180,7 @@ import SwiftUI
         openFolders = Set(defaults.stringArray(forKey: DeviceKey.openFolders) ?? [])
         recentPages = defaults.stringArray(forKey: DeviceKey.recentPages) ?? []
         keptPages = Set(defaults.stringArray(forKey: DeviceKey.keptPages) ?? [])
+        origins = OriginRoom(store: store, hub: hub, defaults: defaults) { [weak self] in self?.account.isAdmin ?? false }
         store.readChosenIds = { [weak self] in self?.keptPages ?? [] }
         store.onLiveEvent = { [weak self] in self?.hear($0) }
     }

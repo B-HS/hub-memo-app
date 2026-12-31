@@ -27,10 +27,14 @@ struct MemoCommands {
 
     /// Without a folder the memo goes to the default one. Returns the id of the new memo.
     func createMemo(in folderId: String? = nil, title: String = "") -> String {
-        if let parentId = folderId ?? pages.notesFolder?.id { return create(.page, in: parentId, title) }
-        let page = NewPage(title: title)
-        store.change(.createPage(page))
-        return page.id
+        let id: String
+        if let parentId = folderId ?? pages.notesFolder?.id { id = create(.page, in: parentId, title) } else {
+            let page = NewPage(title: title)
+            store.change(.createPage(page))
+            id = page.id
+        }
+        session.origins.note(id)
+        return id
     }
 
     func createFolder(in parentId: String?, _ name: String) -> String { create(.folder, in: parentId, name) }
@@ -49,6 +53,11 @@ struct MemoCommands {
     func update(_ page: MemoPage, _ changes: [String: JSON]) { store.change(.updatePage(id: page.id, changes: changes)) }
     func rename(_ page: MemoPage, _ title: String) { update(page, ["title": .string(title)]) }
     func togglePin(_ page: MemoPage) { update(page, ["isPinned": .bool(!page.isPinned)]) }
+    /// Notes where the user is now, as the place where the memo was written.
+    func addOrigin(_ page: MemoPage) {
+        Task { if await !session.origins.noteHere(page.id, at: page.createdAt) { toasts.fail(words(session.origins.isRefused ? "app.origin.refused" : "app.origin.missing")) } }
+    }
+
     func toggleReadOnly(_ page: MemoPage) { update(page, ["isReadOnly": .bool(!page.isReadOnly)]) }
     func setIcon(_ page: MemoPage, _ icon: PageIcon?) { update(page, ["icon": icon?.json ?? .null]) }
 

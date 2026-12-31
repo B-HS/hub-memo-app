@@ -110,6 +110,11 @@ extension MemoCommands {
         ]
     }
 
+    private func originActions(_ page: MemoPage) -> [MenuAction] {
+        guard page.originSource.isNull, session.origins.canHave(page) else { return [] }
+        return [MenuAction("origin", words("app.origin.add"), .mapPin) { addOrigin(page) }]
+    }
+
     private func connectAction(_ page: MemoPage) -> MenuAction { MenuAction("connect", words("connection.add"), .link2) { navigator.dialog = .connect(page) } }
 
     /// Only those who write the blog can.
@@ -143,7 +148,7 @@ extension MemoCommands {
         // The hub knows neither the text nor versions of a locked memo.
         let more = page.isLocked
             ? lockActions(page) : (page.isOwn ? [publishAction(page)] + blogActions(page) + lockActions(page) : []) + historyActions(page, view) + readOnlyActions(page) + checkActions(page) + saveAsTemplateActions(page) + markdownActions(page)
-        return actions.filter { !$0.isDestructive } + [connectAction(page)] + more + actions.filter(\.isDestructive)
+        return actions.filter { !$0.isDestructive } + [connectAction(page)] + originActions(page) + more + actions.filter(\.isDestructive)
     }
 
     private func renameActions(_ folder: MemoPage) -> [MenuAction] {
