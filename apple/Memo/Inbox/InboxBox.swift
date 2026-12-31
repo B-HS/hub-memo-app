@@ -128,7 +128,7 @@ struct InboxBox: View {
 
     /// An invite waits in the list of what is shared.
     private func route(of notice: Notice) -> MemoRoute? {
-        if notice.kind == .invite { return .list(.shared) }
+        if notice.kind == .invite { return .list(.pages(.shared)) }
         guard let id = notice.pageId, store.pages[id] != nil else { return nil }
         return .page(PagePlace(pageId: id, threadId: notice.threadId))
     }

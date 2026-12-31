@@ -73,7 +73,7 @@
                     "id": .string(id), "pageId": .string(pageId), "blockId": .null, "propertyId": .null, "anchor": .null, "suggestion": .null, "outcome": .null,
                     "author": author, "resolvedAt": .null, "createdAt": moment(minutes), "comments": [],
                 ]
-                return base.merging(more)
+                return base.merging(more.object ?? [:])
             }
             return [
                 thread(
