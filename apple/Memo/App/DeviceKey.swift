@@ -22,6 +22,8 @@ enum DeviceKey {
     static let refusesAlerts = "memo-alerts-off"
     /// The user knows that Apple hears what is said, where the device cannot write it down by itself.
     static let agreesToListening = "memo-listening"
+    /// What the camera takes for a memo also goes to the photos of the user.
+    static let keepsPhotos = "memo-keeps-photos"
     /// Up to when Spotlight knows the memos.
     static let indexedUntil = "memo-indexed-until"
     static let exchangeRates = "memo-exchange-rates"

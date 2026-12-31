@@ -15,7 +15,9 @@ struct PastedFiles {
             if !urls.isEmpty { return }
             // Letters that were copied from a table or a document also come as a picture of them.
             guard board.string(forType: .string)?.isEmpty != false else { return nil }
-            if let data = board.data(forType: .png) {
+            if let data = board.data(forType: .pdf) {
+                pictures = [(data, .pdf)]
+            } else if let data = board.data(forType: .png) {
                 pictures = [(data, .png)]
             } else if let data = board.data(forType: .tiff), let picture = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) {
                 pictures = [(picture, .png)]
@@ -31,7 +33,7 @@ struct PastedFiles {
     func read() async -> [NewFile] {
         var files: [NewFile] = []
         for url in urls where !url.hasDirectoryPath { if let file = try? await MediaReader.read(url) { files.append(file) } }
-        for (data, type) in pictures { files.append(MediaReader.read(data, name: "image.\(type.preferredFilenameExtension ?? "png")", type: type)) }
+        for (data, type) in pictures { files.append(MediaReader.read(data, name: "\(type == .pdf ? "scan" : "image").\(type.preferredFilenameExtension ?? "png")", type: type)) }
         for provider in providers { if let file = await Self.read(provider) { files.append(file) } }
         return files
     }

@@ -242,6 +242,7 @@ nonisolated enum IconName: String, CaseIterable {
     case sigma
     case signature
     case slidersHorizontal = "sliders-horizontal"
+    case smartphone
     case smile
     case smilePlus = "smile-plus"
     case sparkles

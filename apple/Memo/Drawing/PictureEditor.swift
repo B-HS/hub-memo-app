@@ -65,7 +65,7 @@ struct PictureEditor: View {
     }
 
     /// The picture, turned by quarters to the right.
-    static func turned(_ photo: CGImage, _ quarters: Int) -> CGImage? {
+    nonisolated static func turned(_ photo: CGImage, _ quarters: Int) -> CGImage? {
         guard quarters % 4 != 0 else { return photo }
         let isUpright = quarters % 2 == 0
         let (width, height) = (Double(photo.width), Double(photo.height))

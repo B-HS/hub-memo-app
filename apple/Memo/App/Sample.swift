@@ -41,6 +41,23 @@ enum Sample {
             return pages.first { $0.0.id == id }?.0
         }
 
+        /// A photo of a receipt that lies aslant on a table, when the scanner is opened with `-insert scan`.
+        static var paper: CGImage? {
+            guard isAsked else { return nil }
+            return DrawingInk.render(width: 900, height: 1200, isOpaque: true) { context in
+                context.setFillColor(CGColor(srgbRed: 0.42, green: 0.33, blue: 0.27, alpha: 1))
+                context.fill(CGRect(x: 0, y: 0, width: 900, height: 1200))
+                context.translateBy(x: 210, y: 140)
+                context.rotate(by: 0.09)
+                context.setFillColor(CGColor(srgbRed: 0.9, green: 0.88, blue: 0.82, alpha: 1))
+                context.fill(CGRect(x: 0, y: 0, width: 540, height: 880))
+                context.setFillColor(CGColor(gray: 0.2, alpha: 1))
+                context.fill(CGRect(x: 60, y: 70, width: 260, height: 34))
+                for line in 0..<14 { context.fill(CGRect(x: 60, y: 170 + line * 44, width: line % 4 == 3 ? 220 : 400, height: 12)) }
+                context.fill(CGRect(x: 320, y: 790, width: 160, height: 26))
+            }
+        }
+
         /// `-find <words>` opens the search in the memo.
         static let words = isAsked ? UserDefaults.standard.string(forKey: "find") : nil
 
@@ -383,5 +400,6 @@ enum Sample {
         static let showsLook = false
         static func makeModel() -> AppModel { AppModel() }
         static func act(on editor: BodyEditor) async {}
+        static let paper: CGImage? = nil
     #endif
 }

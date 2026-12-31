@@ -240,6 +240,7 @@ shopping-cart
 sigma
 signature
 sliders-horizontal
+smartphone
 smile
 smile-plus
 sparkles

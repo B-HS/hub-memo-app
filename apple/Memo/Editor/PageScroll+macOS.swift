@@ -428,6 +428,23 @@
         @objc func undo(_ sender: Any?) { editor.undo() }
         @objc func redo(_ sender: Any?) { editor.redo() }
 
+        /// What services and an iPhone nearby give.
+        override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?) -> Any? {
+            let isFile = returnType.map { $0 == .pdf || NSImage.imageTypes.contains($0.rawValue) } ?? false
+            guard isFile, sendType == nil, editor.isEditable, editor.root.takeFiles != nil else { return super.validRequestor(forSendType: sendType, returnType: returnType) }
+            return self
+        }
+
+        override func readSelection(from board: NSPasteboard) -> Bool {
+            if let takeFiles = editor.root.takeFiles, let files = PastedFiles(board) {
+                takeFiles(editor, files)
+                return true
+            }
+            guard editor.isEditable, let text = board.string(forType: .string) else { return false }
+            editor.insert(text)
+            return true
+        }
+
         override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
             switch item.action {
             case #selector(undo(_:)): editor.undoManager.canUndo

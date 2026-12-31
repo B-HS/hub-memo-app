@@ -59,5 +59,14 @@
         "listenRefused": "Speech recognition is blocked. Allow it for this app in the system settings.",
         "listen": "This device cannot write down this language by itself, so the sound goes to Apple. Tell the people around you as well. Nothing is sent when you only record.",
         "meetingListen": "Minutes need what is said as text. This device cannot write down this language by itself, so the sound goes to Apple. Tell the people around you as well. Without it, only the sound is recorded."
+    },
+    "scan": {
+        "phone": "Scan with iPhone"
+    },
+    "camera": {
+        "library": "Choose photos",
+        "take": "Take a photo or video",
+        "keep": "Also keep in Photos",
+        "keepHint": "Saves photos and videos that you take for a memo in the Photos app as well."
     }
 }
