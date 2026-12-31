@@ -13,7 +13,7 @@ extension MemoCommands {
     }
 
     private func removeAction(_ page: MemoPage) -> MenuAction {
-        MenuAction("remove", words("remove"), .trash2, isDestructive: true) { remove([page]) }
+        MenuAction("remove", words("remove"), .trash2, isDestructive: true) { removeAsking([page]) }
     }
 
     private func archiveAction(_ page: MemoPage) -> MenuAction {
@@ -141,7 +141,7 @@ extension MemoCommands {
         let actions = rowMenuActions(page)
         // The hub knows neither the text nor versions of a locked memo.
         let more = page.isLocked
-            ? [] : (page.isOwn ? [publishAction(page)] + blogActions(page) : []) + historyActions(page, view) + readOnlyActions(page) + checkActions(page) + saveAsTemplateActions(page) + markdownActions(page)
+            ? lockActions(page) : (page.isOwn ? [publishAction(page)] + blogActions(page) + lockActions(page) : []) + historyActions(page, view) + readOnlyActions(page) + checkActions(page) + saveAsTemplateActions(page) + markdownActions(page)
         return actions.filter { !$0.isDestructive } + [connectAction(page)] + more + actions.filter(\.isDestructive)
     }
 

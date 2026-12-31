@@ -197,7 +197,7 @@ struct BodyPane: View {
 
     private func memo(_ page: MemoPage) -> some View {
         let isTrashed = page.trashedAt != nil
-        let canEdit = !isTrashed && !page.isReadOnly && page.isEditable && !page.isLocked
+        let canEdit = !isTrashed && !page.isReadOnly && page.isEditable && store.vault.isOpen(page.encryption)
         let isWriting = width == .phone && editor?.isWriting == true
 
         return VStack(spacing: 0) {
@@ -245,6 +245,7 @@ struct BodyPane: View {
             BarButton(words("restore"), icon: .archiveRestore) { commands.restore(page) }
         } else {
             PeerFaces(peers: shownPeers)
+            if page.isLocked, store.vault.isOpen(page.encryption) { BarIconButton(words("lock.close"), .lockOpen) { Task { await store.closeVault() } } }
             if hasTalk, page.hasComments {
                 let count = session.threads(of: page.id).open.count
                 BarIconButton(count == 0 ? words("comment.title") : "\(words("comment.title")) \(count)", .messageSquare, isActive: talk.isOpen, hasMark: count > 0) { talk.toggle() }
@@ -336,7 +337,7 @@ struct BodyPane: View {
         if let editor, editor.body === memoBody { editor.styler = styler(page) } else {
             editor?.close()
             let next = BodyEditor(body: memoBody, styler: styler(page))
-            next.isEditable = page.trashedAt == nil && !page.isReadOnly && page.isEditable && !page.isLocked
+            next.isEditable = page.trashedAt == nil && !page.isReadOnly && page.isEditable && store.vault.isOpen(page.encryption)
             editor = next
         }
     }
@@ -390,7 +391,7 @@ struct BodyPane: View {
                 BoxButton(words("retry"), icon: .rotateCw, look: .outline) { Task { await store.sync() } }
             }
         case .outdated: NoticeBox(words("bodyOutdated"))
-        case .locked: NoticeBox(words("lock.preview"))
+        case .locked: if let encryption = page.encryption { UnlockForm(encryption: encryption) }
         default: RowSkeleton(count: 4)
         }
     }

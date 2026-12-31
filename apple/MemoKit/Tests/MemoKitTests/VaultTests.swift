@@ -129,7 +129,11 @@ struct VaultCryptoTests {
         let url = try #require(file.url)
         #expect(try Data(contentsOf: url) == Data("picture".utf8))
 
+        let opened = try #require(try await store.openForExport("a") { $0.title })
+        #expect(opened.markdown.contains("](/app/f/\(id))") && opened.files[id]?.name == "계약서.pdf")
+
         await store.closeVault()
+        #expect(try await store.openForExport("a", name: \.title) == nil)
         #expect(file.url == nil && !FileManager.default.fileExists(atPath: url.path))
         #expect(await store.vault.open(password: "password-1"))
         try await store.unlock("a")

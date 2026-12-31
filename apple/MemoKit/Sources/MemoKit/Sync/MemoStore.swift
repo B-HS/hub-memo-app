@@ -467,7 +467,8 @@ public struct MemoStoreDelays: Sendable {
     public func discardBody(_ pageId: String) async throws { try await bodies.discard(pageId) }
 
     /// Takes files for the text of a memo. Those of a locked memo leave this device encrypted.
-    public func addFiles(_ added: [NewFile], to pageId: String, of ownerPageId: String? = nil) async throws -> [(id: String, info: FileInfo)] {
+    public func addFiles(_ added: [NewFile], to pageId: String? = nil, of ownerPageId: String? = nil) async throws -> [(id: String, info: FileInfo)] {
+        guard let pageId else { return try await files.add(added, pageId: ownerPageId) }
         let lock = bodies.bodies[pageId]?.lock.map { FileSecret.Lock(pageId: pageId, key: $0.key) }
         if lock == nil, pages[pageId]?.isLocked == true { throw VaultCrypto.Failure.unreadable }
         let result = try await files.add(added, pageId: ownerPageId, lock: lock)
@@ -476,6 +477,10 @@ public struct MemoStoreDelays: Sendable {
     }
 
     // MARK: - Locked memos
+
+    /// Why a memo was not locked: something of it is not at the hub yet, or a file is larger than this device can encrypt.
+    public static let lockUnsentCode = BodyStore.unsentCode
+    public static let lockTooLargeCode = BodyStore.tooLargeCode
 
     /// Encrypts a memo, so that the hub cannot read it. The vault is open then. `onProgress` tells how many of its files are done, in percent.
     public func lock(_ pageId: String, onProgress: (Int) -> Void = { _ in }) async throws { try await bodies.lock(pageId, onProgress) }

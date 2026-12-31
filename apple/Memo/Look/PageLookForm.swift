@@ -92,7 +92,7 @@ struct PageLookForm: View {
     private func putCover(_ page: MemoPage, _ file: NewFile?) async {
         guard let file, file.info.kind == .image else { return toasts.fail(words("look.coverRefused")) }
         do {
-            let added = try await store.files.add([file], pageId: page.isOwn ? nil : page.id)
+            let added = try await store.addFiles([file], of: page.isOwn ? nil : page.id)
             if let id = added.first?.id { commands.setCover(page, .file(id: id, offset: 0.5)) }
         } catch {
             toasts.fail(words("look.coverTooLarge"))

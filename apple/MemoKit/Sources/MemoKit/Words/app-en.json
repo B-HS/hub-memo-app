@@ -18,5 +18,13 @@
     "mapSearchHint": "Search sends the name you wrote to Apple Maps.",
     "aiLocalUnreachable": "The AI on this computer cannot be reached. Check that it is running.",
     "aiLocalDescription": "A model that runs on this Mac answers, as in Ollama or LM Studio. The address and the key stay on this Mac.",
-    "importGoesOn": "It keeps going after you close this window. It stops when the app quits, and can go on when you open it again."
+    "importGoesOn": "It keeps going after you close this window. It stops when the app quits, and can go on when you open it again.",
+    "lock": {
+        "description": "The password opens all locked notes in this app.",
+        "with": "Open with {name}",
+        "withHint": "Opens locked notes with {name} in place of the password. The key stays in the keychain of this device.",
+        "reason": "open your locked notes",
+        "openFirst": "Open a locked note with the password once, and then turn this on.",
+        "withFailed": "The key could not be kept on this device. Check that the device has a passcode."
+    }
 }

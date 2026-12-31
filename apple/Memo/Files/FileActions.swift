@@ -47,7 +47,7 @@ struct FileActions {
         guard !filled.isEmpty else { return }
         do {
             let page = store.pages[editor.body.pageId]
-            let added = try await store.files.add(filled, pageId: page?.isOwn == false ? page?.id : nil)
+            let added = try await store.addFiles(filled, to: editor.body.pageId, of: page?.isOwn == false ? page?.id : nil)
             editor.insertBlocks(added.map { $0.info.block($0.id) })
         } catch {
             toasts.fail(words("fileRefusedLarge"))
@@ -70,7 +70,7 @@ struct FileActions {
         var added: [String] = []
         await read(urls) { files in
             let page = store.pages[rowId]
-            added = (try? await store.files.add(files, pageId: page?.isOwn == false ? rowId : nil))?.map(\.id) ?? []
+            added = (try? await store.addFiles(files, of: page?.isOwn == false ? rowId : nil))?.map(\.id) ?? []
         }
         var arrived: [String] = []
         for id in added where await store.files.waitForArrival(id) { arrived.append(id) }

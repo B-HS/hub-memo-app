@@ -17,6 +17,7 @@ enum DeviceKey {
     static let pageLooks = "memo-page-looks"
     static let textScale = "memo-text-size"
     static let askModel = "memo-ask-model"
+    static let opensWithBody = "memo-lock-biometry"
     static let exchangeRates = "memo-exchange-rates"
 }
 

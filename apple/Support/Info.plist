@@ -26,6 +26,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>잠긴 메모를 비밀번호 대신 Face ID로 엽니다.</string>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

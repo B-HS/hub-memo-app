@@ -84,6 +84,7 @@ import SwiftUI
     func signOut() async throws {
         guard case .signedIn(let session) = phase else { return }
         try await hub.signOut()
+        session.keyGuard.forget()
         hub.forgetSession()
         session.imports.discard()
         try? await session.store.forget()
@@ -107,6 +108,8 @@ import SwiftUI
     private(set) var keptPages: Set<String>
     /// Counts the changes of files, for the lists that the hub gives of them.
     var fileNews = 0
+    /// Opens the locked memos with a finger or a face.
+    let keyGuard: KeyGuard
     let looks: DeviceLooks
     let smartLists: SmartLists
     let seen: SeenSources
@@ -129,6 +132,7 @@ import SwiftUI
         self.hub = hub
         self.defaults = defaults
         self.store = store
+        keyGuard = KeyGuard(userId: account.id, defaults: defaults)
         looks = DeviceLooks(defaults)
         smartLists = SmartLists(hub: hub)
         seen = SeenSources(store: store, hub: hub)

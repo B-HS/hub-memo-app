@@ -81,7 +81,7 @@ struct ChoiceBar: View {
             }
             .disabled(!canPin)
             BarIconButton(words("choice.move"), .folderInput, width: 56) { navigator.dialog = .move(chosen) }.disabled(!canLeave || !hasOneSpace)
-            BarIconButton(words("choice.remove"), .trash2, width: 56) { commands.remove(chosen) }.disabled(!canLeave)
+            BarIconButton(words("choice.remove"), .trash2, width: 56) { commands.removeAsking(chosen) }.disabled(!canLeave)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(words("choice.bar"))

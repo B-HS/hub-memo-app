@@ -73,6 +73,7 @@ private struct SessionView: View {
 
     var body: some View {
         FloatingHost { MemoShell() }
+            .modifier(LockWatch())
             .environment(navigator)
             .onAppear {
                 if let dialog = Sample.dialog { navigator.dialog = dialog }

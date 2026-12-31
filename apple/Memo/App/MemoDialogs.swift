@@ -163,6 +163,11 @@ private struct DialogView: View {
             ) {
                 Task { if await webhookTools.run({ try await session.webhooks.remove(webhook.id) }) != nil { navigator.replace(.settings(.webhooks, webhookId: nil)) } }
             }
+        case .lock(let page): LockDialog(page: page)
+        case .removeLock(let page): RemoveLockDialog(page: page)
+        case .removeLocked(let chosen): RemoveLockedDialog(chosen: chosen)
+        case .changeLockPassword: ChangeLockPasswordDialog()
+        case .resetLock: ResetLockDialog()
         case .connectAI(let provider): ConnectAIDialog(provider: provider)
         case .localAI: LocalAIDialog(model: session.asks.localModel)
         case .disconnectAI(let connection):

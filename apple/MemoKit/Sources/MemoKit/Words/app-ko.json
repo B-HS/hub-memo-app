@@ -18,5 +18,13 @@
     "mapSearchHint": "찾기를 누르면 쓴 이름을 Apple 지도에 보내 찾습니다.",
     "aiLocalUnreachable": "이 컴퓨터의 AI에 닿지 못했습니다. 켜져 있는지 확인하세요.",
     "aiLocalDescription": "Ollama나 LM Studio처럼 이 Mac에서 도는 모델이 답합니다. 주소와 키는 이 Mac에만 둡니다.",
-    "importGoesOn": "이 창을 닫아도 계속 가져옵니다. 앱을 끄면 멈추고, 다시 열면 이어서 할 수 있습니다."
+    "importGoesOn": "이 창을 닫아도 계속 가져옵니다. 앱을 끄면 멈추고, 다시 열면 이어서 할 수 있습니다.",
+    "lock": {
+        "description": "비밀번호를 입력하면 이 앱에서 잠긴 메모가 모두 열립니다.",
+        "with": "{name}로 열기",
+        "withHint": "비밀번호 대신 {name}로 잠긴 메모를 엽니다. 열쇠는 이 기기의 키체인에만 둡니다.",
+        "reason": "잠긴 메모를 엽니다",
+        "openFirst": "잠긴 메모를 비밀번호로 한 번 연 뒤에 켤 수 있습니다.",
+        "withFailed": "열쇠를 이 기기에 두지 못했습니다. 기기에 암호가 걸려 있는지 확인하세요."
+    }
 }

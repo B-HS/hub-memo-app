@@ -71,6 +71,12 @@ enum DialogRequest {
     case connect(MemoPage)
     case storedFile(Connection)
     case blogDraft(MemoPage)
+    case lock(MemoPage)
+    case removeLock(MemoPage)
+    /// Asks for the password before locked memos go to the trash.
+    case removeLocked([MemoPage])
+    case changeLockPassword
+    case resetLock
     case connectAI(AIProvider.Name)
     case localAI
     case disconnectAI(AIProvider)

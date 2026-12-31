@@ -249,6 +249,7 @@ struct ExportDialog: View {
     @State private var format = ExportFormat.markdown
     @State private var plan: ExportPlan?
     @State private var work: ExportWork?
+    @State private var includesLocked = false
     @Environment(MemoSession.self) private var session
     @Environment(\.dismissFloating) private var dismiss
     @Environment(\.words) private var words
@@ -278,6 +279,9 @@ struct ExportDialog: View {
         .onDisappear { if work?.isBusy == true { work?.stop() } }
     }
 
+    /// The locked memos that are open now.
+    private var openableIds: [String] { (plan?.lockedIds ?? []).filter { session.store.vault.isOpen(session.store.pages[$0]?.encryption) } }
+
     private var isDone: Bool { if case .done = status { true } else { false } }
 
     @ViewBuilder private var content: some View {
@@ -302,7 +306,11 @@ struct ExportDialog: View {
                 }
                 Text(verbatim: words("transfer.formatHint.\(format.rawValue)")).text(.xxs, lineHeight: 16).foregroundStyle(.mutedInk)
             }
-            if let plan, !plan.lockedIds.isEmpty { Note(text: words("transfer.lockedLeft", ["count": .count(plan.lockedIds.count)])) }
+            if let plan, !plan.lockedIds.isEmpty {
+                if openableIds.isEmpty { Note(text: words("transfer.lockedLeft", ["count": .count(plan.lockedIds.count)])) } else {
+                    SwitchField(words("transfer.lockedInclude", ["count": .count(openableIds.count)]), hint: words("transfer.lockedWarning"), isOn: includesLocked) { includesLocked = $0 }
+                }
+            }
             if case .failed(let failure) = status { Note(text: words("transfer.exportFailed.\(failure.rawValue)"), tone: .destructive) }
         }
     }
@@ -310,8 +318,13 @@ struct ExportDialog: View {
     private func start() {
         guard let plan, let work else { return }
         let name = root.map { words.name(of: $0) } ?? words("transfer.everything")
-        work.start(plan, as: format, language: words.language.rawValue) { [store = session.store] in
+        // A locked memo becomes one that anybody can read, so it only goes along when the user has said so.
+        let lockedIds = includesLocked ? openableIds : []
+        work.start(plan, as: format, language: words.language.rawValue) { [store = session.store, words] in
             try await store.sendEverything()
+            var opened: [String: OpenedMemo] = [:]
+            for id in lockedIds { opened[id] = try await store.openForExport(id, name: words.name) }
+            return opened
         } take: { archive in
             try FileSaver.save(archive, "\(ArchiveName.safe(name)).zip")
         }
