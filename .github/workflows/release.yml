@@ -1,11 +1,9 @@
 name: Release
 
 # 직접 실행하면 Cargo.toml 의 버전으로 초안을 만든다. 초안은 사람이 보고 공개한다.
-# PR 에서는 이 파일을 고쳤을 때만 돌고, 만들어지는지만 본다.
+# macOS 실행 파일은 저장소 변수 MAC_RUNNER 의 Mac 이 있으면 그 Mac 이 만든다.
 on:
     workflow_dispatch:
-    pull_request:
-        paths: ['.github/workflows/release.yml']
 
 permissions:
     contents: read
@@ -19,7 +17,6 @@ env:
 
 jobs:
     draft:
-        if: github.event_name == 'workflow_dispatch'
         runs-on: ubuntu-24.04
         timeout-minutes: 5
         permissions:
@@ -35,14 +32,13 @@ jobs:
 
     build:
         needs: draft
-        if: ${{ !cancelled() && needs.draft.result != 'failure' }}
         strategy:
             fail-fast: false
             matrix:
                 include:
                     - { runner: ubuntu-22.04, name: linux-x64 }
                     - { runner: ubuntu-22.04-arm, name: linux-arm64 }
-                    - { runner: macos-15, name: macos-arm64 }
+                    - { runner: "${{ vars.MAC_RUNNER || 'macos-15' }}", name: macos-arm64 }
                     - { runner: windows-2025, name: windows-x64, suffix: .exe }
         runs-on: ${{ matrix.runner }}
         timeout-minutes: 30
@@ -52,20 +48,18 @@ jobs:
             run:
                 shell: bash
         env:
+            RUSTUP_TOOLCHAIN: 1.100.1
             ASSET: memo-${{ matrix.name }}${{ matrix.suffix }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - run: |
-                  rustup toolchain install 1.100.1 --profile minimal
-                  rustup default 1.100.1
+            - run: rustup toolchain install 1.100.1 --profile minimal
             - run: cargo build --release --locked -p memo-cli
             - run: |
                   cp "target/release/memo${{ matrix.suffix }}" "$ASSET"
                   "./$ASSET" --version
                   if command -v sha256sum > /dev/null; then sha256sum "$ASSET"; else shasum -a 256 "$ASSET"; fi | tee "$ASSET.sha256"
-            - if: github.event_name == 'workflow_dispatch'
-              run: |
+            - run: |
                   tag="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
                   gh release upload "$tag" "$ASSET" "$ASSET.sha256"
