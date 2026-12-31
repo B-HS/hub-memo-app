@@ -27,6 +27,8 @@ enum DeviceKey {
     static let hidesMenuBar = "memo-menu-bar-off"
     static let quickNoteKeys = "memo-keys-quick-note"
     static let searchKeys = "memo-keys-search"
+    /// The files whose letters this device has looked for.
+    static let readFiles = "memo-read-files"
     /// Up to when Spotlight knows the memos.
     static let indexedUntil = "memo-indexed-until"
     static let exchangeRates = "memo-exchange-rates"

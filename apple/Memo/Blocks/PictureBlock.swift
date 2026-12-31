@@ -75,6 +75,7 @@ struct PictureBlock: View {
     @State private var isViewing = false
     @State private var editing: PictureEditing?
     @FileCommands private var actions
+    @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(\.slotWidth) private var room
     @Environment(\.shellWidth) private var shellWidth
@@ -82,7 +83,10 @@ struct PictureBlock: View {
 
     var body: some View {
         if let fileId = model.attributes["fileId"].string {
-            WithFile(fileId) { file in figure(fileId, file) }.id(fileId)
+            WithFile(fileId) { file in
+                figure(fileId, file).onChange(of: file.status, initial: true) { session.letters.read(file, of: model.editor.flatMap { store.pages[$0.body.pageId] }) }
+            }
+            .id(fileId)
         }
     }
 
@@ -172,6 +176,7 @@ struct PictureBlock: View {
         let isEditable = model.isEditable
         var actions: [MenuAction] = []
         if kind != .video, file.isShown { actions.append(MenuAction("view", words("fileView"), .maximize2) { isViewing = true }) }
+        if kind != .video, file.isShown { actions.append(MenuAction("letters", words("app.letters.copy"), .scanText) { self.actions.copyLetters(fileId) }) }
         if isEditable, let onDraw { actions.append(MenuAction("draw", words("drawingContinue"), .pencilLine, action: onDraw)) }
         if isEditable, kind == .image, file.isShown {
             actions.append(MenuAction("crop", words("pictureCrop"), .crop) { editing = .crop })

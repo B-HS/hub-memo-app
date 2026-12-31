@@ -112,7 +112,7 @@ import SwiftUI
         session.recorder.unsent.removeAll()
         try? await session.store.forget()
         LocalModelBox.write(nil)
-        for key in [DeviceKey.openFolders, DeviceKey.recentPages, DeviceKey.keptPages, DeviceKey.foldedRows, DeviceKey.lastAddress] { defaults.removeObject(forKey: key) }
+        for key in [DeviceKey.openFolders, DeviceKey.recentPages, DeviceKey.keptPages, DeviceKey.foldedRows, DeviceKey.lastAddress, DeviceKey.readFiles] { defaults.removeObject(forKey: key) }
         await leave()
     }
 }
@@ -146,6 +146,7 @@ import SwiftUI
     let connections: ConnectionRoom
     let imports: ImportRoom
     let recorder: Recorder
+    let letters: TextReader
     /// What people say about the pages that were open.
     @ObservationIgnored private var talks: [String: PageThreads] = [:]
     /// Rows whose parts do not show.
@@ -171,6 +172,7 @@ import SwiftUI
         connections = ConnectionRoom(hub: hub, store: store)
         imports = ImportRoom(hub: hub, knowledge: .system, store: store)
         recorder = Recorder(hub: hub, store: store, defaults: defaults)
+        letters = TextReader(hub: hub, store: store, defaults: defaults)
         asks.localModel = LocalModelBox.read()
         asks.chosenId = defaults.string(forKey: DeviceKey.askModel)
         foldedRows = defaults.stringArray(forKey: DeviceKey.foldedRows) ?? []

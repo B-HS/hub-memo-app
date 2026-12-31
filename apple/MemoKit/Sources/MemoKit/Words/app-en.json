@@ -89,5 +89,10 @@
         "quit": "Quit Memo"
     },
     "send": "Send to another app",
-    "richText": "RTF files and the sticky notes of a Mac (.rtfd) become one memo each as well."
+    "richText": "RTF files and the sticky notes of a Mac (.rtfd) become one memo each as well.",
+    "letters": {
+        "copy": "Copy text in picture",
+        "copied": "Copied the text in the picture.",
+        "none": "No text was found."
+    }
 }

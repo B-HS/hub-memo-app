@@ -16,6 +16,15 @@ struct FileActions {
         }
     }
 
+    /// Copies the letters that this device finds in a picture.
+    func copyLetters(_ id: String) {
+        Task {
+            guard let content = try? await store.files.readContent(id), let text = await LetterFinder.read(content, isDocument: false), !text.isEmpty else { return toasts.fail(words("app.letters.none")) }
+            Clipboard.copy(text)
+            toasts.show(Toast(text: words("app.letters.copied"), kind: .success))
+        }
+    }
+
     func rename(_ id: String, _ name: String) {
         Task {
             do {
