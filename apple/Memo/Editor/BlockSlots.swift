@@ -14,6 +14,11 @@ import SwiftUI
     var values = EnvironmentValues()
 }
 
+extension EnvironmentValues {
+    /// How wide the place is that a block has in its text.
+    @Entry var slotWidth = 600.0
+}
+
 private struct SlotRoot: View {
     let slot: LineLook.Slot
     let model: BlockModel
@@ -23,6 +28,7 @@ private struct SlotRoot: View {
 
     var body: some View {
         SlotView(slot: slot, model: model)
+            .environment(\.slotWidth, width)
             .frame(width: width, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: Double.self) { $0.size.height } action: { onHeight($0) }

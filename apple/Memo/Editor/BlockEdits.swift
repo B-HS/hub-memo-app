@@ -56,6 +56,11 @@ extension BodyEditor {
         return made
     }
 
+    func insertBelow(_ key: String, _ blocks: [JSON]) {
+        guard isEditable, let line = text.lines.first(where: { $0.key == key }), !blocks.isEmpty else { return }
+        perform { try $0.insertBlocks(key: key, depth: UInt32(line.path.count), blocks: JSON.array(blocks).text) }
+    }
+
     /// Puts something that is no letter between the letters, such as a day, and a space behind it to go on with.
     func insertAtom(_ atom: JSON) {
         guard isEditable, let view, let points = Range(view.chosen).flatMap(points) else { return }
@@ -318,6 +323,7 @@ extension BodyEditor {
         view.finishComposing()
         let isCode = text.lines[caretLine].isCode
         if !isCode, let blocks = Clipboard.blocks { return perform { try $0.paste(from: points.from, to: points.to, blocks: blocks) } }
+        if !isCode, let files = Clipboard.files, let takeFiles = root.takeFiles { return takeFiles(self, files) }
         guard let letters = Clipboard.text, !letters.isEmpty else { return }
         if !isCode, pasteAddress(letters) { return }
         if !isCode, MarkdownSigns.isIn(letters), let blocks = readMarkdown(text: letters) {

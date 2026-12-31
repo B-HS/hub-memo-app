@@ -102,6 +102,7 @@
             let press = UITapGestureRecognizer(target: self, action: #selector(pressMarker))
             press.delegate = self
             addGestureRecognizer(press)
+            addInteraction(UIDropInteraction(delegate: self))
         }
 
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:)") }
@@ -145,7 +146,7 @@
             slots.place(in: self, textLayoutManager, origin: origin, visible: bounds.offsetBy(dx: -origin.x, dy: -origin.y))
             guard editor.part != nil else { return }
             textLayoutManager.ensureLayout(for: textLayoutManager.documentRange)
-            editor.setHeight(Double(textLayoutManager.usageBoundsForTextContainer.height))
+            editor.setHeight(lines.height(of: textLayoutManager))
         }
 
         // MARK: - Typing
@@ -300,3 +301,19 @@
         func leaveFocus() { resignFirstResponder() }
     }
 #endif
+
+    extension MemoTextView: UIDropInteractionDelegate {
+        func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
+            editor.isEditable && editor.root.takeFiles != nil && !session.canLoadObjects(ofClass: NSString.self)
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: any UIDropSession) -> UIDropProposal { UIDropProposal(operation: .copy) }
+
+        func dropInteraction(_ interaction: UIDropInteraction, performDrop session: any UIDropSession) {
+            if let (start, _) = lines.line(at: place(of: session.location(in: self)), in: self) {
+                let place = editor.text.range(of: editor.text.index(at: start)).upperBound
+                editor.choose(place..<place)
+            }
+            editor.root.takeFiles?(editor, PastedFiles(session.items.map(\.itemProvider)))
+        }
+    }

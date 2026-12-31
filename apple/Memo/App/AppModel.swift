@@ -102,7 +102,7 @@ import SwiftUI
     private(set) var openFolders: Set<String>
     private(set) var recentPages: [String]
     private(set) var keptPages: Set<String>
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
 
     init(account: Account, hub: HubClient, store: MemoStore, defaults: UserDefaults) {
         self.account = account

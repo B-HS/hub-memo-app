@@ -33,6 +33,11 @@ struct BlockView: View {
         case "breadcrumb": BreadcrumbBlock(model: model)
         case "childPage", "pageLink": PageBlock(model: model)
         case "bookmark": BookmarkBlock(model: model)
+        case "image": PictureBlock(model: model, kind: .image)
+        case "video": PictureBlock(model: model, kind: .video)
+        case "drawing": DrawingBlock(model: model)
+        case "audio": AudioBlock(model: model)
+        case "file": FileBlock(model: model)
         case "syncedBlock": SyncedBlock(model: model)
         default: PlainCard(model: model)
         }
@@ -42,7 +47,7 @@ struct BlockView: View {
 /// A block that is shown by its name only.
 struct PlainCard: View {
     private static let icons: [String: IconName] = [
-        "blockMath": .squareFunction, "image": .image, "video": .video, "audio": .mic, "file": .file, "drawing": .pencil, "embed": .appWindow, "map": .mapPin,
+        "blockMath": .squareFunction, "embed": .appWindow, "map": .mapPin,
     ]
 
     let model: BlockModel

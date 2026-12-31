@@ -29,12 +29,26 @@ enum Sample {
                 account: account, hub: HubClient(session: HubClient.makeSession()), store: MemoStore(userId: account.id, sample: hub, folder: folder),
                 defaults: defaults)
             Task {
+                for (id, info, content) in SampleFiles.make() { await hub.put(id, info, content: content) }
                 for (page, body) in pages {
                     if let body { await hub.put(page, body) } else { await hub.put(page) }
                 }
                 await session.store.start()
             }
             return session
+        }
+
+        /// `-insert drawing` opens what is put in by that name, and `-type /` writes letters at the end of the memo.
+        static func act(on editor: BodyEditor) async {
+            guard isAsked else { return }
+            let defaults = UserDefaults.standard
+            try? await Task.sleep(for: .seconds(1))
+            if let kind = defaults.string(forKey: "insert").flatMap(InsertKind.init) { editor.insertRequest = kind }
+            if let letters = defaults.string(forKey: "type") {
+                editor.choose(editor.text.end..<editor.text.end)
+                editor.view?.takeFocus()
+                editor.insert(letters)
+            }
         }
 
         #if os(macOS)
@@ -78,6 +92,7 @@ enum Sample {
                 (page("read", "읽을거리", .folder, at: "s", symbol: "book", color: .green), nil),
                 (page("release", "가을 업데이트 준비", in: "work", at: "V", hour: 0.4) { $0.isPinned = true }, release),
                 (page("blocks", "부엌 고치기", in: "home", at: "g", daysAgo: 12), blocks),
+                (page("garden", "베란다 텃밭", in: "home", at: "h", daysAgo: 3), garden),
                 (page("weekly", "주간 회의", in: "meetings", at: "V", hour: 2), makeBody([("heading2", "오늘 정한 것"), ("bulletList", "검색 결과를 두 줄로 보여 준다"), ("bulletList", "다음 회의는 목요일 오후 3시")])),
                 (page("trip", "제주 여행", in: "home", at: "V", hour: 5) { $0.favoritePosition = "V" }, makeBody([("paragraph", "비행기는 금요일 오전 9시 20분."), ("taskList!", "숙소 예약"), ("taskList", "렌터카 예약"), ("taskList", "우산 챙기기")])),
                 (page("groceries", "장보기", in: "home", at: "k", daysAgo: 1), makeBody([("taskList", "우유"), ("taskList", "달걀 한 판"), ("taskList!", "대파")])),
@@ -153,11 +168,30 @@ enum Sample {
                         ["type": "tab", "attrs": ["id": "two", "title": "치수"], "content": [text("가로 2,400mm, 깊이 600mm.")]],
                     ],
                 ],
+                ["type": "syncedBlock", "attrs": ["id": "paint"], "content": [text("벽은 백색, 문틀은 연한 회색 반광.")]],
                 ["type": "details", "content": [["type": "detailsSummary", "content": [["type": "text", "text": "지난번 공사에서 배운 것"]]], ["type": "detailsContent", "content": [text("방수는 이틀 말린다.")]]]],
                 ["type": "codeBlock", "attrs": ["language": "swift"], "content": [["type": "text", "text": "let total = prices.reduce(0, +) // 원\nprint(\"합계: \\(total)\")"]]],
                 ["type": "bookmark", "attrs": ["url": "https://example.com/kitchen/lighting", "title": "부엌 조명 고르는 법", "description": "작업대 위는 밝게, 식탁 위는 따뜻하게. 색온도와 높이를 정하는 순서를 사진과 함께 설명합니다."]],
                 text(""),
             ]
+            return makeBlocks(content)
+        }
+
+        /// A memo with files.
+        private static var garden: Body {
+            makeBlocks([
+                text("토마토는 창가 쪽 화분 두 개에 심었다. 물은 이틀에 한 번."),
+                ["type": "image", "attrs": ["fileId": "photo", "width": 0.75, "caption": "4월 셋째 주, 첫 싹"]],
+                ["type": "syncedBlock", "attrs": ["id": "water"], "content": [text("물 주기: 월, 수, 금, 일 아침 7시")]],
+                ["type": "file", "attrs": ["fileId": "guide", "name": "토마토 기르기.pdf"]],
+                ["type": "audio", "attrs": ["fileId": "sound"]],
+                ["type": "drawing", "attrs": ["fileId": "plan", "sourceFileId": "planSource", "width": 1000, "height": 420]],
+                ["type": "syncedBlock", "attrs": ["id": "copy", "sourcePageId": "blocks", "sourceBlockId": "paint"]],
+                text(""),
+            ])
+        }
+
+        private static func makeBlocks(_ content: [JSON]) -> Body {
             guard let body = try? Body.open(updates: []), let key = body.lines().first?.key else { preconditionFailure("an empty text always opens") }
             _ = try? body.exchangeBlocks(from: key, to: key, depth: 0, blocks: JSON.array(content).text)
             return body
@@ -196,5 +230,6 @@ enum Sample {
         static let route: MemoRoute? = nil
         static let dialog: DialogRequest? = nil
         static func makeModel() -> AppModel { AppModel() }
+        static func act(on editor: BodyEditor) async {}
     #endif
 }

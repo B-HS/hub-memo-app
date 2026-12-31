@@ -279,7 +279,7 @@
             slots.place(in: self, textLayoutManager, origin: textContainerOrigin, visible: editor.part == nil ? visibleRect : bounds)
             guard editor.part != nil else { return }
             textLayoutManager.ensureLayout(for: textLayoutManager.documentRange)
-            editor.setHeight(Double(textLayoutManager.usageBoundsForTextContainer.height))
+            editor.setHeight(lines.height(of: textLayoutManager))
         }
 
         func lineIndex(at point: CGPoint) -> Int? { lines.line(at: point, in: self).map { editor.text.index(at: $0.place) } }
@@ -381,6 +381,35 @@
             case #selector(paste(_:)): editor.isEditable
             default: super.validateUserInterfaceItem(item)
             }
+        }
+
+        // MARK: - Files
+
+        override var acceptableDragTypes: [NSPasteboard.PasteboardType] { super.acceptableDragTypes + [.fileURL, .png, .tiff] }
+
+        override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+            isOverFiles(sender) ? .copy : super.draggingEntered(sender)
+        }
+
+        override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+            isOverFiles(sender) ? .copy : super.draggingUpdated(sender)
+        }
+
+        private func isOverFiles(_ sender: any NSDraggingInfo) -> Bool {
+            editor.isEditable && editor.root.takeFiles != nil && PastedFiles(sender.draggingPasteboard) != nil
+        }
+
+        override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+            guard editor.isEditable, let takeFiles = editor.root.takeFiles, let files = PastedFiles(sender.draggingPasteboard) else {
+                return super.performDragOperation(sender)
+            }
+            let point = convert(sender.draggingLocation, from: nil)
+            if let (start, _) = lines.line(at: point, in: self) {
+                let place = editor.text.range(of: editor.text.index(at: start)).upperBound
+                editor.choose(place..<place)
+            }
+            takeFiles(editor, files)
+            return true
         }
 
         // MARK: - The pointer and the focus

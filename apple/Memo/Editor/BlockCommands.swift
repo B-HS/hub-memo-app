@@ -3,13 +3,16 @@ import SwiftUI
 
 /// What has to be chosen or made before it can stand in the text.
 enum InsertKind: String, CaseIterable, Identifiable {
-    case childPage, articleQuote, bookmark
+    case childPage, image, file, drawing, articleQuote, bookmark
 
     var id: String { rawValue }
 
     var icon: IconName {
         switch self {
         case .childPage: .filePlus
+        case .image: .image
+        case .file: .paperclip
+        case .drawing: .pencil
         case .articleQuote: .bookmark
         case .bookmark: .link2
         }
@@ -18,6 +21,9 @@ enum InsertKind: String, CaseIterable, Identifiable {
     var keywords: [String] {
         switch self {
         case .childPage: ["하위메모", "하위페이지", "새메모", "page", "subpage", "memo", "下位のメモ"]
+        case .image: ["사진", "그림", "영상", "image", "photo", "picture", "video", "写真", "動画"]
+        case .file: ["파일", "첨부", "file", "attachment", "pdf", "ファイル"]
+        case .drawing: ["그리기", "손그림", "drawing", "sketch", "手書き"]
         case .articleQuote:
             [
                 "내북마크", "북마크인용", "인용", "기사", "trend", "mybookmarks", "quotebookmark", "article", "マイブックマーク", "ブックマークから引用", "記事",

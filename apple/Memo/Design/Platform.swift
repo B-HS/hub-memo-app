@@ -63,11 +63,33 @@ enum Clipboard {
         #endif
     }
 
+    /// Files or a picture. Letters that were copied from a table or a document also come as a picture of them, and count then.
+    static var files: PastedFiles? {
+        #if os(macOS)
+            PastedFiles(NSPasteboard.general)
+        #else
+            let board = UIPasteboard.general
+            guard !board.hasStrings, !board.hasURLs || board.hasImages, !board.itemProviders.isEmpty else { return nil }
+            return PastedFiles(board.itemProviders)
+        #endif
+    }
+
     static var blocks: String? {
         #if os(macOS)
             NSPasteboard.general.string(forType: NSPasteboard.PasteboardType(blocksType))
         #else
             UIPasteboard.general.data(forPasteboardType: blocksType).map { String(decoding: $0, as: UTF8.self) }
+        #endif
+    }
+}
+
+extension View {
+    /// The pointer over an edge that can be dragged to the sides.
+    @ViewBuilder func resizePointer() -> some View {
+        #if os(macOS)
+            pointerStyle(.columnResize)
+        #else
+            self
         #endif
     }
 }

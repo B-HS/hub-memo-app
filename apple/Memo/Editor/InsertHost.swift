@@ -1,5 +1,7 @@
 import MemoKit
+import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Asks for what goes into the text: an address, an article or another memo.
 struct InsertHost: View {
@@ -7,6 +9,14 @@ struct InsertHost: View {
     let page: MemoPage
     @State private var open: InsertKind?
     @State private var moved: [String]?
+    @State private var isPicking = false
+    @State private var types: [UTType] = [.item]
+    @State private var target: BodyEditor?
+    #if os(iOS)
+        @State private var isPickingMedia = false
+        @State private var media: [PhotosPickerItem] = []
+    #endif
+    @FileCommands private var files
     @Commands private var commands
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
@@ -21,8 +31,33 @@ struct InsertHost: View {
             .onChange(of: editor.insertRequest) { _, kind in
                 guard let kind else { return }
                 editor.insertRequest = nil
-                if kind == .childPage { insertChild() } else { open = kind }
+                switch kind {
+                case .childPage: insertChild()
+                case .image:
+                    #if os(macOS)
+                        pick([.image, .movie])
+                    #else
+                        isPickingMedia = true
+                    #endif
+                case .file: pick([.item])
+                default: open = kind
+                }
             }
+            .fileImporter(isPresented: $isPicking, allowedContentTypes: types, allowsMultipleSelection: true) { result in
+                guard case .success(let urls) = result, let target else { return }
+                Task { await files.insert(urls, into: target) }
+            }
+            #if os(iOS)
+                .photosPicker(isPresented: $isPickingMedia, selection: $media, matching: .any(of: [.images, .videos]), preferredItemEncoding: .compatible)
+                .onChange(of: media) { _, items in
+                    guard !items.isEmpty else { return }
+                    let target = editor.active
+                    media = []
+                    Task { await files.insert(await PickedMedia.load(items), into: target) }
+                }
+            #endif
+            .task { await Sample.act(on: editor) }
+            .onAppear { editor.takeFiles = { target, pasted in Task { await files.insert(await pasted.read(), into: target) } } }
             .onChange(of: editor.moveRequest) { _, names in
                 guard let names else { return }
                 editor.moveRequest = nil
@@ -36,7 +71,12 @@ struct InsertHost: View {
                 switch kind {
                 case .bookmark: AddressDialog { insert($0) }
                 case .articleQuote: ArticlePicker { insert($0) }
-                case .childPage: EmptyView()
+                case .drawing:
+                    DrawingDialog(nil) { drawing, pictures in
+                        let target = editor.active
+                        target.insertBlocks([["type": "drawing", "attrs": .object(try await files.keep(drawing, pictures, for: target))]])
+                    }
+                case .childPage, .image, .file: EmptyView()
                 }
             }
             .dialog(item: $moved) { names in
@@ -44,6 +84,11 @@ struct InsertHost: View {
                     title: words("moveBlocks.title"), description: words("moveBlocks.description", ["count": .count(names.count)]), ownId: page.id
                 ) { move(names, to: $0) }
             }
+    }
+
+    private func pick(_ types: [UTType]) {
+        (self.types, target) = (types, editor.active)
+        isPicking = true
     }
 
     private func insert(_ bookmark: JSON) { editor.active.insertBlocks([["type": "bookmark", "attrs": bookmark]]) }

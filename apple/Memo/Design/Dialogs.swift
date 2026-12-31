@@ -55,6 +55,7 @@ struct ConfirmDialog: View {
     let title: String
     let description: String
     let confirmLabel: String
+    var cancelLabel: String?
     var isDestructive = true
     var isBusy = false
     let onConfirm: () -> Void
@@ -63,7 +64,7 @@ struct ConfirmDialog: View {
 
     var body: some View {
         DialogFrame(title, description: description) {
-            BoxButton(words("cancel"), look: .outline, action: dismiss)
+            BoxButton(cancelLabel ?? words("cancel"), look: .outline, action: dismiss)
             BoxButton(confirmLabel, look: isDestructive ? .destructive : .strong, isBusy: isBusy) {
                 dismiss()
                 onConfirm()
@@ -72,11 +73,13 @@ struct ConfirmDialog: View {
     }
 
     init(
-        title: String, description: String, confirmLabel: String, isDestructive: Bool = true, isBusy: Bool = false, onConfirm: @escaping () -> Void
+        title: String, description: String, confirmLabel: String, cancelLabel: String? = nil, isDestructive: Bool = true, isBusy: Bool = false,
+        onConfirm: @escaping () -> Void
     ) {
         self.title = title
         self.description = description
         self.confirmLabel = confirmLabel
+        self.cancelLabel = cancelLabel
         self.isDestructive = isDestructive
         self.isBusy = isBusy
         self.onConfirm = onConfirm

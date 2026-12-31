@@ -3,7 +3,8 @@
     import MemoCore
 
     /// A hub that keeps pages and texts in memory, for tests and for pictures of the app.
-    public actor MemoryHub: MemoAPI {
+    public actor MemoryHub: MemoAPI, FileAPI {
+        private var files: [String: (info: FileInfo, content: URL)] = [:]
         public private(set) var pages: PageMap = [:]
         var bodies: [String: (body: Body, revision: Int)] = [:]
         var seq = 0
@@ -129,6 +130,35 @@
             put(page)
             return BodyReceipt(revision: known.revision + 1, seq: seq)
         }
+
+        /// Keeps a file whose content lies on this device.
+        public func put(_ id: String, _ info: FileInfo, content: URL) { files[id] = (info, content) }
+
+        func readFile(_ id: String) async throws -> MemoFile {
+            try check()
+            guard let file = files[id] else { throw HubError(code: "NOT_FOUND", status: 404) }
+            let state: [String: JSON] = ["id": .string(id), "status": "ready", "url": .string(file.content.absoluteString)]
+            return try JSON(encoding: file.info).merging(state).read() ?? { throw HubError.invalidResponse }()
+        }
+
+        func loadContent(_ address: String) async throws -> URL {
+            try check()
+            let copy = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            guard let url = URL(string: address) else { throw HubError.invalidResponse }
+            try FileManager.default.copyItem(at: url, to: copy)
+            return copy
+        }
+
+        func sendFile(_ file: StoredFile, content: URL, onProgress: @escaping @Sendable (Int) -> Void) async throws {
+            try check()
+            let copy = FileManager.default.temporaryDirectory.appending(path: file.fileName)
+            try? FileManager.default.removeItem(at: copy)
+            try FileManager.default.copyItem(at: content, to: copy)
+            onProgress(100)
+            files[file.id] = (file.info, copy)
+        }
+
+        func content(of id: String) throws -> Data? { try files[id].map { try Data(contentsOf: $0.content) } }
 
         func leaveVersion(of pageId: String) async throws { versions.append(pageId) }
 

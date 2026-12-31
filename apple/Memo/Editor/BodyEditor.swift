@@ -75,6 +75,8 @@ protocol EditorView: AnyObject {
     var openedAddress: String?
     /// What the user wants to put in that has to be chosen or made first.
     var insertRequest: InsertKind?
+    /// Takes files that were pasted or dropped, for the text that they go into.
+    @ObservationIgnored var takeFiles: ((BodyEditor, PastedFiles) -> Void)?
     /// The names of the blocks that go to another memo.
     var moveRequest: [String]?
     /// Ticked items go below the others, and a word after a `#` becomes a tag.

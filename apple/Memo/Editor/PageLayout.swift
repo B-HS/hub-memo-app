@@ -49,6 +49,17 @@ final class LineProvider: NSObject, NSTextLayoutManagerDelegate, NSTextContentSt
         return (place, Double(point.x))
     }
 
+    /// How high the text is, without the empty row behind its last line.
+    func height(of manager: NSTextLayoutManager) -> Double {
+        var height = 0.0
+        manager.enumerateTextLayoutFragments(from: manager.documentRange.endLocation, options: .reverse) { fragment in
+            guard let fragment = fragment as? LineFragment, let look = fragment.look, !look.isHidden else { return true }
+            height = Double(fragment.layoutFragmentFrame.minY) + fragment.letters.bottom + look.after
+            return false
+        }
+        return height > 0 ? height : Double(manager.usageBoundsForTextContainer.height)
+    }
+
     /// Where the line that begins at a place is in the text, and how high its first row is. `nil` for one that is not laid out or folded.
     func frame(at place: Int, in view: TextView) -> (frame: CGRect, row: Double)? {
         guard let manager = view.textLayoutManager, let content = manager.textContentManager,
