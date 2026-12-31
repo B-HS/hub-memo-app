@@ -19,7 +19,7 @@ struct TitleField: View {
 
     var body: some View {
         TextField(
-            "", text: Binding(get: { draft ?? title }, set: write), prompt: Text(verbatim: words("nameless")).foregroundStyle(.mutedInk), axis: .vertical
+            "", text: Binding(get: { draft ?? title }, set: { write($0) }), prompt: Text(verbatim: words("nameless")).foregroundStyle(.mutedInk), axis: .vertical
         )
         .textFieldStyle(.plain)
         .text(isNarrow ? .xl : .xxl, .semibold)
