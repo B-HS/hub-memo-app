@@ -1,0 +1,542 @@
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use serde_json::{Map, Value};
+use yrs::{
+    Doc, Options, ReadTxn, StateVector, Transact, UndoManager, Update, XmlElementRef, XmlFragmentRef,
+    undo::Options as UndoOptions,
+    updates::{decoder::Decode, encoder::Encode},
+};
+
+use crate::{
+    edit::{Draft, Point},
+    line::{Line, build, flatten, new_id, text_with_breaks, to_node},
+    node::{ID, Mark, Node},
+    rewrite::Rewriter,
+    summary,
+};
+
+/// The version of `contract/memo/schema.json` of the hub that this engine knows.
+pub const SCHEMA_VERSION: u32 = 3;
+const ROOT: &str = "body";
+const LOCAL: &str = "local";
+
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum BodyError {
+    #[error("the update cannot be read")]
+    Unreadable,
+    #[error("the block cannot be read")]
+    InvalidBlock,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct BodyMark {
+    pub kind: String,
+    /// JSON.
+    pub attributes: String,
+}
+
+/// Letters with the same marks, or one thing among them, such as a tag. That counts as one letter and has its JSON in `atom`.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct BodyRun {
+    pub text: String,
+    pub marks: Vec<BodyMark>,
+    pub atom: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct BodyContainer {
+    pub key: String,
+    pub kind: String,
+    /// JSON.
+    pub attributes: String,
+    /// The kind of the list, for an item.
+    pub list: Option<String>,
+    /// JSON.
+    pub list_attributes: String,
+    pub place: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct BodyLine {
+    pub key: String,
+    pub kind: String,
+    /// JSON.
+    pub attributes: String,
+    pub runs: Vec<BodyRun>,
+    pub path: Vec<BodyContainer>,
+    /// Whether this is no text. `content` has the JSON of everything that is in it.
+    pub is_object: bool,
+    pub content: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct BodyPoint {
+    pub key: String,
+    /// In units of UTF-16, as the text views of the system count.
+    pub at: u32,
+}
+
+/// Which lines are different now.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct BodySplice {
+    pub start: u32,
+    pub removed: u32,
+    pub lines: Vec<BodyLine>,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct BodyChange {
+    /// What others need to know of the change.
+    pub update: Option<Vec<u8>>,
+    pub splice: Option<BodySplice>,
+    pub caret: Option<BodyPoint>,
+}
+
+/// The text of a memo, which several devices can change at the same time.
+#[derive(uniffi::Object)]
+pub struct Body {
+    state: Mutex<State>,
+}
+
+struct State {
+    doc: Doc,
+    root: XmlFragmentRef,
+    lines: Vec<Line>,
+    elements: Vec<Option<XmlElementRef>>,
+    undo: UndoManager,
+    updates: Arc<Mutex<Vec<Vec<u8>>>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[uniffi::export]
+impl Body {
+    /// Puts a body together from what is stored of it.
+    #[uniffi::constructor]
+    pub fn open(updates: Vec<Vec<u8>>) -> Result<Self, BodyError> {
+        let doc = Doc::with_options(Options::default());
+        let root = doc.get_or_insert_xml_fragment(ROOT);
+        for update in &updates {
+            apply(&doc, update)?;
+        }
+        let collected = Arc::new(Mutex::new(Vec::new()));
+        let collector = Arc::clone(&collected);
+        doc.observe_update_v1(LOCAL, move |_, event| lock(&collector).push(event.update.clone()))
+            .map_err(|_| BodyError::Unreadable)?;
+        let mut undo = UndoManager::with_options(UndoOptions::default());
+        undo.expand_scope(&doc, &root);
+        undo.include_origin(LOCAL);
+        let mut state = State {
+            doc,
+            root,
+            lines: Vec::new(),
+            elements: Vec::new(),
+            undo,
+            updates: collected,
+        };
+        state.read();
+        Ok(Self { state: Mutex::new(state) })
+    }
+
+    pub fn lines(&self) -> Vec<BodyLine> {
+        lock(&self.state).lines.iter().map(to_view).collect()
+    }
+
+    /// Takes in what was written elsewhere.
+    pub fn apply(&self, update: Vec<u8>) -> Result<BodyChange, BodyError> {
+        let mut state = lock(&self.state);
+        apply(&state.doc, &update)?;
+        lock(&state.updates).clear();
+        Ok(BodyChange {
+            update: None,
+            ..state.settle(None)
+        })
+    }
+
+    /// Everything as one update.
+    pub fn encode(&self) -> Vec<u8> {
+        lock(&self.state).doc.transact().encode_state_as_update_v1(&StateVector::default())
+    }
+
+    pub fn state_vector(&self) -> Vec<u8> {
+        lock(&self.state).doc.transact().state_vector().encode_v1()
+    }
+
+    /// What somebody lacks who has told what they have.
+    pub fn encode_since(&self, state_vector: Vec<u8>) -> Result<Vec<u8>, BodyError> {
+        let known = StateVector::decode_v1(&state_vector).map_err(|_| BodyError::Unreadable)?;
+        Ok(lock(&self.state).doc.transact().encode_state_as_update_v1(&known))
+    }
+
+    /// The beginning of the text, as the lists show it.
+    pub fn snippet(&self) -> String {
+        summary::snippet(&lock(&self.state).lines)
+    }
+
+    /// The names of the tags in the text, each of them once.
+    pub fn tags(&self) -> Vec<String> {
+        summary::tags(&lock(&self.state).nodes())
+    }
+
+    /// Exchanges letters within a line. A line break among them stays within the line.
+    pub fn replace(&self, point: BodyPoint, removed: u32, text: String, marks: Vec<BodyMark>) -> BodyChange {
+        let mut state = lock(&self.state);
+        let is_code = state
+            .lines
+            .iter()
+            .any(|line| line.key == point.key && &*line.kind == crate::line::CODE);
+        let marks = read_marks(&marks);
+        let letters = if is_code {
+            vec![Node::letters(&text, Vec::new())]
+        } else {
+            text_with_breaks(&text, &marks)
+        };
+        state.change_line(point, removed, letters)
+    }
+
+    /// Puts something among the letters, such as a tag.
+    pub fn insert_atom(&self, point: BodyPoint, removed: u32, atom: String) -> Result<BodyChange, BodyError> {
+        let atom = read_block(&atom)?;
+        Ok(lock(&self.state).change_line(point, removed, vec![atom]))
+    }
+
+    /// Writes text whose line breaks begin new blocks.
+    pub fn insert_text(&self, point: BodyPoint, text: String, marks: Vec<BodyMark>) -> BodyChange {
+        let marks = read_marks(&marks);
+        lock(&self.state).change(true, |draft| draft.insert_text(&point.into(), &text, &marks))
+    }
+
+    pub fn split(&self, point: BodyPoint) -> BodyChange {
+        lock(&self.state).change(true, |draft| draft.split(&point.into()))
+    }
+
+    pub fn join_back(&self, key: String) -> BodyChange {
+        lock(&self.state).change(true, |draft| draft.join_back(&key))
+    }
+
+    pub fn remove(&self, from: BodyPoint, to: BodyPoint) -> BodyChange {
+        lock(&self.state).change(true, |draft| draft.remove(&from.into(), &to.into()))
+    }
+
+    /// Puts text in place of what lies between two places, in one step that can be undone.
+    pub fn exchange(&self, from: BodyPoint, to: BodyPoint, text: String, marks: Vec<BodyMark>) -> BodyChange {
+        let marks = read_marks(&marks);
+        lock(&self.state).change(true, |draft| {
+            let place = draft.remove(&from.into(), &to.into())?;
+            draft.insert_text(&place, &text, &marks)
+        })
+    }
+
+    pub fn set_kind(&self, from: String, to: String, kind: String, attributes: String) -> BodyChange {
+        let attributes = read_attributes(&attributes);
+        lock(&self.state).change(true, |draft| draft.set_kind(&from, &to, &kind, &attributes))
+    }
+
+    /// `list` is `bulletList`, `orderedList` or `taskList`, and `None` for text that is in no list.
+    pub fn set_list(&self, from: String, to: String, list: Option<String>) -> BodyChange {
+        lock(&self.state).change(true, |draft| draft.set_list(&from, &to, list.as_deref()))
+    }
+
+    pub fn indent(&self, key: String) -> BodyChange {
+        lock(&self.state).change(true, |draft| draft.indent(&key))
+    }
+
+    pub fn outdent(&self, key: String) -> BodyChange {
+        lock(&self.state).change(true, |draft| draft.outdent(&key))
+    }
+
+    /// `kind` is `blockquote`, `callout` or `details`.
+    pub fn wrap(&self, from: String, to: String, kind: String) -> BodyChange {
+        lock(&self.state).change(true, |draft| draft.wrap(&from, &to, &kind))
+    }
+
+    pub fn unwrap(&self, container: String) -> BodyChange {
+        lock(&self.state).change(true, |draft| draft.unwrap(&container))
+    }
+
+    pub fn set_attributes(&self, key: String, attributes: String) -> BodyChange {
+        let attributes = read_attributes(&attributes);
+        lock(&self.state).change(true, |draft| draft.set_attributes(&key, &attributes))
+    }
+
+    /// Gives letters a mark with the attributes in JSON, or takes it away with `None`.
+    pub fn set_mark(&self, from: BodyPoint, to: BodyPoint, kind: String, attributes: Option<String>) -> BodyChange {
+        let attributes = attributes.map(|attributes| read_attributes(&attributes));
+        lock(&self.state).change(true, |draft| draft.set_mark(&from.into(), &to.into(), &kind, attributes.as_ref()))
+    }
+
+    /// Puts a block that is no text behind a line. It gets a name if it has none.
+    pub fn insert_block(&self, key: String, block: String) -> Result<BodyChange, BodyError> {
+        let mut block = read_block(&block)?;
+        block.attributes.entry(ID).or_insert_with(|| Value::from(new_id()));
+        Ok(lock(&self.state).change(true, |draft| draft.insert_object(&key, block)))
+    }
+
+    /// Puts an empty line at the end.
+    pub fn append_paragraph(&self) -> BodyChange {
+        lock(&self.state).change(true, |draft| {
+            let end = draft.lines.len();
+            Some(draft.insert_paragraph(end, &[], false))
+        })
+    }
+
+    pub fn undo(&self) -> BodyChange {
+        let mut state = lock(&self.state);
+        state.undo.undo_blocking();
+        state.settle(None)
+    }
+
+    pub fn redo(&self) -> BodyChange {
+        let mut state = lock(&self.state);
+        state.undo.redo_blocking();
+        state.settle(None)
+    }
+
+    pub fn can_undo(&self) -> bool {
+        lock(&self.state).undo.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        lock(&self.state).undo.can_redo()
+    }
+}
+
+#[uniffi::export]
+pub fn body_schema_version() -> u32 {
+    SCHEMA_VERSION
+}
+
+/// Puts several updates of one body together.
+#[uniffi::export]
+pub fn merge_body_updates(updates: Vec<Vec<u8>>) -> Result<Vec<u8>, BodyError> {
+    yrs::merge_updates_v1(updates).map_err(|_| BodyError::Unreadable)
+}
+
+#[uniffi::export]
+pub fn body_state_vector(update: Vec<u8>) -> Result<Vec<u8>, BodyError> {
+    yrs::encode_state_vector_from_update_v1(&update).map_err(|_| BodyError::Unreadable)
+}
+
+fn apply(doc: &Doc, update: &[u8]) -> Result<(), BodyError> {
+    let update = Update::decode_v1(update).map_err(|_| BodyError::Unreadable)?;
+    doc.transact_mut().apply_update(update).map_err(|_| BodyError::Unreadable)
+}
+
+impl State {
+    fn nodes(&self) -> Vec<Node> {
+        Node::read_all(&self.doc.transact(), &self.root)
+    }
+
+    fn read(&mut self) {
+        let (lines, elements) = flatten(&self.doc.transact(), &self.root);
+        self.lines = lines;
+        self.elements = elements;
+        if self.lines.is_empty() {
+            // Nobody has written anything. The line gets into the document with the first letter.
+            let id = new_id();
+            let mut line = Line::paragraph(id.clone(), Vec::new());
+            line.attributes.insert(ID.to_owned(), Value::from(id));
+            self.lines.push(line);
+            self.elements.push(None);
+        }
+    }
+
+    /// Changes the letters of one line without reading the others again.
+    fn change_line(&mut self, point: BodyPoint, removed: u32, letters: Vec<Node>) -> BodyChange {
+        let Some(index) = self.lines.iter().position(|line| line.key == point.key) else {
+            return BodyChange::nothing();
+        };
+        let Some(element) = self.elements[index].clone().filter(|_| self.lines[index].is_text()) else {
+            return self.change(false, |draft| draft.replace(&point.into(), removed as usize, letters));
+        };
+        let mut draft = Draft {
+            lines: vec![self.lines[index].clone()],
+        };
+        let caret = draft.replace(&point.into(), removed as usize, letters);
+        let Some(line) = draft.lines.pop().filter(|line| *line != self.lines[index]) else {
+            return BodyChange {
+                caret: caret.map(Into::into),
+                ..BodyChange::nothing()
+            };
+        };
+        let mut transaction = self.doc.transact_mut_with(LOCAL);
+        let wanted = to_node(&line);
+        Rewriter {
+            transaction: &mut transaction,
+        }
+        .update_element(&element, &wanted);
+        drop(transaction);
+        self.lines[index] = line;
+        BodyChange {
+            update: self.take_updates(),
+            splice: Some(BodySplice {
+                start: to_count(index),
+                removed: 1,
+                lines: vec![to_view(&self.lines[index])],
+            }),
+            caret: caret.map(Into::into),
+        }
+    }
+
+    fn change(&mut self, is_own_step: bool, change: impl FnOnce(&mut Draft) -> Option<Point>) -> BodyChange {
+        let mut draft = Draft { lines: self.lines.clone() };
+        let caret = change(&mut draft);
+        if caret.is_none() || draft.lines == self.lines {
+            return BodyChange {
+                caret: caret.map(Into::into),
+                ..BodyChange::nothing()
+            };
+        }
+        draft.repair();
+        if is_own_step {
+            self.undo.reset();
+        }
+        let wanted = build(&draft.lines);
+        let mut transaction = self.doc.transact_mut_with(LOCAL);
+        Rewriter {
+            transaction: &mut transaction,
+        }
+        .rewrite(&self.root, &wanted);
+        drop(transaction);
+        if is_own_step {
+            self.undo.reset();
+        }
+        self.settle(caret)
+    }
+
+    /// Finds out what is different now.
+    fn settle(&mut self, caret: Option<Point>) -> BodyChange {
+        let before = std::mem::take(&mut self.lines);
+        self.read();
+        let after = &self.lines;
+        let start = before.iter().zip(after).take_while(|(one, other)| one == other).count();
+        let end = before[start..]
+            .iter()
+            .rev()
+            .zip(after[start..].iter().rev())
+            .take_while(|(one, other)| one == other)
+            .count();
+        let removed = before.len() - end - start;
+        let lines: Vec<_> = after[start..after.len() - end].iter().map(to_view).collect();
+        let splice = (removed > 0 || !lines.is_empty()).then(|| BodySplice {
+            start: to_count(start),
+            removed: to_count(removed),
+            lines,
+        });
+        BodyChange {
+            update: self.take_updates(),
+            splice,
+            caret: caret.map(Into::into),
+        }
+    }
+
+    fn take_updates(&self) -> Option<Vec<u8>> {
+        let mut updates = std::mem::take(&mut *lock(&self.updates));
+        if updates.len() > 1 {
+            yrs::merge_updates_v1(&updates).ok()
+        } else {
+            updates.pop()
+        }
+    }
+}
+
+impl BodyChange {
+    fn nothing() -> Self {
+        Self {
+            update: None,
+            splice: None,
+            caret: None,
+        }
+    }
+}
+
+impl From<BodyPoint> for Point {
+    fn from(point: BodyPoint) -> Self {
+        Self {
+            key: point.key,
+            at: point.at as usize,
+        }
+    }
+}
+
+impl From<Point> for BodyPoint {
+    fn from(point: Point) -> Self {
+        Self {
+            key: point.key,
+            at: to_count(point.at),
+        }
+    }
+}
+
+fn to_count(count: usize) -> u32 {
+    u32::try_from(count).unwrap_or(u32::MAX)
+}
+
+fn write_attributes(attributes: &Map<String, Value>) -> String {
+    Value::Object(attributes.clone()).to_string()
+}
+
+fn read_attributes(json: &str) -> Map<String, Value> {
+    match serde_json::from_str(json) {
+        Ok(Value::Object(attributes)) => attributes,
+        _ => Map::new(),
+    }
+}
+
+fn read_marks(marks: &[BodyMark]) -> Vec<Mark> {
+    let mut marks: Vec<_> = marks
+        .iter()
+        .map(|mark| Mark {
+            kind: mark.kind.clone(),
+            attributes: read_attributes(&mark.attributes),
+        })
+        .collect();
+    marks.sort_by(|one, other| one.kind.cmp(&other.kind));
+    marks
+}
+
+fn read_block(json: &str) -> Result<Node, BodyError> {
+    let json = serde_json::from_str(json).map_err(|_| BodyError::InvalidBlock)?;
+    Node::from_json(&json).ok_or(BodyError::InvalidBlock)
+}
+
+fn to_view(line: &Line) -> BodyLine {
+    let runs = line.letters.iter().map(|node| BodyRun {
+        text: node.text.clone(),
+        marks: node
+            .marks
+            .iter()
+            .map(|mark| BodyMark {
+                kind: mark.kind.clone(),
+                attributes: write_attributes(&mark.attributes),
+            })
+            .collect(),
+        atom: (!node.is_text()).then(|| node.to_json().to_string()),
+    });
+    let path = line.path.iter().map(|container| BodyContainer {
+        key: container.key.clone(),
+        kind: container.kind.as_ref().to_owned(),
+        attributes: write_attributes(&container.attributes),
+        list: container.list.as_ref().map(|list| list.kind.as_ref().to_owned()),
+        list_attributes: container
+            .list
+            .as_ref()
+            .map_or_else(|| "{}".to_owned(), |list| write_attributes(&list.attributes)),
+        place: container.place,
+    });
+    BodyLine {
+        key: line.key.clone(),
+        kind: line.kind.as_ref().to_owned(),
+        attributes: write_attributes(&line.attributes),
+        runs: runs.collect(),
+        path: path.collect(),
+        is_object: !line.is_text(),
+        content: line
+            .object
+            .as_ref()
+            .filter(|object| !object.children.is_empty())
+            .map(|object| object.to_json().to_string()),
+    }
+}
