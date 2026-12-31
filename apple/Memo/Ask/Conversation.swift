@@ -186,12 +186,12 @@ struct Conversation: View {
     private var input: some View {
         VStack(spacing: 0) {
             Hairline()
-            TextArea(label: words("askQuestion"), text: $question, placeholder: words("askPlaceholder"), lines: 3, maxLines: 6) { press in
+            TextArea(label: words("askQuestion"), text: $question, placeholder: words("askPlaceholder"), lines: 3, maxLines: 6, onKey: { press in
                 // The return key of a phone makes a new line, since there is a button right above it.
                 guard press.key == .return, !press.modifiers.contains(.shift), !Platform.isTouched else { return .ignored }
                 submit()
                 return .handled
-            }
+            })
             .padding(14)
             Hairline()
             HStack(spacing: 0) {

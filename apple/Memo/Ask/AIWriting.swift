@@ -106,12 +106,13 @@ struct AIWritingDialog: View {
             } else {
                 TextArea(
                     label: words("aiWrite.instruction"), text: $instruction, placeholder: words(isEmpty ? "aiWrite.draftPlaceholder" : "aiWrite.placeholder"), lines: 2, maxLines: 6,
-                    isAutoFocused: true
-                ) { press in
-                    guard press.key == .return, !press.modifiers.contains(.shift), !Platform.isTouched else { return .ignored }
-                    submit()
-                    return .handled
-                }
+                    isAutoFocused: true,
+                    onKey: { press in
+                        guard press.key == .return, !press.modifiers.contains(.shift), !Platform.isTouched else { return .ignored }
+                        submit()
+                        return .handled
+                    }
+                )
                 .overlay(alignment: .bottomTrailing) { IconButton(words("aiWrite.submit"), .arrowUp, size: .sm, action: submit).disabled(trimmed.isEmpty).padding(6) }
                 .padding(16)
                 if !isEmpty {
@@ -266,8 +267,8 @@ struct AISuggestDialog: View {
         _check = State(
             initialValue: LineCheck(
                 lines.compactMap { line in
-                    guard !line.isObject, !line.isCode, line.runs.allSatisfy({ $0.atom == nil }), let id = line.blockId else { return nil }
-                    return LineCheck.Line(blockId: id, text: line.shown)
+                    guard !line.isObject, !line.isCode, line.runs.allSatisfy({ $0.atom == nil }) else { return nil }
+                    return LineCheck.Line(blockId: line.blockId, text: line.shown)
                 }))
     }
 

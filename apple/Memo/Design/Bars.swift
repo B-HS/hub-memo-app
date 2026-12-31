@@ -42,7 +42,7 @@ private struct CellStyle: ButtonStyle {
             configuration.label
                 .foregroundStyle(ink(isLit))
                 .frame(maxHeight: .infinity)
-                .background(fill(isLit))
+                .background(fill(isLit), ignoresSafeAreaEdges: [])
                 .contentShape(.rect)
                 .opacity(isEnabled ? 1 : 0.4)
         }
@@ -182,7 +182,7 @@ struct BarIconFace: View {
                 .foregroundStyle(isActive ? Tone.background : isOpen || isHovered ? .ink : .mutedInk)
                 .frame(width: width)
                 .frame(maxHeight: .infinity)
-                .background(isActive ? Tone.ink.faded(isHovered ? 0.9 : 1) : isOpen ? .muted : isHovered ? .muted.faded(0.6) : .clear)
+                .background(isActive ? Tone.ink.faded(isHovered ? 0.9 : 1) : isOpen ? .muted : isHovered ? .muted.faded(0.6) : .clear, ignoresSafeAreaEdges: [])
                 .contentShape(.rect)
         }
         .modifier(CellFrame(line: line))

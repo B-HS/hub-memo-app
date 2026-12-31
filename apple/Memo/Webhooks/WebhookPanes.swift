@@ -59,7 +59,7 @@ struct WebhooksPane: View {
         } status: {
             PaneStatus(text: webhooks.map { words("countItem", ["count": .count($0.count)]) })
         } actions: {
-            BarButton(words("webhookCreate"), icon: .plus, look: .primary, line: .none) { navigator.dialog = .webhook(nil) }
+            BarButton(words("webhookCreate"), icon: .plus, look: .strong, line: .none) { navigator.dialog = .webhook(nil) }
         } content: {
             if let webhooks, !webhooks.isEmpty {
                 ThinScroll { VStack(spacing: 0) { ForEach(webhooks, content: line) } }
@@ -83,6 +83,7 @@ struct WebhooksPane: View {
         let isFailing = webhook.isActive && webhook.failingSince != nil
         return ListLine(webhook.name, description: URL(string: webhook.url)?.host ?? webhook.url) {
             navigator.open(.settings(.webhooks, webhookId: webhook.id))
+        } leading: {
         } trailing: {
             Text(verbatim: words(!webhook.isActive ? "webhookOff" : isFailing ? "webhookFailing" : "webhookOn")).text(.xxs).foregroundStyle(isFailing ? Tone.destructive : .mutedInk)
         }

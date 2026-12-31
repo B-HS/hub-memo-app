@@ -61,7 +61,7 @@
             ]
         }
 
-        private static func moment(_ minutes: Double) -> JSON { .string(Date(timeIntervalSinceNow: -minutes * 60).ISO8601Format(.iso8601.time(includingFractionalSeconds: true))) }
+        private static func moment(_ minutes: Double) -> JSON { .string(Moment.write(Date(timeIntervalSinceNow: -minutes * 60))) }
 
         private static func threads(_ body: Body) -> [JSON] {
             func key(_ start: String) -> JSON { .optional(body.lines().first { $0.shown.hasPrefix(start) }?.key) }

@@ -150,7 +150,7 @@ private struct PeoplePanel: View {
                         #endif
                     HStack(spacing: 8) {
                         OptionBox(label: words("share.inviteRole"), options: roles, value: role, width: 128) { role = $0 }
-                        BoxButton(words("share.inviteSubmit"), isBusy: busyKey == "email", action: submit).disabled(trimmed.isEmpty)
+                        BoxButton(words("share.inviteSubmit"), isBusy: busyKey == "email", action: submit).disabled(trimmed.isEmpty).fixedSize()
                     }
                 }
             }
@@ -167,7 +167,7 @@ private struct PeoplePanel: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 OptionBox(label: words("share.linkRole"), options: roles, value: linkRole, width: 128) { linkRole = $0 }
-                BoxButton(words("share.linkMake"), icon: .link2, look: .outline, isBusy: busyKey == "link") { invite("link", email: nil, as: linkRole) }
+                BoxButton(words("share.linkMake"), icon: .link2, look: .outline, isBusy: busyKey == "link") { invite("link", email: nil, as: linkRole) }.fixedSize()
             }
         }
         .padding(.horizontal, 14)
