@@ -22,7 +22,7 @@ nonisolated enum ListKind: String, AppEnum {
     static let caseDisplayRepresentations: [ListKind: DisplayRepresentation] = [.today: "오늘 할 일", .recent: "최근 메모"]
 }
 
-nonisolated struct ListIntent: WidgetConfigurationIntent {
+struct ListIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "메모 위젯"
     static let description = IntentDescription("오늘 할 일이나 최근 메모를 보입니다.")
 

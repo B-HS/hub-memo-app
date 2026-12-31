@@ -10,6 +10,14 @@ public struct PlannedAlert: Hashable, Sendable, Identifiable {
     public let isAlarm: Bool
 
     public var id: String { "\(scheduleId) \(Moment.write(at))" }
+
+    public init(scheduleId: String, pageId: String, title: String, at: Date, isAlarm: Bool) {
+        self.scheduleId = scheduleId
+        self.pageId = pageId
+        self.title = title
+        self.at = at
+        self.isAlarm = isAlarm
+    }
 }
 
 /// What comes next, and until when that is everything.

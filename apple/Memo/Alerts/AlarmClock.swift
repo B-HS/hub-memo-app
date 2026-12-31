@@ -9,7 +9,7 @@ import SwiftUI
     @available(iOS 26.1, *) nonisolated struct ReminderAlarm: AlarmMetadata {}
 
     /// Lets an alarm ring again in ten minutes.
-    nonisolated struct SnoozeAlarmIntent: LiveActivityIntent {
+    struct SnoozeAlarmIntent: LiveActivityIntent {
         static let title: LocalizedStringResource = "10분 뒤에 다시"
         static let isDiscoverable = false
 

@@ -4,7 +4,7 @@ import MemoKit
 import UniformTypeIdentifiers
 
 /// A memo as Shortcuts, Siri and Spotlight know it. Of a locked one they know the name and nothing of its text.
-nonisolated struct MemoEntity: IndexedEntity {
+struct MemoEntity: IndexedEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "메모"
     static let defaultQuery = MemoQuery()
 
@@ -81,7 +81,7 @@ enum IntentHelp {
 }
 
 /// Writes something into the folder for quick notes, without opening the app.
-nonisolated struct WriteNoteIntent: AppIntent {
+struct WriteNoteIntent: AppIntent {
     static let title: LocalizedStringResource = "메모 쓰기"
     static let description = IntentDescription("빠른 메모 폴더에 적습니다.")
     static var parameterSummary: some ParameterSummary { Summary("\(\.$text) 메모하기") { \.$url } }
@@ -100,7 +100,7 @@ nonisolated struct WriteNoteIntent: AppIntent {
     }
 }
 
-nonisolated struct OpenMemoIntent: OpenIntent {
+struct OpenMemoIntent: OpenIntent {
     static let title: LocalizedStringResource = "메모 열기"
 
     @Parameter(title: "메모") var target: MemoEntity
@@ -111,7 +111,7 @@ nonisolated struct OpenMemoIntent: OpenIntent {
     }
 }
 
-nonisolated struct FindMemosIntent: AppIntent {
+struct FindMemosIntent: AppIntent {
     static let title: LocalizedStringResource = "메모 찾기"
     static let description = IntentDescription("제목과 글에서 찾습니다.")
 

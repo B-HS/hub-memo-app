@@ -245,7 +245,7 @@ private struct StaysInSight: ViewModifier {
     }
 }
 
-private struct VerticalLines: Shape {
+private nonisolated struct VerticalLines: Shape {
     let places: [Double]
 
     func path(in rect: CGRect) -> Path {
@@ -255,7 +255,7 @@ private struct VerticalLines: Shape {
 
 /// A line of straight parts from the end of one bar to the start of another. It leaves the bar at its lower or upper edge, because the words of short bars
 /// stand behind them. When the other bar begins too early, it goes around between two lines.
-private struct DependencyArrow: Shape {
+private nonisolated struct DependencyArrow: Shape {
     private static let stub = 8.0
     private static let head = 4.0
     private static let rowHeight = 36.0
