@@ -1,0 +1,58 @@
+import MemoKit
+import SwiftUI
+
+/// Something that a screen asks for over the window.
+enum DialogRequest {
+    case search
+    case createFolder(parentId: String?)
+    case createDatabase(parentId: String?)
+    case renameFolder(MemoPage)
+    case move([MemoPage])
+    case moveIntoShared([MemoPage], MemoPage)
+    case emptyTrash
+    case removeForGood(MemoPage)
+    case renameTag(String)
+    case removeTag(String)
+}
+
+/// Where one window is, and where it was before.
+@Observable final class Navigator {
+    private(set) var route = MemoRoute.home
+    private(set) var past: [MemoRoute] = []
+    private(set) var future: [MemoRoute] = []
+    /// What stands over the window. `dialogNumber` tells one request from the next.
+    var dialog: DialogRequest? { didSet { dialogNumber += 1 } }
+    private(set) var dialogNumber = 0
+
+    private static let maxPast = 100
+
+    init(route: MemoRoute = .home) { self.route = route }
+
+    func open(_ next: MemoRoute) {
+        guard next != route else { return }
+        past = past.suffix(Self.maxPast - 1) + [route]
+        future = []
+        route = next
+    }
+
+    /// Takes the place of the screen that is open.
+    func replace(_ next: MemoRoute) { route = next }
+
+    func goBack() {
+        guard let last = past.popLast() else { return }
+        future.append(route)
+        route = last
+    }
+
+    func goForward() {
+        guard let next = future.popLast() else { return }
+        past.append(route)
+        route = next
+    }
+
+    /// Goes to the screen above, for the arrow of a phone. When the user came from there, that is one step back.
+    func goUp(to parent: MemoRoute) {
+        if past.last == parent { return goBack() }
+        open(parent)
+    }
+}

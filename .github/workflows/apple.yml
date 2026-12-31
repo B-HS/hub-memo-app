@@ -1,0 +1,47 @@
+name: Apple
+
+on:
+    pull_request:
+        paths: ['apple/**', 'core/**', '.github/workflows/apple.yml']
+    push:
+        branches: ['ci/apple-app']
+
+permissions:
+    contents: read
+
+concurrency:
+    group: apple-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    app:
+        runs-on: macos-26
+        timeout-minutes: 30
+        env:
+            FLAGS: -project apple/Memo.xcodeproj -scheme Memo -derivedDataPath build -skipPackagePluginValidation -IDEBuildingContinueBuildingAfterErrors=YES
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - run: |
+                  rustup toolchain install 1.100.1 --profile minimal --target aarch64-apple-darwin --target aarch64-apple-ios-sim
+                  rustup default 1.100.1
+                  xcodebuild -version
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+            - run: apple/scripts/core-apple.sh aarch64-apple-darwin aarch64-apple-ios-sim
+            - name: Build for the Mac
+              id: mac
+              continue-on-error: true
+              run: |
+                  xcodebuild build-for-testing $FLAGS -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO > mac.log 2>&1 || {
+                      grep -E '(error|warning): ' mac.log | sort -u | head -300; tail -5 mac.log; exit 1; }
+                  grep -E 'apple/Memo.*warning: ' mac.log | sort -u | head -50 || true
+            - name: Build for the simulator
+              id: phone
+              continue-on-error: true
+              run: |
+                  xcodebuild build-for-testing $FLAGS -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > phone.log 2>&1 || {
+                      grep -E '(error|warning): ' phone.log | sort -u | head -300; tail -5 phone.log; exit 1; }
+            - name: Stop when a build has failed
+              if: steps.mac.outcome != 'success' || steps.phone.outcome != 'success'
+              run: exit 1

@@ -1,0 +1,94 @@
+import SwiftUI
+
+/// One row of the sidebar, 36 points high. In the narrow sidebar only its picture stays.
+struct SidebarRow<Leading: View>: View {
+    let label: String
+    var count: Int?
+    var shortcut: String?
+    var isActive = false
+    var isCollapsed = false
+    var isLight = false
+    var indent: Double = 14
+    @ViewBuilder let icon: () -> Leading
+    let action: () -> Void
+
+    init(
+        _ label: String, count: Int? = nil, shortcut: String? = nil, isActive: Bool = false, isCollapsed: Bool = false, isLight: Bool = false,
+        indent: Double = 14, @ViewBuilder icon: @escaping () -> Leading, action: @escaping () -> Void
+    ) {
+        self.label = label
+        self.count = count
+        self.shortcut = shortcut
+        self.isActive = isActive
+        self.isCollapsed = isCollapsed
+        self.isLight = isLight
+        self.indent = indent
+        self.icon = icon
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Hovering { isHovered in
+                HStack(spacing: 10) {
+                    icon()
+                    if !isCollapsed {
+                        Text(verbatim: label).text(.xs, isLight && !isActive ? .regular : .medium).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if let count { CountText(count) }
+                        if let shortcut { KeyLabel(shortcut) }
+                    }
+                }
+                .foregroundStyle(isActive || isHovered ? Tone.onSidebarAccent : .sidebarInk)
+                .padding(.leading, isCollapsed ? 0 : indent)
+                .padding(.trailing, isCollapsed ? 0 : 14)
+                .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36, alignment: isCollapsed ? .center : .leading)
+                .background(isActive ? .sidebarAccent : isHovered ? .sidebarAccent.faded(0.7) : Tone.clear)
+                .contentShape(.rect)
+            }
+        }
+        .buttonStyle(.plain)
+        .help(isCollapsed ? label : "")
+        .accessibilityLabel(label)
+        .accessibilityValue(count.map(String.init) ?? "")
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+}
+
+extension SidebarRow where Leading == Icon {
+    init(
+        _ label: String, _ icon: IconName, count: Int? = nil, shortcut: String? = nil, isActive: Bool = false, isCollapsed: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.init(label, count: count, shortcut: shortcut, isActive: isActive, isCollapsed: isCollapsed, icon: { Icon(icon) }, action: action)
+    }
+}
+
+/// Rows of the sidebar that belong together.
+struct SidebarGroup<Rows: View, End: View>: View {
+    var label: String?
+    @ViewBuilder let rows: () -> Rows
+    @ViewBuilder let end: () -> End
+
+    init(_ label: String? = nil, @ViewBuilder rows: @escaping () -> Rows, @ViewBuilder end: @escaping () -> End = { EmptyView() }) {
+        self.label = label
+        self.rows = rows
+        self.end = end
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let label {
+                HStack(spacing: 0) {
+                    Text(verbatim: label).text(.xxs, .medium).foregroundStyle(.mutedInk).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    end()
+                }
+                .padding(.leading, 14)
+                .frame(height: 28)
+            }
+            rows()
+            Hairline()
+        }
+    }
+}

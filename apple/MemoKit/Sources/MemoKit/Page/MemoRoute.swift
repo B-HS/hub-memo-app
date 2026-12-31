@@ -81,7 +81,7 @@ public struct PagePlace: Hashable, Sendable {
 }
 
 /// A screen of the app. The addresses are those of the web, so that a link works in both.
-public enum MemoRoute: Hashable, Sendable {
+public enum MemoRoute: Hashable, Sendable, Codable {
     /// The list of folders on a phone, and all memos elsewhere.
     case home
     /// The screen that begins a day.
@@ -328,5 +328,18 @@ extension PageMap {
         if page.archivedAt != nil { return .pages(.archive) }
         guard let folder = folder(of: page) else { return page.isOwn ? .all : .pages(.shared) }
         return .pages(.folder(folder.id))
+    }
+}
+
+extension MemoRoute {
+    /// A route is kept as its address, for windows that come back after a restart.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        self = MemoRoute(address: try container.decode(String.self)) ?? .home
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(address)
     }
 }

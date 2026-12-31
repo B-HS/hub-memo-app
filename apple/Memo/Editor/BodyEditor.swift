@@ -1,0 +1,531 @@
+import MemoCore
+import MemoKit
+import SwiftUI
+
+/// The text view that an editor writes with.
+protocol EditorView: AnyObject {
+    var letters: NSTextStorage { get }
+    var chosen: NSRange { get set }
+    /// Whether a character is being put together, as of Japanese or Korean.
+    var isComposing: Bool { get }
+    func change(_ work: () -> Void)
+    func setTyping(_ attributes: [NSAttributedString.Key: Any])
+    func showCaret()
+    func takeFocus()
+    func leaveFocus()
+}
+
+/// Writes in one memo. The core has the text, and this keeps the letters of the view equal to it.
+///
+/// Letters within a line go into the view first, so that every way to type works as in other apps, and the core learns of them right after.
+/// Everything that changes lines goes to the core first, and the view shows what has come of it.
+@Observable final class BodyEditor {
+    /// What the choice in the text has, for the bars.
+    struct State: Equatable {
+        var kind = "paragraph"
+        var level = 0
+        var marks: Set<String> = []
+        var list: String?
+        var isQuoted = false
+        var isEmptyChoice = true
+        var canIndent = false
+        var canOutdent = false
+        var isInItem = false
+    }
+
+    let body: MemoBody
+    private(set) var state = State()
+    var isFocused = false
+    var isEditable = true
+    /// Counts the changes of the text, for what reads all of it.
+    private(set) var changeCount = 0
+
+    @ObservationIgnored weak var view: (any EditorView)?
+    @ObservationIgnored private(set) var text = BodyText()
+    @ObservationIgnored var styler: LineStyler { didSet { showEverything() } }
+    @ObservationIgnored private let id = UUID()
+    /// The marks that the next letters get, when the user has just chosen them.
+    @ObservationIgnored private var typingMarks: [BodyMark]?
+    @ObservationIgnored private var typedLine: Int?
+    @ObservationIgnored private var isApplying = false
+    @ObservationIgnored private lazy var undoing = CoreUndo(editor: self)
+
+    init(body: MemoBody, styler: LineStyler) {
+        self.body = body
+        self.styler = styler
+        text = BodyText(body.core.lines())
+        body.listen(id) { [weak self] in self?.receive($0) }
+    }
+
+    func close() {
+        body.setHeld(false)
+        body.stopListening(id)
+    }
+
+    var undoManager: UndoManager { undoing }
+    var core: Body { body.core }
+    var isEmpty: Bool { text.lines.allSatisfy { $0.length == 0 && !$0.isObject } }
+
+    // MARK: - Showing
+
+    /// Writes the whole text into the view.
+    func showEverything() {
+        guard let view else { return }
+        text = BodyText(core.lines())
+        let caret = view.chosen
+        let whole = NSMutableAttributedString()
+        for index in text.lines.indices { whole.append(styler.text(of: index, in: text.lines)) }
+        applying { view.letters.replaceCharacters(in: NSRange(location: 0, length: view.letters.length), with: whole) }
+        choose(min(caret.location, text.end)..<min(NSMaxRange(caret), text.end))
+        changeCount += 1
+    }
+
+    private func applying(_ work: () -> Void) {
+        isApplying = true
+        view?.change(work)
+        isApplying = false
+    }
+
+    private func receive(_ change: BodyChange?) {
+        guard let change else { return showEverything() }
+        show(change, isOwn: false)
+    }
+
+    /// Shows a change of the core. After one of the user the caret goes to where the core says, and otherwise it stays with its letters.
+    private func show(_ change: BodyChange, isOwn: Bool) {
+        guard let view else { return }
+        if let splice = change.splice {
+            let old = view.chosen
+            let (replaced, added) = text.apply(splice)
+            let letters = NSMutableAttributedString()
+            for index in added { letters.append(styler.text(of: index, in: text.lines)) }
+            applying {
+                view.letters.replaceCharacters(in: NSRange(replaced), with: letters)
+                // The lines beside it may begin or end a box now.
+                for index in [added.lowerBound - 1, added.upperBound] where text.lines.indices.contains(index) { restyle(index) }
+            }
+            if change.caret == nil || !isOwn {
+                let start = BodyText.moved(old.location, by: replaced, letters.length)
+                let end = BodyText.moved(NSMaxRange(old), by: replaced, letters.length)
+                choose(min(start, text.end)..<min(max(start, end), text.end))
+            }
+            changeCount += 1
+        }
+        if isOwn, let place = change.caret.flatMap(text.place(of:)) { choose(place..<place) }
+        if isOwn { view.showCaret() }
+        updateState()
+    }
+
+    /// Gives a line its look again, and leaves its letters.
+    private func restyle(_ index: Int) {
+        guard let view else { return }
+        let (range, letters) = (NSRange(text.range(of: index..<(index + 1))), styler.text(of: index, in: text.lines))
+        guard range.length == letters.length, NSMaxRange(range) <= view.letters.length else { return }
+        letters.enumerateAttributes(in: NSRange(location: 0, length: letters.length)) { attributes, part, _ in
+            view.letters.setAttributes(attributes, range: NSRange(location: range.location + part.location, length: part.length))
+        }
+    }
+
+    func choose(_ range: Range<Int>) { view?.chosen = NSRange(range) }
+
+    // MARK: - Typing
+
+    /// Whether the view may put letters in by itself. When it may not, the core has done it already.
+    func shouldChange(_ range: NSRange, _ replacement: String) -> Bool {
+        guard !isApplying, isEditable, !text.lines.isEmpty else { return isApplying }
+        let range = max(0, range.lowerBound)..<min(max(range.lowerBound, range.upperBound), text.length)
+        let index = text.index(at: range.lowerBound)
+        let isWithinLine = range.upperBound <= text.range(of: index).upperBound
+        let hasBreak = replacement.contains { $0.isNewline }
+
+        if isWithinLine, !hasBreak, !text.lines[index].isObject {
+            typedLine = index
+            return true
+        }
+        if view?.isComposing == true { return true }
+        if replacement.isEmpty {
+            removeLetters(range)
+        } else if replacement == "\n" {
+            breakLine(range)
+        } else {
+            insert(replacement, in: range)
+        }
+        return false
+    }
+
+    private func points(_ range: Range<Int>) -> (from: BodyPoint, to: BodyPoint)? {
+        guard let from = text.point(at: range.lowerBound), let to = text.point(at: min(range.upperBound, text.end)) else { return nil }
+        return (from, to)
+    }
+
+    private func removeLetters(_ range: Range<Int>) {
+        let next = text.index(at: range.upperBound)
+        // Only the end of the line before the caret goes, so the two lines come together.
+        if range.count == 1, range.upperBound == text.start(of: next), next > 0, next < text.lines.count {
+            let key = text.lines[next].key
+            return perform { $0.joinBack(key: key) }
+        }
+        guard let (from, to) = points(range) else { return }
+        perform { $0.remove(from: from, to: to) }
+    }
+
+    /// What the return key does.
+    func breakLine(_ range: Range<Int>? = nil) {
+        let range = range ?? Range(view?.chosen ?? NSRange()) ?? 0..<0
+        if !range.isEmpty, let (from, to) = points(range) { perform { $0.remove(from: from, to: to) } }
+        guard let caret = view?.chosen.location, let point = text.point(at: min(caret, text.end)) else { return }
+        if applyLineRule(at: caret, endsWithReturn: true) { return }
+        perform { $0.split(point: point) }
+    }
+
+    /// Goes on in the next line of the same block.
+    func breakSoftly() {
+        guard let range = view.flatMap({ Range($0.chosen) }), let (from, to) = points(range) else { return }
+        if from.key != to.key { perform { $0.remove(from: from, to: to) } }
+        guard let caret = view.flatMap({ Range($0.chosen) }), let (start, end) = points(caret) else { return }
+        perform { $0.replace(point: start, removed: end.at - start.at, text: "\n", marks: []) }
+    }
+
+    /// The backspace key at the start of a line. Returns whether there was something to do.
+    func removeBackward() -> Bool {
+        guard isEditable, let view, !view.isComposing, view.chosen.length == 0 else { return false }
+        let index = text.index(at: view.chosen.location)
+        guard text.lines.indices.contains(index), view.chosen.location == text.start(of: index) else { return false }
+        let key = text.lines[index].key
+        perform { $0.joinBack(key: key) }
+        return true
+    }
+
+    func insert(_ letters: String, in range: Range<Int>? = nil) {
+        let range = range ?? view.flatMap { Range($0.chosen) } ?? 0..<0
+        guard isEditable, let (from, to) = points(range) else { return }
+        let plain = letters.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let marks = typingMarks ?? text.marks(at: range.lowerBound)
+        if let index = text.index(of: from.key), text.lines[index].isObject, from == to {
+            perform { $0.split(point: from) }
+            guard let point = view.flatMap({ text.point(at: $0.chosen.location) }) else { return }
+            return perform { $0.insertText(point: point, text: plain, marks: marks) }
+        }
+        perform { $0.exchange(from: from, to: to, text: plain, marks: marks) }
+    }
+
+    /// Tells the core what the view has put in.
+    func didChange() {
+        guard !isApplying, let view else { return }
+        if view.isComposing { return body.setHeld(true) }
+        readTyped()
+        body.setHeld(false)
+        updateState()
+    }
+
+    private func readTyped() {
+        guard let view, !text.lines.isEmpty else { return }
+        let caret = view.chosen.location
+        let growth = view.letters.length - text.length
+        let index = typedLine ?? text.index(at: max(0, min(caret, caret - growth)))
+        typedLine = nil
+        let line = text.lines[index]
+        let old = text.range(of: index)
+        guard old.count + growth >= 0, old.lowerBound + old.count + growth <= view.letters.length else { return showEverything() }
+
+        let place = NSRange(location: old.lowerBound, length: old.count + growth)
+        let written = (view.letters.string as NSString).substring(with: place)
+        guard let difference = TextDifference(from: line.shown, to: written, caret: caret - old.lowerBound) else { return }
+        let added = difference.added.replacingOccurrences(of: BodyRun.lineBreak, with: "\n").replacingOccurrences(of: BodyRun.object, with: "")
+        let marks = typingMarks ?? text.marks(at: old.lowerBound + difference.at + (difference.removed > 0 ? 1 : 0))
+        let change = body.edit(as: id) {
+            $0.replace(point: BodyPoint(key: line.key, at: UInt32(difference.at)), removed: UInt32(difference.removed), text: added, marks: marks)
+        }
+        guard let splice = change.splice else { return showEverything() }
+        _ = text.apply(splice)
+        changeCount += 1
+        if view.letters.length != text.length || text.lines[index].shown != written { return showEverything() }
+
+        typingMarks = nil
+        applying { restyle(index) }
+        if difference.removed == 0, added.utf16.count == 1 || added.hasSuffix(" ") { applyTypingRules(at: caret) }
+    }
+
+    // MARK: - Signs that become something
+
+    private func kind(of line: BodyLine) -> BodyLineKind {
+        switch line.kind {
+        case "paragraph": line.item == nil ? .paragraph : .item
+        case "heading": .heading
+        case "codeBlock": .code
+        case "detailsSummary": .summary
+        default: .other
+        }
+    }
+
+    private func applyTypingRules(at caret: Int) {
+        if applyLineRule(at: caret) { return }
+        let index = text.index(at: caret)
+        let line = text.lines[index]
+        guard !line.isCode, let typed = typed(before: caret, in: index), let rule = MarkRule.find(typed) else { return }
+        guard !text.marks(at: caret).contains(where: { $0.kind == "code" }) else { return }
+
+        let attributes: JSON = rule.kind == "highlight" ? ["color": .string(MarkerColor.current.rawValue)] : [:]
+        let (start, sign) = (UInt32(rule.at), UInt32(rule.sign))
+        let end = start + UInt32(rule.length)
+        func point(_ at: UInt32) -> BodyPoint { BodyPoint(key: line.key, at: at) }
+        perform { $0.replace(point: point(end - sign), removed: sign, text: "", marks: []) }
+        perform { $0.replace(point: point(start), removed: sign, text: "", marks: []) }
+        perform { $0.setMark(from: point(start), to: point(end - 2 * sign), kind: rule.kind, attributes: attributes.text) }
+        let place = text.start(of: index) + Int(end - 2 * sign)
+        choose(place..<place)
+        typingMarks = text.marks(at: place).filter { $0.kind != rule.kind }
+        updateState()
+    }
+
+    private func typed(before caret: Int, in index: Int) -> String? {
+        let line = text.lines[index]
+        let at = caret - text.start(of: index)
+        guard at >= 0, at <= line.length else { return nil }
+        return String(decoding: Array(line.shown.utf16.prefix(at)), as: UTF16.self)
+    }
+
+    private func applyLineRule(at caret: Int, endsWithReturn: Bool = false) -> Bool {
+        let index = text.index(at: caret)
+        let line = text.lines[index]
+        guard let typed = typed(before: caret, in: index), let (rule, removed) = LineRule.find(typed, in: kind(of: line)) else { return false }
+        // Three signs of code become a block with the return key, and the others at once.
+        if endsWithReturn != (typed == "```") { return false }
+        perform { $0.replace(point: BodyPoint(key: line.key, at: 0), removed: UInt32(removed), text: "", marks: []) }
+        let key = line.key
+        switch rule {
+        case .heading(let level): perform { $0.setKind(from: key, to: key, kind: "heading", attributes: JSON(["level": level]).text) }
+        case .list(let list): perform { $0.setList(from: key, to: key, list: list) }
+        case .task(let isChecked):
+            perform { $0.setList(from: key, to: key, list: "taskList") }
+            if isChecked, let item = text.index(of: key).flatMap({ text.lines[$0].item }) { check(item.key, true) }
+        case .quote: perform { $0.wrap(from: key, to: key, kind: "blockquote") }
+        case .details: perform { $0.wrap(from: key, to: key, kind: "details") }
+        case .code: perform { $0.setKind(from: key, to: key, kind: "codeBlock", attributes: "{}") }
+        case .divider: insertBlock(["type": "horizontalRule"])
+        }
+        return true
+    }
+
+    // MARK: - Changing
+
+    /// Changes the text through the core, and shows what has come of it.
+    func perform(_ work: (Body) throws -> BodyChange) {
+        guard isEditable else { return }
+        do {
+            let change = try body.edit(as: id, work)
+            show(change, isOwn: true)
+        } catch {
+            Log.error("본문을 고치지 못했다", error)
+        }
+    }
+
+    private var chosenKeys: (from: String, to: String)? {
+        guard let view, let range = Range(view.chosen) else { return nil }
+        let indexes = text.lines(in: range)
+        guard !indexes.isEmpty else { return nil }
+        return (text.lines[indexes.lowerBound].key, text.lines[indexes.upperBound - 1].key)
+    }
+
+    /// Does something to the lines that are chosen, and leaves the choice as it is.
+    private func performOnLines(_ work: (Body, String, String) -> BodyChange) {
+        guard isEditable, let view, let keys = chosenKeys, let (from, to) = Range(view.chosen).flatMap(points) else { return }
+        perform { work($0, keys.from, keys.to) }
+        if let start = text.place(of: from), let end = text.place(of: to) { choose(start..<max(start, end)) }
+        updateState()
+    }
+
+    func setKind(_ kind: String, level: Int = 0) {
+        performOnLines { $0.setKind(from: $1, to: $2, kind: kind, attributes: level > 0 ? JSON(["level": level]).text : "{}") }
+    }
+
+    func toggleHeading(_ level: Int) { if state.kind == "heading", state.level == level { setKind("paragraph") } else { setKind("heading", level: level) } }
+    func toggleList(_ list: String) { performOnLines { [current = state.list] in $0.setList(from: $1, to: $2, list: current == list ? nil : list) } }
+
+    func toggleQuote() {
+        guard let index = view.map({ text.index(at: $0.chosen.location) }), text.lines.indices.contains(index) else { return }
+        if let quote = text.lines[index].path.last(where: { $0.kind == "blockquote" }) {
+            performOnLines { core, _, _ in core.unwrap(container: quote.key) }
+        } else {
+            performOnLines { $0.wrap(from: $1, to: $2, kind: "blockquote") }
+        }
+    }
+
+    func wrap(_ kind: String) { performOnLines { $0.wrap(from: $1, to: $2, kind: kind) } }
+
+    func indent(isDeeper: Bool) {
+        guard let view, let range = Range(view.chosen), let (from, to) = points(range) else { return }
+        let keys = text.lines(in: range).map { text.lines[$0].key }
+        for key in isDeeper ? keys : keys.reversed() { perform { isDeeper ? $0.indent(key: key) : $0.outdent(key: key) } }
+        if let start = text.place(of: from), let end = text.place(of: to) { choose(start..<max(start, end)) }
+        updateState()
+    }
+
+    func toggleMark(_ kind: String, _ attributes: JSON = [:]) {
+        guard isEditable, let view, let range = Range(view.chosen) else { return }
+        let isOn = state.marks.contains(kind)
+        if range.isEmpty {
+            var marks = (typingMarks ?? text.marks(at: range.lowerBound)).filter { $0.kind != kind }
+            if !isOn { marks.append(BodyMark(kind, attributes)) }
+            typingMarks = marks
+            updateState()
+            updateTyping()
+            return
+        }
+        setMark(kind, isOn ? nil : attributes, in: range)
+    }
+
+    /// Gives letters a mark, or takes it away with `nil`.
+    func setMark(_ kind: String, _ attributes: JSON?, in range: Range<Int>) {
+        guard let (from, to) = points(range) else { return }
+        perform { $0.setMark(from: from, to: to, kind: kind, attributes: attributes?.text) }
+        choose(range)
+        updateState()
+    }
+
+    func insertBlock(_ block: JSON) {
+        guard let keys = chosenKeys else { return }
+        perform { try $0.insertBlock(key: keys.to, block: block.text) }
+    }
+
+    func check(_ key: String, _ isChecked: Bool) {
+        let caret = view.flatMap { Range($0.chosen) }.flatMap(points)
+        perform { $0.setAttributes(key: key, attributes: JSON(["checked": isChecked]).text) }
+        if let (from, to) = caret, let start = text.place(of: from), let end = text.place(of: to) { choose(start..<max(start, end)) }
+    }
+
+    /// Ticks the item of the caret.
+    func toggleCheck() {
+        guard let index = view.map({ text.index(at: $0.chosen.location) }), text.lines.indices.contains(index) else { return }
+        guard let item = text.lines[index].path.last(where: { $0.list == "taskList" }) else { return }
+        check(item.key, !(item.values["checked"].bool ?? false))
+    }
+
+    private func checkbox(at x: Double, line index: Int) -> (key: String, isChecked: Bool)? {
+        guard isEditable, text.lines.indices.contains(index) else { return nil }
+        let look = styler.look(of: index, in: text.lines)
+        guard x < look.left, x > look.left - 30, let key = look.markerKey, case .checkbox(let isChecked) = look.marker else { return nil }
+        return (key, isChecked)
+    }
+
+    /// Whether something before a line can be pressed. `x` counts from the left of the text.
+    func isMarker(at x: Double, line index: Int) -> Bool { checkbox(at: x, line: index) != nil }
+
+    func press(at x: Double, line index: Int) -> Bool {
+        guard let (key, isChecked) = checkbox(at: x, line: index) else { return false }
+        check(key, !isChecked)
+        return true
+    }
+
+    func undo() { perform { $0.undo() } }
+    func redo() { perform { $0.redo() } }
+
+    /// Goes on writing at the end, in a line of its own when the last one is no text.
+    func focusEnd() {
+        if let last = text.lines.last, last.kind != "paragraph" || !last.path.isEmpty { perform { $0.appendParagraph() } }
+        choose(text.end..<text.end)
+        view?.takeFocus()
+    }
+
+    /// Goes on from the title to the text. The first line of an empty one gets the look that the user has chosen.
+    func start(_ firstLine: FirstLine) {
+        choose(0..<0)
+        view?.takeFocus()
+        guard isEmpty else { return }
+        if firstLine == .heading { setKind("heading", level: 1) } else if firstLine == .subheading { setKind("heading", level: 2) }
+    }
+
+    // MARK: - The choice
+
+    func didChoose() {
+        guard !isApplying, let view else { return }
+        if !view.isComposing {
+            let range = view.chosen
+            if NSMaxRange(range) > text.end { return choose(min(range.location, text.end)..<text.end) }
+            typingMarks = nil
+        }
+        updateState()
+        updateTyping()
+    }
+
+    private func updateTyping() {
+        guard let view, !view.isComposing, !text.lines.isEmpty else { return }
+        let index = text.index(at: view.chosen.location)
+        let end = text.range(of: index).upperBound
+        guard end < view.letters.length else { return }
+        let base = view.letters.attributes(at: end, effectiveRange: nil)
+        view.setTyping(styler.attributes(of: typingMarks ?? text.marks(at: view.chosen.location), on: base, text.lines[index]))
+    }
+
+    private func updateState() {
+        guard let view, let range = Range(view.chosen), !text.lines.isEmpty else { return }
+        let indexes = text.lines(in: range)
+        let line = text.lines[indexes.lowerBound]
+        var next = State()
+        next.kind = line.kind
+        next.level = line.level
+        next.isEmptyChoice = range.isEmpty
+        next.list = line.path.last { $0.list != nil }?.list
+        next.isInItem = next.list != nil
+        next.isQuoted = line.path.contains { $0.kind == "blockquote" }
+        next.canOutdent = next.isInItem
+        next.canIndent = line.path.last { $0.list != nil }.map { $0.place > 0 } ?? false
+        next.marks = marks(in: range, indexes)
+        if next != state { state = next }
+    }
+
+    /// The marks that all chosen letters have.
+    private func marks(in range: Range<Int>, _ indexes: Range<Int>) -> Set<String> {
+        if range.isEmpty { return Set((typingMarks ?? text.marks(at: range.lowerBound)).map(\.kind)) }
+        var common: Set<String>?
+        for index in indexes {
+            var at = text.start(of: index)
+            for run in text.lines[index].runs {
+                let runRange = at..<(at + run.length)
+                if run.atom == nil, runRange.overlaps(range) {
+                    let kinds = Set(run.marks.map(\.kind))
+                    common = common?.intersection(kinds) ?? kinds
+                }
+                at = runRange.upperBound
+            }
+        }
+        return common ?? []
+    }
+
+    /// The letters that are chosen, as other apps take them.
+    var chosenText: String {
+        guard let view, let range = Range(view.chosen) else { return "" }
+        return (view.letters.string as NSString).substring(with: NSRange(range)).replacingOccurrences(of: BodyRun.lineBreak, with: "\n")
+            .replacingOccurrences(of: BodyRun.object, with: "")
+    }
+
+    func cut() {
+        guard let view, let range = Range(view.chosen), !range.isEmpty else { return }
+        removeLetters(range)
+    }
+}
+
+/// The color of the marker that the user took last.
+enum MarkerColor {
+    static var current: OptionColor {
+        get { UserDefaults.standard.string(forKey: DeviceKey.markerColor).flatMap(OptionColor.init) ?? .yellow }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: DeviceKey.markerColor) }
+    }
+}
+
+/// Lets the system undo through the core, which only takes back what this user has written.
+private final class CoreUndo: UndoManager {
+    private weak var editor: BodyEditor?
+
+    init(editor: BodyEditor) {
+        self.editor = editor
+        super.init()
+    }
+
+    override var canUndo: Bool { MainActor.assumeIsolated { editor?.isEditable == true && editor?.core.canUndo() == true } }
+    override var canRedo: Bool { MainActor.assumeIsolated { editor?.isEditable == true && editor?.core.canRedo() == true } }
+    override func undo() { MainActor.assumeIsolated { editor?.undo() } }
+    override func redo() { MainActor.assumeIsolated { editor?.redo() } }
+    override func registerUndo(withTarget target: Any, selector: Selector, object: Any?) {}
+    override func removeAllActions() {}
+}

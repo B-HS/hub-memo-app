@@ -56,6 +56,8 @@ private struct Failure: Decodable {
 /// Talks to the hub in the name of the user, whose session is in the cookies of `session`.
 public struct HubClient: Sendable {
     public static let address = URL(string: "https://api.gumyo.net")!
+    /// The hub takes requests with a session only from sites that it knows.
+    static let origin = "https://memo.gumyo.net"
     public static let timeout: TimeInterval = 30
 
     public let base: URL
@@ -101,6 +103,7 @@ public struct HubClient: Sendable {
         var request = URLRequest(url: url(path, query))
         request.httpMethod = method.rawValue
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(Self.origin, forHTTPHeaderField: "Origin")
         if let body {
             request.httpBody = try JSONEncoder().encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

@@ -1,0 +1,142 @@
+import MemoKit
+import SwiftUI
+
+/// Who uses the app, and what the app has open for them.
+@Observable final class AppModel {
+    enum Phase {
+        case launching, signedOut
+        case signedIn(MemoSession)
+    }
+
+    static let group = "group.net.gumyo.memo"
+
+    private(set) var phase = Phase.launching
+    /// Why the user was signed out, or could not sign in.
+    var notice: String?
+
+    var language: Language { didSet { defaults.set(language.rawValue, forKey: DeviceKey.language) } }
+    var theme: Theme { didSet { defaults.set(theme.rawValue, forKey: DeviceKey.theme) } }
+
+    let hub: HubClient
+    private let defaults: UserDefaults
+
+    init(hub: HubClient = HubClient(session: HubClient.makeSession()), defaults: UserDefaults = .standard) {
+        self.hub = hub
+        self.defaults = defaults
+        language = defaults.string(forKey: DeviceKey.language).flatMap(Language.init) ?? .preferred
+        theme = defaults.string(forKey: DeviceKey.theme).flatMap(Theme.init) ?? .system
+    }
+
+    /// Begins with memos that are open already.
+    init(session: MemoSession, defaults: UserDefaults) {
+        hub = session.hub
+        self.defaults = defaults
+        language = defaults.string(forKey: DeviceKey.language).flatMap(Language.init) ?? .preferred
+        theme = defaults.string(forKey: DeviceKey.theme).flatMap(Theme.init) ?? .system
+        phase = .signedIn(session)
+    }
+
+    /// Where the memos of a user lie, for the app and its widgets.
+    static func folder(of userId: String) -> URL {
+        let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) ?? .applicationSupportDirectory
+        return base.appending(path: "Memos/\(HubClient.escape(userId))")
+    }
+
+    /// Opens the memos of the last user at once, and asks the hub whether the session still holds.
+    func launch() async {
+        guard case .launching = phase else { return }
+        if let data = defaults.data(forKey: DeviceKey.account), let account = try? JSONDecoder().decode(Account.self, from: data) { open(account) }
+        await checkAccount()
+    }
+
+    func checkAccount() async {
+        do {
+            guard let account = try await hub.readAccount() else { return await leave() }
+            if case .signedIn(let session) = phase, session.account.id == account.id { session.account = account } else { open(account) }
+            remember(account)
+        } catch {
+            if case .launching = phase { phase = .signedOut }
+        }
+    }
+
+    private func remember(_ account: Account) { defaults.set(try? JSONEncoder().encode(account), forKey: DeviceKey.account) }
+
+    private func open(_ account: Account) {
+        if case .signedIn(let session) = phase { session.store.stop() }
+        let session = MemoSession(
+            account: account, hub: hub, store: MemoStore(userId: account.id, hub: hub, folder: Self.folder(of: account.id)), defaults: defaults)
+        session.store.onSignedOut = { [weak self] in
+            guard let self else { return }
+            Task { await self.checkAccount() }
+        }
+        phase = .signedIn(session)
+        Task { await session.store.start() }
+    }
+
+    /// Goes back to the first screen. What was not sent stays on this device for the next time.
+    private func leave() async {
+        if case .signedIn(let session) = phase { session.store.stop() }
+        defaults.removeObject(forKey: DeviceKey.account)
+        phase = .signedOut
+    }
+
+    /// Signs out and deletes the memos of the user from this device.
+    func signOut() async throws {
+        guard case .signedIn(let session) = phase else { return }
+        try await hub.signOut()
+        hub.forgetSession()
+        try? await session.store.forget()
+        for key in [DeviceKey.openFolders, DeviceKey.recentPages, DeviceKey.keptPages, DeviceKey.lastAddress] { defaults.removeObject(forKey: key) }
+        await leave()
+    }
+}
+
+/// The memos of the user who is signed in, and what this device remembers of them.
+@Observable final class MemoSession {
+    private static let maxRecent = 30
+
+    var account: Account
+    let store: MemoStore
+    let hub: HubClient
+
+    private(set) var openFolders: Set<String>
+    private(set) var recentPages: [String]
+    private(set) var keptPages: Set<String>
+    private let defaults: UserDefaults
+
+    init(account: Account, hub: HubClient, store: MemoStore, defaults: UserDefaults) {
+        self.account = account
+        self.hub = hub
+        self.defaults = defaults
+        self.store = store
+        openFolders = Set(defaults.stringArray(forKey: DeviceKey.openFolders) ?? [])
+        recentPages = defaults.stringArray(forKey: DeviceKey.recentPages) ?? []
+        keptPages = Set(defaults.stringArray(forKey: DeviceKey.keptPages) ?? [])
+        store.readChosenIds = { [weak self] in self?.keptPages ?? [] }
+    }
+
+    func toggleFolder(_ id: String) { setFolder(id, isOpen: !openFolders.contains(id)) }
+
+    func setFolder(_ id: String, isOpen: Bool) {
+        if isOpen { openFolders.insert(id) } else { openFolders.remove(id) }
+        defaults.set(openFolders.sorted(), forKey: DeviceKey.openFolders)
+    }
+
+    func noteOpening(of id: String) {
+        guard recentPages.first != id else { return }
+        recentPages = Array(([id] + recentPages.filter { $0 != id }).prefix(Self.maxRecent))
+        defaults.set(recentPages, forKey: DeviceKey.recentPages)
+    }
+
+    /// What the user wants on this device even without a connection. What is missing comes with the next sync.
+    func setKept(_ id: String, _ isKept: Bool) {
+        if isKept { keptPages.insert(id) } else { keptPages.remove(id) }
+        defaults.set(keptPages.sorted(), forKey: DeviceKey.keptPages)
+        if isKept { Task { await store.sync() } }
+    }
+}
+
+extension EnvironmentValues {
+    /// The texts of the app in the language of the user.
+    @Entry var words = Words(.preferred)
+}

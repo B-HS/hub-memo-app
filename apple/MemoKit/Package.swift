@@ -17,7 +17,7 @@ let packages: [Package.Dependency] = []
 let package = Package(
     name: "MemoKit",
     platforms: [.iOS(.v18), .macOS(.v15)],
-    products: [.library(name: "MemoKit", targets: ["MemoKit"])],
+    products: [.library(name: "MemoKit", targets: ["MemoKit", "MemoCore"])],
     dependencies: packages,
     targets: core + [
         .target(name: "MemoCore", dependencies: ["MemoCoreFFI"], swiftSettings: [.swiftLanguageMode(.v5)]),

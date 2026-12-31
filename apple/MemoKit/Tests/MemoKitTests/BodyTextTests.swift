@@ -1,0 +1,61 @@
+import MemoCore
+import Testing
+
+@testable import MemoKit
+
+struct BodyTextTests {
+    private func makeBody(_ text: String) throws -> (Body, BodyText) {
+        let body = try Body.open(updates: [])
+        let first = body.lines()[0].key
+        _ = body.insertText(point: BodyPoint(key: first, at: 0), text: text, marks: [])
+        return (body, BodyText(body.lines()))
+    }
+
+    @Test func findsPlaces() throws {
+        let (_, text) = try makeBody("하나\n\n셋째 줄")
+        #expect(text.lines.count == 3)
+        #expect(text.length == 3 + 1 + 5)
+        #expect(text.range(of: 0) == 0..<2)
+        #expect(text.range(of: 1) == 3..<3)
+        #expect([0, 2, 3, 4, 8].map(text.index(at:)) == [0, 0, 1, 2, 2])
+        #expect(text.point(at: 5) == BodyPoint(key: text.lines[2].key, at: 1))
+        #expect(text.place(of: BodyPoint(key: text.lines[2].key, at: 9)) == text.end)
+        #expect(text.lines(in: 0..<4) == 0..<2)
+    }
+
+    @Test func followsTheCore() throws {
+        var (body, text) = try makeBody("하나\n둘\n셋")
+        let change = body.split(point: BodyPoint(key: text.lines[1].key, at: 1))
+        let (replaced, added) = try #require(change.splice.map { text.apply($0) })
+        #expect(replaced.lowerBound >= 3)
+        #expect(!added.isEmpty)
+        #expect(text.lines == body.lines())
+        #expect(text.length == body.lines().reduce(0) { $0 + $1.length + 1 })
+    }
+
+    @Test func tellsWhatWasTyped() {
+        #expect(TextDifference(from: "가나", to: "가나") == nil)
+        let typed = TextDifference(from: "가ㄴ", to: "가나")
+        #expect(typed?.at == 1 && typed?.removed == 1 && typed?.added == "나")
+        let doubled = TextDifference(from: "aa", to: "aaa", caret: 1)
+        #expect(doubled?.at == 0 && doubled?.removed == 0 && doubled?.added == "a")
+        let face = TextDifference(from: "😀", to: "😁")
+        #expect(face?.at == 0 && face?.removed == 2 && face?.added == "😁")
+    }
+
+    @Test func readsLineRules() {
+        #expect(LineRule.find("## ", in: .paragraph)?.rule == .heading(2))
+        #expect(LineRule.find("1. ", in: .paragraph)?.rule == .list("orderedList"))
+        #expect(LineRule.find("[x] ", in: .paragraph)?.rule == .task(isChecked: true))
+        #expect(LineRule.find("- ", in: .code) == nil)
+        #expect(LineRule.find("text ", in: .paragraph) == nil)
+    }
+
+    @Test func readsMarkRules() {
+        #expect(MarkRule.find("이건 **굵게**") == MarkRule(kind: "bold", at: 3, length: 6, sign: 2))
+        #expect(MarkRule.find("이건 **굵게*") == nil)
+        #expect(MarkRule.find("`code`") == MarkRule(kind: "code", at: 0, length: 6, sign: 1))
+        #expect(MarkRule.find("snake_case_") == nil)
+        #expect(MarkRule.find("* *") == nil)
+    }
+}
