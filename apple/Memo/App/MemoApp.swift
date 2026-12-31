@@ -25,18 +25,31 @@ import SwiftUI
             .windowStyle(.hiddenTitleBar)
             .windowToolbarStyle(.unifiedCompact)
         #endif
+        #if os(macOS)
+            MemoMenuBar(model: model)
+        #endif
     }
 }
 
 /// Hears of notifications, which only a delegate does.
 final class AppDelegate: NSObject {
+    #if os(macOS)
+        private let services = ServiceProvider()
+    #endif
+
     private func listen() { UNUserNotificationCenter.current().delegate = self }
     private func take(_ token: Data) { if case .signedIn(let session)? = AppModel.current?.phase { session.alerts.take(token) } }
 }
 
 #if os(macOS)
     extension AppDelegate: NSApplicationDelegate {
-        func applicationDidFinishLaunching(_ notification: Notification) { listen() }
+        func applicationDidFinishLaunching(_ notification: Notification) {
+            listen()
+            NSApp.servicesProvider = services
+            guard !Sample.isAsked else { return }
+            HotKeys.shared.begin { act in if let model = AppModel.current { QuickPanel.toggle(act, model) } }
+        }
+
         func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
         /// A recording goes into its memo first.
@@ -122,6 +135,7 @@ private struct SessionView: View {
     @State private var navigator: Navigator
     /// Whether the window has gone to the screen that the user wants first.
     @State private var hasBegun = false
+    @Environment(AppModel.self) private var model
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
@@ -148,6 +162,11 @@ private struct SessionView: View {
                 if route == .quickNote { navigator.dialog = .quickNote(QuickNote()) } else { navigator.open(route) }
             }
             .onChange(of: store.isComplete || store.status == .failed, initial: true) { _, isKnown in if isKnown { begin() } }
+            .onChange(of: model.askedDialog != nil, initial: true) {
+                guard let dialog = model.askedDialog else { return }
+                model.askedDialog = nil
+                navigator.dialog = dialog
+            }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active:

@@ -26,6 +26,12 @@ struct MemoMenus: SwiftUI.Commands {
                 Button(name("app.settings")) { navigator?.open(.settings(nil, webhookId: nil)) }.keyboardShortcut(",").disabled(navigator == nil)
             }
         #endif
+        #if os(macOS)
+            CommandGroup(after: .windowSize) {
+                Toggle(name("app.float"), isOn: Binding { navigator?.isFloating ?? false } set: { float($0) }).keyboardShortcut("t", modifiers: [.command, .option])
+                    .disabled(navigator == nil)
+            }
+        #endif
         CommandGroup(before: .toolbar) {
             Button(name("search")) { navigator?.dialog = .search }.keyboardShortcut("k").disabled(navigator == nil)
             Button(name("app.back")) { navigator?.goBack() }.keyboardShortcut("[").disabled(navigator?.past.isEmpty ?? true)
@@ -33,6 +39,15 @@ struct MemoMenus: SwiftUI.Commands {
             Divider()
         }
     }
+
+    #if os(macOS)
+        /// Keeps the window in front over those of other apps, also over one that fills the screen.
+        private func float(_ isOn: Bool) {
+            navigator?.isFloating = isOn
+            NSApp.keyWindow?.level = isOn ? .floating : .normal
+            if isOn { NSApp.keyWindow?.collectionBehavior.insert(.fullScreenAuxiliary) } else { NSApp.keyWindow?.collectionBehavior.remove(.fullScreenAuxiliary) }
+        }
+    #endif
 
     private func name(_ key: String) -> String { (commands?.words ?? Words(.preferred))(key) }
 }

@@ -24,6 +24,9 @@ enum DeviceKey {
     static let agreesToListening = "memo-listening"
     /// What the camera takes for a memo also goes to the photos of the user.
     static let keepsPhotos = "memo-keeps-photos"
+    static let hidesMenuBar = "memo-menu-bar-off"
+    static let quickNoteKeys = "memo-keys-quick-note"
+    static let searchKeys = "memo-keys-search"
     /// Up to when Spotlight knows the memos.
     static let indexedUntil = "memo-indexed-until"
     static let exchangeRates = "memo-exchange-rates"

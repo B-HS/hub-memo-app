@@ -14,6 +14,8 @@ import SwiftUI
     private(set) var phase = Phase.launching
     /// Why the user was signed out, or could not sign in.
     var notice: String?
+    /// What a window is to open that was asked for outside of it. The first one takes it.
+    var askedDialog: DialogRequest?
 
     var language: Language { didSet { defaults.set(language.rawValue, forKey: DeviceKey.language) } }
     var theme: Theme { didSet { defaults.set(theme.rawValue, forKey: DeviceKey.theme) } }

@@ -33,6 +33,9 @@ struct GeneralSettings: View {
         SettingSwitch(words("look.contents"), hint: words("look.contentsHint"), isOn: settings.showsContents) {
             commands.changeSettings(["client": ["showsContents": .bool($0)]])
         }
+        #if os(macOS)
+            MacSettings()
+        #endif
     }
 }
 

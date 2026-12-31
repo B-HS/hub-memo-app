@@ -68,5 +68,24 @@
         "take": "Take a photo or video",
         "keep": "Also keep in Photos",
         "keepHint": "Saves photos and videos that you take for a memo in the Photos app as well."
+    },
+    "float": "Keep over other windows",
+    "menuBar": {
+        "section": "This Mac",
+        "show": "Show in the menu bar",
+        "showHint": "Opens quick notes, the search and recent memos from the menu bar.",
+        "quickNote": "Quick note anywhere",
+        "quickNoteHint": "Writes a quick note with these keys while you use another app.",
+        "search": "Search anywhere",
+        "searchHint": "Finds and opens a memo with these keys while you use another app.",
+        "login": "Open at login",
+        "loginHint": "Opens with your Mac, so that the keys work at once.",
+        "loginFailed": "Could not change this. Change it in the login items of the system settings.",
+        "press": "Press the keys",
+        "noKeys": "None",
+        "clear": "Remove the keys",
+        "taken": "Another app uses these keys. Choose others.",
+        "open": "Open Memo",
+        "quit": "Quit Memo"
     }
 }

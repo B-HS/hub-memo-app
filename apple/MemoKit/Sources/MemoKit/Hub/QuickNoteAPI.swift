@@ -3,13 +3,14 @@ import Foundation
 /// Something that is written down without choosing where.
 public struct QuickNote: Hashable, Sendable {
     /// Sending the same one again writes nothing twice.
-    public var id = UUID().uuidString.lowercased()
+    public var id: String
     public var text: String
     public var url: String?
     /// What the page at `url` is called.
     public var title: String
 
-    public init(text: String = "", url: String? = nil, title: String = "") {
+    public init(id: String = UUID().uuidString.lowercased(), text: String = "", url: String? = nil, title: String = "") {
+        self.id = id
         self.text = text
         self.url = url
         self.title = title

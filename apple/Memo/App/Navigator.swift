@@ -95,6 +95,8 @@ struct SmartFolderDraft {
 /// Where one window is, and where it was before.
 @Observable final class Navigator {
     private(set) var route = MemoRoute.home
+    /// The window stays over those of other apps.
+    var isFloating = false
     private(set) var past: [MemoRoute] = []
     private(set) var future: [MemoRoute] = []
     /// What stands over the window. `dialogNumber` tells one request from the next.
