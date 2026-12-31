@@ -1,0 +1,261 @@
+import MemoKit
+import SwiftUI
+
+/// Shows what the screens of a window ask for.
+struct MemoDialogs: ViewModifier {
+    @State private var id = UUID()
+    @Environment(Floating.self) private var floating
+    @Environment(Navigator.self) private var navigator
+
+    func body(content: Content) -> some View {
+        content.onChange(of: navigator.dialogNumber, initial: true) {
+            guard let request = navigator.dialog else { return floating.hide(id) }
+            let number = navigator.dialogNumber
+            floating.show(
+                FloatingItem(id: id, kind: .dialog, content: AnyView(DialogView(request: request).id(number))) {
+                    if navigator.dialogNumber == number { navigator.dialog = nil }
+                })
+        }
+    }
+}
+
+private struct DialogView: View {
+    let request: DialogRequest
+    @Commands private var commands
+    @Environment(MemoSession.self) private var session
+    @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @Environment(Toasts.self) private var toasts
+    @Environment(\.words) private var words
+
+    private static let maxTitle = 1000
+
+    var body: some View {
+        switch request {
+        case .search: SearchDialog()
+        case .createFolder(let parentId):
+            PromptDialog(title: words("createFolder"), label: words("folderName"), confirmLabel: words("createFolderSubmit"), maxLength: Self.maxTitle) { name in
+                if let parentId { session.setFolder(parentId, isOpen: true) }
+                navigator.open(.list(.pages(.folder(commands.createFolder(in: parentId, name)))))
+            }
+        case .createDatabase(let parentId):
+            PromptDialog(title: words("database.create"), label: words("database.name"), confirmLabel: words("createFolderSubmit"), maxLength: Self.maxTitle) { name in
+                if let parentId { session.setFolder(parentId, isOpen: true) }
+                navigator.open(.page(commands.createDatabase(in: parentId, name)))
+            }
+        case .renameFolder(let folder):
+            PromptDialog(
+                title: words("rename"), label: words("folderName"), text: folder.title, confirmLabel: words("renameSubmit"), maxLength: Self.maxTitle
+            ) { commands.rename(folder, $0) }
+        case .move(let moved): MoveDialog(moved: moved)
+        case .moveIntoShared(let moved, let folder):
+            ConfirmDialog(
+                title: words("share.moveTitle"), description: words("share.moveSomebody", ["folder": .text(words.name(of: folder))]),
+                confirmLabel: words("move"), isDestructive: false
+            ) { commands.move(moved, into: folder.id) }
+        case .emptyTrash:
+            ConfirmDialog(
+                title: words("trashEmptying"),
+                description: words("trashEmptyingDescription", ["count": .count(store.pages.list(.trash).count + store.pages.expiredCount)]),
+                confirmLabel: words("trashEmptyingSubmit")
+            ) { purge { try await session.hub.emptyTrash() } }
+        case .removeForGood(let page):
+            let count = store.pages.values.count { $0.kind == .page && $0.trashRootId == page.id }
+            ConfirmDialog(
+                title: words("purgeTitle", ["name": .text(words.name(of: page))]),
+                description: page.kind == .page ? words("purgeDescription") : words("purgeFolderDescription", ["count": .count(count)]),
+                confirmLabel: words("purge")
+            ) { purge { try await session.hub.removeForGood(page.id) } }
+        case .renameTag(let name): RenameTagDialog(name: name)
+        case .removeTag(let name): RemoveTagDialog(name: name)
+        }
+    }
+
+    private func purge(_ work: @escaping () async throws -> Removal) {
+        Task {
+            do {
+                await store.sync()
+                let removal = try await work()
+                await store.sync()
+                toasts.show(Toast(text: words("purged", ["count": .count(removal.pageCount)]), kind: .success))
+                navigator.replace(.list(.pages(.trash)))
+            } catch {
+                toasts.fail(words("purgeFailed"))
+            }
+        }
+    }
+}
+
+// MARK: - Moving
+
+/// Picks the folder to move pages into. Nothing is picked at first.
+private struct MoveDialog: View {
+    private struct Place: Identifiable {
+        let folderId: String?
+        let name: String
+        let depth: Int
+        let icon: PageIcon?
+        let isDisabled: Bool
+        var id: String { folderId ?? "" }
+    }
+
+    let moved: [MemoPage]
+    @State private var pickedId: String?
+    @Commands private var commands
+    @Environment(MemoStore.self) private var store
+    @Environment(\.dismissFloating) private var dismiss
+    @Environment(\.words) private var words
+
+    /// Every folder that the pages can go to together. Only folders and databases can go to the top, and none goes into itself. A page of
+    /// somebody else stays with its owner.
+    private var places: [Place] {
+        let pages = store.pages
+        let share = moved.first?.share
+        let canGoUp = moved.allSatisfy { $0.isOwn && $0.isPlace }
+        let groups = share.map { pages.folders(ofSpace: $0.spaceId) } ?? pages.foldersByParent
+        func isPlaceOfAll(_ id: String?) -> Bool { moved.allSatisfy { pages.folder(of: $0)?.id == id } }
+        let folders = listFolderRows(groups, isOpen: { _ in true }, depth: canGoUp ? 1 : 0).map { row in
+            Place(
+                folderId: row.id, name: words.name(of: row.folder), depth: row.depth, icon: row.folder.icon,
+                isDisabled: isPlaceOfAll(row.id) || !moved.allSatisfy { pages.canMove($0, into: row.id) })
+        }
+        return canGoUp ? [Place(folderId: nil, name: words("foldersTop"), depth: 0, icon: nil, isDisabled: isPlaceOfAll(nil))] + folders : folders
+    }
+
+    private var title: String {
+        guard moved.count == 1, let page = moved.first else { return words("choice.moveTitle") }
+        return words(page.isDatabase ? "database.moveTitle" : page.isFolder ? "moveFolderTitle" : "moveMemoTitle")
+    }
+
+    var body: some View {
+        let places = places
+        let description = moved.count == 1 ? moved.first.map(words.name(of:)) : words("choice.count", ["count": .count(moved.count)])
+
+        DialogFrame(title, description: description) {
+            if places.isEmpty {
+                Text(verbatim: words("moveEmpty")).text(.xs).foregroundStyle(.mutedInk).frame(maxWidth: .infinity).padding(.vertical, 40)
+            } else {
+                ThinScroll { LazyVStack(spacing: 0) { ForEach(places, content: row) } }.frame(height: min(320, Double(places.count) * 36))
+            }
+        } footer: {
+            BoxButton(words("cancel"), look: .outline, action: dismiss)
+            BoxButton(words("move")) {
+                let target = pickedId.flatMap { $0.isEmpty ? nil : $0 }
+                dismiss()
+                commands.moveAsking(moved, into: target)
+            }
+            .disabled(pickedId == nil)
+        }
+    }
+
+    private func row(_ place: Place) -> some View {
+        let isPicked = place.id == pickedId
+        return Button { pickedId = place.id } label: {
+            Hovering { isHovered in
+                HStack(spacing: 10) {
+                    PageIconView(icon: place.icon, fallback: .folder, size: 16).foregroundStyle(.mutedInk)
+                    Text(verbatim: place.name).text(.xs, isPicked ? .medium : .regular).foregroundStyle(.ink).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if isPicked { Icon(.check, size: 14) }
+                }
+                .padding(.leading, 16 + Double(min(place.depth, 6)) * 16)
+                .padding(.trailing, 16)
+                .frame(height: 36)
+                .background(isPicked ? .muted : isHovered ? .muted.faded(0.6) : Tone.clear)
+                .contentShape(.rect)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(place.isDisabled)
+        .opacity(place.isDisabled ? 0.4 : 1)
+        .accessibilityAddTraits(isPicked ? .isSelected : [])
+    }
+}
+
+// MARK: - Tags
+
+private struct RenameTagDialog: View {
+    let name: String
+    @State private var text = ""
+    @State private var error: String?
+    @State private var isBusy = false
+    @Environment(MemoSession.self) private var session
+    @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.dismissFloating) private var dismiss
+    @Environment(\.words) private var words
+
+    var body: some View {
+        DialogFrame(words("tagRename"), description: words("tagRenameDescription")) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: words("tagName")).text(.xs, .medium).foregroundStyle(.ink)
+                TextBox(label: words("tagName"), text: $text, hasError: error != nil, onSubmit: submit)
+                if let error { Text(verbatim: error).text(.xxs).foregroundStyle(.destructive) }
+            }
+            .padding(16)
+        } footer: {
+            BoxButton(words("cancel"), look: .outline, action: dismiss)
+            BoxButton(words("renameSubmit"), isBusy: isBusy, action: submit)
+        }
+        .onAppear { text = name }
+        .onChange(of: text) { error = nil }
+    }
+
+    private func submit() {
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newName = typed.hasPrefix("#") ? String(typed.dropFirst()) : typed
+        guard TagName.isValid(newName) else { return error = words("tagInvalid") }
+        isBusy = true
+        Task {
+            defer { isBusy = false }
+            do { try await session.hub.renameTag(name, to: newName) } catch { return self.error = words("tagFailed") }
+            await store.sync()
+            dismiss()
+            navigator.replace(.list(.pages(.tags(TagsView(names: [newName])))))
+        }
+    }
+}
+
+private struct RemoveTagDialog: View {
+    let name: String
+    @State private var removal: TagRemoval?
+    @State private var hasFailed = false
+    @State private var isBusy = false
+    @Environment(MemoSession.self) private var session
+    @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @Environment(Toasts.self) private var toasts
+    @Environment(\.dismissFloating) private var dismiss
+    @Environment(\.words) private var words
+
+    private var description: String {
+        if hasFailed { return words("tagFailed") }
+        return removal.map { words("tagRemoveDescription", ["count": .count($0.pageCount)]) } ?? words("tagRemoveChecking")
+    }
+
+    var body: some View {
+        DialogFrame(words("tagRemove", ["name": .text(name)]), description: description) {
+            if let folders = removal?.smartFolders, !folders.isEmpty {
+                Text(verbatim: words("tagRemoveSmartFolders", ["names": .text(folders.map(\.title).joined(separator: ", "))]))
+                    .text(.xs, lineHeight: 18).foregroundStyle(.mutedInk).padding(16)
+            }
+        } footer: {
+            BoxButton(words("cancel"), look: .outline, action: dismiss)
+            BoxButton(words("remove"), look: .destructive, isBusy: isBusy, action: submit).disabled(removal == nil)
+        }
+        .task {
+            do { removal = try await session.hub.removeTag(name, isTrial: true) } catch { hasFailed = true }
+        }
+    }
+
+    private func submit() {
+        isBusy = true
+        Task {
+            defer { isBusy = false }
+            do { _ = try await session.hub.removeTag(name, isTrial: false) } catch { return toasts.fail(words("tagFailed")) }
+            await store.sync()
+            dismiss()
+            navigator.replace(.list(.pages(.all)))
+        }
+    }
+}

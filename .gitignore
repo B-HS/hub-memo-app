@@ -5,3 +5,8 @@
 secrets/
 *.pem
 .DS_Store
+.build/
+*.xcframework/
+xcuserdata/
+/apple/MemoKit/Sources/MemoCore/memo_core.swift
+/apple/MemoKit/Linux/MemoCoreFFI/

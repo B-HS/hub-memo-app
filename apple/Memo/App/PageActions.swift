@@ -1,0 +1,143 @@
+import MemoKit
+import SwiftUI
+
+/// What a row of the list or the tree offers for its page, in the order of the web app.
+extension MemoCommands {
+    private func favoriteAction(_ page: MemoPage) -> MenuAction {
+        let isFavorite = page.favoritePosition != nil
+        return MenuAction("favorite", words(isFavorite ? "favoriteRemove" : "favoriteAdd"), isFavorite ? .starOff : .star) { toggleFavorite(page) }
+    }
+
+    private func moveAction(_ page: MemoPage) -> MenuAction {
+        MenuAction("move", words("move"), .folderInput) { navigator.dialog = .move([page]) }
+    }
+
+    private func removeAction(_ page: MemoPage) -> MenuAction {
+        MenuAction("remove", words("remove"), .trash2, isDestructive: true) { remove([page]) }
+    }
+
+    private func archiveAction(_ page: MemoPage) -> MenuAction {
+        let isAway = page.archivedAt != nil
+        return MenuAction("archive", words(isAway ? "archiveTake" : "archivePut"), isAway ? .archiveRestore : .archive) {
+            if isAway { unarchive(page) } else { archive(page) }
+        }
+    }
+
+    private func keepAction(_ page: MemoPage) -> MenuAction {
+        let isKept = session.keptPages.contains(page.id)
+        return MenuAction("keep", words(isKept ? "keep.take" : "keep.put"), isKept ? .hardDriveUpload : .hardDriveDownload) {
+            session.setKept(page.id, !isKept)
+            if !isKept { toasts.show(Toast(text: words("keep.done"), kind: .success)) }
+        }
+    }
+
+    private func idActions(_ page: MemoPage) -> [MenuAction] {
+        guard store.settings.copiesIds else { return [] }
+        return [
+            MenuAction("copy-id", words("pageId.copy"), .fingerprintPattern) {
+                Clipboard.copy(page.id)
+                toasts.show(Toast(text: words("pageId.done"), kind: .success))
+            }
+        ]
+    }
+
+    private func goingActions(_ page: MemoPage) -> [MenuAction] {
+        !page.isInvited && store.pages.canLeavePlace(page) ? [removeAction(page)] : []
+    }
+
+    /// The three of the swipe. The first is short, since its cell is 56 points wide.
+    func memoActions(_ page: MemoPage) -> [MenuAction] {
+        var actions: [MenuAction] = []
+        if page.isEditable, !page.isReadOnly {
+            actions.append(MenuAction("pin", words(page.isPinned ? "unpin" : "pin"), page.isPinned ? .pinOff : .pin) { togglePin(page) })
+        }
+        if store.pages.canLeavePlace(page) { actions.append(moveAction(page)) }
+        return actions + goingActions(page)
+    }
+
+    func rowMenuActions(_ page: MemoPage) -> [MenuAction] {
+        let actions = memoActions(page)
+        return actions.filter { !$0.isDestructive } + (store.pages.canLeavePlace(page) ? [archiveAction(page)] : []) + [keepAction(page)]
+            + idActions(page) + actions.filter(\.isDestructive)
+    }
+
+    private func readOnlyActions(_ page: MemoPage) -> [MenuAction] {
+        guard page.isEditable else { return [] }
+        return [
+            MenuAction("read-only", words(page.isReadOnly ? "readOnly.take" : "readOnly.put"), page.isReadOnly ? .penLine : .penOff) {
+                toggleReadOnly(page)
+            }
+        ]
+    }
+
+    /// Everything that can be done with the memo that is open.
+    func bodyActions(_ page: MemoPage) -> [MenuAction] {
+        let actions = rowMenuActions(page)
+        return actions.filter { !$0.isDestructive } + readOnlyActions(page) + actions.filter(\.isDestructive)
+    }
+
+    private func renameActions(_ folder: MemoPage) -> [MenuAction] {
+        guard folder.isEditable else { return [] }
+        return [MenuAction("rename", words("rename"), .pencilLine) { navigator.dialog = .renameFolder(folder) }]
+    }
+
+    /// Does what the mouse does by dragging, for a finger and the keyboard.
+    private func orderActions(_ page: MemoPage) -> [MenuAction] {
+        var actions: [MenuAction] = []
+        if let up = store.pages.step(of: page, isDown: false) { actions.append(MenuAction("up", words("folderUp"), .arrowUp) { place(up) }) }
+        if let down = store.pages.step(of: page, isDown: true) { actions.append(MenuAction("down", words("folderDown"), .arrowDown) { place(down) }) }
+        return actions
+    }
+
+    func folderActions(_ folder: MemoPage) -> [MenuAction] {
+        var actions: [MenuAction] = []
+        if folder.takesPages {
+            actions.append(MenuAction("create-folder", words("createFolderInside"), .folderPlus) { navigator.dialog = .createFolder(parentId: folder.id) })
+            actions.append(MenuAction("create-database", words("database.createInside"), .table2) { navigator.dialog = .createDatabase(parentId: folder.id) })
+        }
+        actions += [favoriteAction(folder), keepAction(folder)]
+        guard !folder.isNotesFolder else { return actions }
+        let canLeave = store.pages.canLeavePlace(folder)
+        return actions + renameActions(folder) + (canLeave ? [moveAction(folder)] : []) + orderActions(folder)
+            + (canLeave ? [archiveAction(folder)] : []) + idActions(folder) + goingActions(folder)
+    }
+
+    func databaseActions(_ database: MemoPage) -> [MenuAction] {
+        let canLeave = store.pages.canLeavePlace(database)
+        let lock = MenuAction("lock", words(database.isReadOnly ? "database.unlock" : "database.lock"), database.isReadOnly ? .lockOpen : .lock) {
+            toggleReadOnly(database)
+        }
+        return [favoriteAction(database)] + renameActions(database) + (canLeave ? [moveAction(database)] : []) + orderActions(database)
+            + (database.isEditable ? [lock] : []) + [keepAction(database)] + idActions(database) + (canLeave ? [archiveAction(database)] : [])
+            + goingActions(database)
+    }
+
+    func smartFolderActions(_ folder: MemoPage) -> [MenuAction] { [favoriteAction(folder)] + renameActions(folder) + [removeAction(folder)] }
+
+    func placeActions(_ page: MemoPage) -> [MenuAction] {
+        page.isDatabase ? databaseActions(page) : page.isSmartFolder ? smartFolderActions(page) : folderActions(page)
+    }
+
+    func archiveActions(_ page: MemoPage) -> [MenuAction] {
+        (store.pages.canLeavePlace(page) ? [archiveAction(page)] : []) + goingActions(page)
+    }
+
+    func trashActions(_ page: MemoPage) -> [MenuAction] {
+        [
+            MenuAction("restore", words("restore"), .archiveRestore) { restore(page) },
+            MenuAction("remove-for-good", words("purge"), .trash2, isDestructive: true) { navigator.dialog = .removeForGood(page) },
+        ]
+    }
+
+    func tagActions(_ name: String) -> [MenuAction] {
+        [
+            MenuAction("rename", words("rename"), .pencilLine) { navigator.dialog = .renameTag(name) },
+            MenuAction("remove", words("remove"), .trash2, isDestructive: true) { navigator.dialog = .removeTag(name) },
+        ]
+    }
+
+    func pinAction(_ route: MemoRoute) -> MenuAction {
+        let isOn = isPinned(route)
+        return MenuAction("pin-view", words(isOn ? "pinView.take" : "pinView.put"), isOn ? .pinOff : .pin) { togglePinned(route) }
+    }
+}

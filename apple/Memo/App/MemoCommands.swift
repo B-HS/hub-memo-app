@@ -1,0 +1,186 @@
+import MemoKit
+import SwiftUI
+
+/// What the user can do with memos and folders. Everything shows at once and reaches the hub later.
+struct MemoCommands {
+    let session: MemoSession
+    let navigator: Navigator
+    let toasts: Toasts
+    let words: Words
+
+    var store: MemoStore { session.store }
+    private var pages: PageMap { store.pages }
+
+    /// Names a memo or a folder. The default folder is named in the language of the app, and a page without a title gets a name too.
+    func name(_ page: MemoPage) -> String { words.name(of: page) }
+
+    // MARK: - Making
+
+    private func create(_ kind: PageKind, in parentId: String?, _ title: String, filter: MemoFilter? = nil) -> String {
+        let place = NewPage.Place(parentId: parentId, position: pages.lastPosition(in: parentId))
+        let page = NewPage(kind: kind, place: place, title: title, filter: filter)
+        store.change(.createPage(page))
+        return page.id
+    }
+
+    /// Without a folder the memo goes to the default one. Returns the id of the new memo.
+    func createMemo(in folderId: String? = nil, title: String = "") -> String {
+        if let parentId = folderId ?? pages.notesFolder?.id { return create(.page, in: parentId, title) }
+        let page = NewPage(title: title)
+        store.change(.createPage(page))
+        return page.id
+    }
+
+    func createFolder(in parentId: String?, _ name: String) -> String { create(.folder, in: parentId, name) }
+    func createDatabase(in parentId: String?, _ name: String) -> String { create(.database, in: parentId, name) }
+    func createSmartFolder(_ name: String, _ filter: MemoFilter) -> String { create(.smartFolder, in: nil, name, filter: filter) }
+
+    /// Makes a memo where the list is and opens it.
+    func openNewMemo(in folderId: String? = nil, view: ListView = .all) {
+        navigator.open(.page(createMemo(in: folderId), in: view))
+    }
+
+    // MARK: - Changing
+
+    func update(_ page: MemoPage, _ changes: [String: JSON]) { store.change(.updatePage(id: page.id, changes: changes)) }
+    func rename(_ page: MemoPage, _ title: String) { update(page, ["title": .string(title)]) }
+    func togglePin(_ page: MemoPage) { update(page, ["isPinned": .bool(!page.isPinned)]) }
+    func toggleReadOnly(_ page: MemoPage) { update(page, ["isReadOnly": .bool(!page.isReadOnly)]) }
+    func setIcon(_ page: MemoPage, _ icon: PageIcon?) { update(page, ["icon": icon?.json ?? .null]) }
+
+    /// The hub replaces the whole style, so what does not change goes along.
+    func changeStyle(_ page: MemoPage, _ changes: [String: JSON]) { update(page, ["style": (page.style?.raw ?? [:]).merging(changes)]) }
+
+    func pin(_ chosen: [MemoPage], _ isPinned: Bool) {
+        store.change(chosen.map { .updatePage(id: $0.id, changes: ["isPinned": .bool(isPinned)]) })
+    }
+
+    func toggleFavorite(_ page: MemoPage) {
+        store.change(.favoritePage(id: page.id, position: page.favoritePosition == nil ? pages.lastFavoritePosition : nil))
+    }
+
+    /// Puts pages at the end of a folder, in the order they are given in.
+    func move(_ moved: [MemoPage], into parentId: String?) {
+        var position = pages.lastPosition(in: parentId)
+        var operations: [MemoOperation] = []
+        for page in moved {
+            operations.append(.movePage(id: page.id, parentId: parentId, position: position))
+            position = Position.after(position)
+        }
+        store.change(operations)
+    }
+
+    func place(_ placement: PagePlacement) {
+        store.change(.movePage(id: placement.page.id, parentId: placement.parentId, position: placement.position))
+    }
+
+    // MARK: - Putting away
+
+    private func kindKey(_ page: MemoPage, _ act: String) -> String {
+        page.isDatabase ? "\(act)Database" : page.kind == .page ? "\(act)Memo" : "\(act)Folder"
+    }
+
+    func remove(_ chosen: [MemoPage]) {
+        guard let first = chosen.first else { return }
+        store.change(chosen.map { .trashPage(id: $0.id) })
+        let text = chosen.count == 1 ? words(kindKey(first, "deleted")) : words("choice.removed", ["count": .count(chosen.count)])
+        toasts.offer(text, words("undo")) { store.change(chosen.map { .restorePage(id: $0.id) }) }
+    }
+
+    func restore(_ page: MemoPage) {
+        store.change(.restorePage(id: page.id))
+        toasts.show(Toast(text: words("restored"), kind: .success))
+    }
+
+    func archive(_ page: MemoPage) {
+        store.change(.archivePage(id: page.id))
+        toasts.offer(words(kindKey(page, "archived")), words("undo")) { store.change(.unarchivePage(id: page.id)) }
+    }
+
+    func unarchive(_ page: MemoPage) {
+        store.change(.unarchivePage(id: page.id))
+        toasts.show(Toast(text: words("unarchived"), kind: .success))
+    }
+
+    func changeSettings(_ changes: [String: JSON]) {
+        Task {
+            do { try await store.changeSettings(changes) } catch { toasts.fail(words("settingsFailed")) }
+        }
+    }
+
+    // MARK: - Pins of the sidebar
+
+    private static let maxPins = 30
+
+    func isPinned(_ route: MemoRoute) -> Bool { store.settings.pins.contains(route.address) }
+
+    func togglePinned(_ route: MemoRoute) {
+        let (pins, address) = (store.settings.pins, route.address)
+        if !pins.contains(address), pins.count >= Self.maxPins { return toasts.fail(words("pinView.full")) }
+        let next = pins.contains(address) ? pins.filter { $0 != address } : pins + [address]
+        changeSettings(["client": ["pins": .array(next.map(JSON.string))]])
+    }
+}
+
+/// Gives a view what it needs for `MemoCommands`.
+@propertyWrapper struct Commands: DynamicProperty {
+    @Environment(MemoSession.self) private var session
+    @Environment(Navigator.self) private var navigator
+    @Environment(Toasts.self) private var toasts
+    @Environment(\.words) private var words
+
+    var wrappedValue: MemoCommands { MemoCommands(session: session, navigator: navigator, toasts: toasts, words: words) }
+}
+
+extension Words {
+    func name(of page: MemoPage) -> String {
+        if page.isNotesFolder { return self("notesFolder") }
+        let title = page.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !title.isEmpty { return title }
+        if page.isDatabase { return self("database.nameless") }
+        return self(page.kind == .page ? "nameless" : "namelessFolder")
+    }
+
+    /// What a list of tags is called: `#a #b`, and a line before those that must not be there.
+    func title(of tags: TagsView) -> String {
+        if tags.names.isEmpty, tags.excluded.isEmpty { return self("allTags") }
+        return (tags.names.map { "#\($0)" } + tags.excluded.map { "-#\($0)" }).joined(separator: " ")
+    }
+
+    func title(of view: ListView, in pages: PageMap) -> String {
+        switch view {
+        case .files: self("files")
+        case .tasks: self("tasks")
+        case .calendar: self("calendar")
+        case .pages(let view):
+            switch view {
+            case .all: self("allMemos")
+            case .archive: self("archive")
+            case .publications: self("publications")
+            case .shared: self("shared")
+            case .trash: self("trash")
+            case .templates: self("templates")
+            case .tags(let tags): title(of: tags)
+            case .folder(let id): pages[id].map(name) ?? self("folders")
+            }
+        }
+    }
+
+    /// What a pinned address is called. `nil` for one whose page is gone.
+    func title(ofAddress address: String, in pages: PageMap) -> String? {
+        guard let route = MemoRoute(address: address) else { return nil }
+        switch route {
+        case .start: return self("home.title")
+        case .library: return self("library.title")
+        case .list(.pages(.folder(let id))): return title(ofPage: id, in: pages)
+        case .page(let place): return title(ofPage: place.pageId, in: pages)
+        case .list(let view): return title(of: view, in: pages)
+        default: return nil
+        }
+    }
+
+    private func title(ofPage id: String, in pages: PageMap) -> String? {
+        guard let page = pages[id], page.trashedAt == nil else { return nil }
+        return name(of: page)
+    }
+}

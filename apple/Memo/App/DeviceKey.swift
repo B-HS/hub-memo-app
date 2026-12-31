@@ -1,0 +1,27 @@
+import SwiftUI
+
+/// What this device remembers by itself.
+enum DeviceKey {
+    static let account = "memo-account"
+    static let theme = "memo-theme"
+    static let language = "memo-locale"
+    static let sidebarWidth = "memo-nav-width"
+    static let isSidebarCollapsed = "memo-sidebar"
+    static let openFolders = "memo-open-folders"
+    static let recentPages = "memo-recent-pages"
+    static let keptPages = "memo-kept-pages"
+    static let lastAddress = "memo-last-address"
+    static let markerColor = "memo-marker-color"
+}
+
+enum Theme: String, CaseIterable {
+    case system, light, dark
+
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}

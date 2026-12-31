@@ -1,0 +1,188 @@
+import MemoKit
+import SwiftUI
+
+/// Everything that leads to memos: the lists, the favorites, the folders and the tags.
+struct SidebarNav: View {
+    private static let tagLimit = 6
+
+    var isCollapsed = false
+    @Commands private var commands
+    @Environment(MemoSession.self) private var session
+    @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.words) private var words
+
+    /// The list that is open, which is none on a screen of its own.
+    private var view: ListView? {
+        switch navigator.route {
+        case .list(let view): view
+        case .page: store.pages.view(for: navigator.route)
+        case .home: .all
+        default: nil
+        }
+    }
+
+    /// The database that is open, or the one of the row that is open.
+    private var databaseId: String? {
+        guard case .page(let place) = navigator.route, let page = store.pages[place.pageId] else { return nil }
+        if page.isDatabase { return page.id }
+        return page.sourceId != nil && page.trashedAt == nil && place.view == nil ? page.parentId : nil
+    }
+
+    var body: some View {
+        let pages = store.pages
+        let tags = pages.tags
+        let favorites = pages.favorites
+        let pins = store.settings.pins.compactMap { address in words.title(ofAddress: address, in: pages).map { (address, $0) } }
+        let smartFolders = pages.smartFolders
+
+        VStack(spacing: 0) {
+            SidebarGroup {
+                SidebarRow(words("search"), .search, shortcut: "⌘K", isCollapsed: isCollapsed) { navigator.dialog = .search }
+                listRow(.all, words("allMemos"), .fileText)
+            }
+            if !favorites.isEmpty || !pins.isEmpty {
+                SidebarGroup(isCollapsed ? nil : words("favorites")) {
+                    ForEach(favorites) { page in
+                        SidebarRow(words.name(of: page), isCollapsed: isCollapsed) {
+                            PageIconView(icon: page.icon, fallback: .star, size: 16)
+                        } action: {
+                            navigator.open(page.route())
+                        }
+                        .actionMenu { [MenuAction("favorite", words("favoriteRemove"), .starOff) { commands.toggleFavorite(page) }] }
+                    }
+                    ForEach(pins, id: \.0) { address, label in
+                        let route = MemoRoute(address: address) ?? .home
+                        SidebarRow(label, .pin, isActive: route == navigator.route, isCollapsed: isCollapsed) { navigator.open(route) }
+                            .actionMenu { [commands.pinAction(route)] }
+                    }
+                }
+            }
+            SidebarGroup(isCollapsed ? nil : words("folders")) {
+                FolderTree(groups: pages.placesByParent, selectedId: selectedPlace, isCollapsed: isCollapsed)
+            } end: {
+                BarMenu(words("nav.create"), .plus, line: .none) {
+                    MenuRows(actions: [
+                        MenuAction("folder", words("createFolder"), .folderPlus) { navigator.dialog = .createFolder(parentId: nil) },
+                        MenuAction("database", words("database.create"), .table2) { navigator.dialog = .createDatabase(parentId: nil) },
+                    ])
+                }
+            }
+            if !smartFolders.isEmpty {
+                SidebarGroup(isCollapsed ? nil : words("smartFolders")) {
+                    ForEach(smartFolders) { folder in
+                        SidebarRow(
+                            words.name(of: folder), count: folder.filter.map { smartCount($0) }, isActive: selectedPlace == folder.id,
+                            isCollapsed: isCollapsed
+                        ) {
+                            PageIconView(icon: folder.icon, fallback: .slidersHorizontal, size: 16)
+                        } action: {
+                            navigator.open(folder.route())
+                        }
+                        .actionMenu { commands.smartFolderActions(folder) }
+                    }
+                }
+            }
+            if !tags.isEmpty {
+                SidebarGroup(isCollapsed ? nil : words("tags")) {
+                    ForEach(tags.prefix(Self.tagLimit)) { tag in
+                        let view = ListView.pages(.tags(TagsView(names: [tag.name])))
+                        SidebarRow(tag.name, .hash, count: tag.count, isActive: self.view == view, isCollapsed: isCollapsed) {
+                            navigator.open(.list(view))
+                        }
+                        .actionMenu { commands.tagActions(tag.name) }
+                    }
+                    let all = ListView.pages(.tags(TagsView()))
+                    SidebarRow(words("allTags"), .hash, count: pages.taggedCount, isActive: view == all, isCollapsed: isCollapsed) {
+                        navigator.open(.list(all))
+                    }
+                }
+            }
+            sharedGroup
+            SidebarGroup {
+                rowUnlessEmpty(.templates, words("templates"), .layoutTemplate)
+                rowUnlessEmpty(.publications, words("publications"), .globe)
+                rowUnlessEmpty(.archive, words("archive"), .archive)
+                listRow(.trash, words("trash"), .trash2)
+            }
+        }
+    }
+
+    private var selectedPlace: String? {
+        if let databaseId { return databaseId }
+        guard case .pages(.folder(let id))? = view else { return nil }
+        return id
+    }
+
+    private func smartCount(_ filter: MemoFilter) -> Int {
+        store.pages.list(filter, in: MemoCalendar(weekStartsOn: store.settings.weekStartsOn)).pages.count
+    }
+
+    private func listRow(_ list: PagesView, _ label: String, _ icon: IconName) -> some View {
+        SidebarRow(label, icon, count: store.pages.list(list).count, isActive: view == .pages(list) && databaseId == nil, isCollapsed: isCollapsed) {
+            navigator.open(.list(.pages(list)))
+        }
+    }
+
+    @ViewBuilder private func rowUnlessEmpty(_ list: PagesView, _ label: String, _ icon: IconName) -> some View {
+        if !store.pages.list(list).isEmpty { listRow(list, label, icon) }
+    }
+
+    @ViewBuilder private var sharedGroup: some View {
+        let received = store.pages.receivedPlaces
+        if !store.pages.list(.shared).isEmpty {
+            SidebarGroup(isCollapsed ? nil : words("share.nav")) {
+                listRow(.shared, words("shared"), .users)
+                if !received.isEmpty { FolderTree(groups: received, selectedId: selectedPlace, isCollapsed: isCollapsed) }
+            }
+        }
+    }
+}
+
+/// Folders and databases as rows of the sidebar.
+struct FolderTree: View {
+    private static let maxIndent = 6
+
+    let groups: PlaceGroups
+    let selectedId: String?
+    var isCollapsed = false
+    @Commands private var commands
+    @Environment(MemoSession.self) private var session
+    @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.words) private var words
+
+    var body: some View {
+        let rows = listFolderRows(groups) { !isCollapsed && session.openFolders.contains($0) }
+        let counts = store.pages.countsByFolder
+        let hasToggles = !isCollapsed && rows.contains(where: \.hasChildren)
+        ForEach(rows) { row in
+            SidebarRow(
+                words.name(of: row.folder), count: counts[row.id] ?? 0, isActive: row.id == selectedId, isCollapsed: isCollapsed, isLight: true,
+                indent: 14 + Double(min(row.depth, Self.maxIndent)) * 16
+            ) {
+                HStack(spacing: 0) {
+                    if hasToggles { toggle(row) }
+                    PageIconView(icon: row.folder.icon, fallback: row.folder.isDatabase ? .table2 : row.isExpanded ? .folderOpen : .folder, size: 16)
+                }
+            } action: {
+                navigator.open(row.folder.route())
+            }
+            .actionMenu { commands.placeActions(row.folder) }
+            .pageDrag(isCollapsed || row.folder.isNotesFolder || !store.pages.canLeavePlace(row.folder) ? [] : [row.id])
+            .pageDrop(on: row.folder, height: 36)
+            .accessibilityHint(row.hasChildren ? words(row.isExpanded ? "menuCollapse" : "menuExpand") : "")
+        }
+    }
+
+    private func toggle(_ row: FolderRow) -> some View {
+        Icon(.chevronRight, size: 12)
+            .rotationEffect(.degrees(row.isExpanded ? 90 : 0))
+            .animation(.easeOut(duration: 0.15), value: row.isExpanded)
+            .opacity(row.hasChildren ? 1 : 0)
+            .frame(width: 24, height: 36)
+            .contentShape(.rect)
+            .highPriorityGesture(TapGesture().onEnded { session.toggleFolder(row.id) }, isEnabled: row.hasChildren)
+            .padding(.leading, -6)
+    }
+}

@@ -1,0 +1,13 @@
+{
+    "back": "Back",
+    "forward": "Forward",
+    "newWindow": "New Window",
+    "login": {
+        "account": "GitHub, Google account",
+        "github": "Continue with GitHub",
+        "google": "Continue with Google",
+        "failed": "Could not sign you in",
+        "networkFailed": "Could not reach the server. Check your network connection.",
+        "tryAgainLater": "Please try again in a moment."
+    }
+}

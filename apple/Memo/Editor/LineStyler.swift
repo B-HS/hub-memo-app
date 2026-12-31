@@ -1,0 +1,260 @@
+import MemoCore
+import MemoKit
+import SwiftUI
+
+/// Makes letters with their look out of the lines of a text, at the sizes of the web app.
+struct LineStyler {
+    private static let gap = 6.0
+    private static let listIndent = 24.0
+
+    var font = PageFont.standard
+    /// How large letters are, 1 being the usual size.
+    var scale = 1.0
+    var placeholder: String?
+    var noticeText = ""
+    /// Names a memo that the text points to.
+    var getPageName: (String) -> String? = { _ in nil }
+
+    private var face: TextFace {
+        switch font {
+        case .standard: .sans
+        case .serif: .serif
+        case .mono: .mono
+        }
+    }
+
+    // MARK: - The line
+
+    func look(of index: Int, in lines: [BodyLine]) -> LineLook {
+        let line = lines[index]
+        let (above, below) = (index > 0 ? lines[index - 1] : nil, index + 1 < lines.count ? lines[index + 1] : nil)
+        let look = LineLook()
+        var (left, right) = (0.0, 0.0)
+        var opened: [(kind: LineLook.Box.Kind, left: Double, right: Double, fill: Tone, inset: Double, isFirst: Bool, isLast: Bool)] = []
+
+        for container in line.path {
+            let isFirst = !(above?.path.contains { $0.key == container.key } ?? false)
+            let isLast = !(below?.path.contains { $0.key == container.key } ?? false)
+            if container.kind != "callout", let paint = OptionColor(container.values["background"])?.paint {
+                opened.append((.paint, left, right, paint.faded(0.18), 0, isFirst, isLast))
+                (left, right) = (left + 8, right + 8)
+            }
+            switch container.kind {
+            case "blockquote":
+                opened.append((.quote, left, right, .muted.faded(0.3), 9, isFirst, isLast))
+                (left, right) = (left + 16, right + 13)
+            case "callout":
+                let paint = OptionColor(container.values["background"])?.paint ?? .muted
+                opened.append((.callout, left, right, paint.mixed(0.14, with: .card), 11, isFirst, isLast))
+                if isFirst { look.icon = (PageIcon(container.values["icon"]), left + 13) }
+                (left, right) = (left + 47, right + 13)
+            case "details":
+                if isFirst { (look.marker, look.markerKey) = (.fold(isOpen: true), container.key) }
+                left += 18
+            case "syncedBlock":
+                opened.append((.synced, left, right, .clear, 0, isFirst, isLast))
+                left += 13
+            case _ where container.list != nil:
+                left += Self.listIndent
+                if container.key == line.key { (look.marker, look.markerKey) = (marker(of: container), container.key) }
+            default: break
+            }
+        }
+        if line.isCode {
+            opened.append((.code, left, right, .muted.faded(0.3), 9, true, true))
+            (left, right) = (left + 13, right + 13)
+        } else if let paint = OptionColor(line.values["background"])?.paint {
+            opened.append((.paint, left, right, paint.faded(0.18), 0, true, true))
+            (left, right) = (left + 8, right + 8)
+        }
+
+        var (above0, below0) = (0.0, 0.0)
+        for box in opened.reversed() {
+            if box.isFirst { above0 += box.inset }
+            if box.isLast { below0 += box.inset }
+            look.boxes.insert(
+                LineLook.Box(
+                    kind: box.kind, left: box.left, right: box.right, fill: box.fill, top: box.isFirst ? above0 : nil, bottom: box.isLast ? below0 : nil),
+                at: 0)
+        }
+
+        let isQuoted = line.path.contains { $0.kind == "blockquote" }
+        switch line.kind {
+        case "heading":
+            let level = line.level
+            look.lineHeight = (level == 1 ? 24.75 : level == 2 ? 22 : 19.25) * scale
+            if above != nil { above0 += level < 3 ? 12 : 6 }
+            if level == 1 {
+                look.hasRule = true
+                below0 += 7
+            }
+        case "codeBlock": look.lineHeight = 20 * scale
+        case "horizontalRule":
+            look.isDivider = true
+            look.lineHeight = 23
+        default:
+            look.lineHeight = (isQuoted ? 20 : 24) * scale
+            if line.isObject {
+                look.notice = noticeText
+                look.lineHeight = 40
+            }
+        }
+
+        (look.left, look.right) = (left, right)
+        look.before = above0 + (above == nil ? 0 : Self.gap)
+        look.after = below0
+        if lines.count == 1, line.length == 0, line.kind == "paragraph", line.path.isEmpty { look.placeholder = placeholder }
+        return look
+    }
+
+    private func marker(of item: BodyContainer) -> LineLook.Marker {
+        let style = item.listValues["style"].string
+        switch item.list {
+        case "taskList": return .checkbox(isChecked: item.values["checked"].bool ?? false)
+        case "orderedList":
+            let number = Int(item.place) + (item.listValues["start"].int ?? 1)
+            return .number("\(style == "alpha" ? Self.letters(number) : style == "roman" ? Self.roman(number) : String(number)).")
+        default: return style == "disc" ? .disc : style == "dash" ? .dash : .square
+        }
+    }
+
+    private static func letters(_ number: Int) -> String {
+        guard number > 0 else { return String(number) }
+        var (rest, text) = (number, "")
+        while rest > 0 {
+            text = String(UnicodeScalar(UInt8(97 + (rest - 1) % 26))) + text
+            rest = (rest - 1) / 26
+        }
+        return text
+    }
+
+    private static func roman(_ number: Int) -> String {
+        guard (1..<4000).contains(number) else { return String(number) }
+        let signs = [(1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")]
+        var (rest, text) = (number, "")
+        for (value, sign) in signs { while rest >= value { (rest, text) = (rest - value, text + sign) } }
+        return text
+    }
+
+    // MARK: - The letters
+
+    /// The letters of a line with the line feed at its end.
+    func text(of index: Int, in lines: [BodyLine]) -> NSAttributedString {
+        let line = lines[index]
+        let look = look(of: index, in: lines)
+        let base = attributes(of: line, look, isFirst: index == 0)
+        let text = NSMutableAttributedString()
+        if line.isObject {
+            text.append(NSAttributedString(string: BodyRun.object, attributes: base.merging([.foregroundColor: Tone.clear.platform]) { $1 }))
+        }
+        for run in line.runs {
+            let attributes = attributes(of: run.marks, on: base, line)
+            if let atom = run.atom, run.shown == BodyRun.object {
+                let label = InlineLabel(atom: JSON(stored: atom), getPageName: getPageName, scale: scale)
+                text.append(NSAttributedString(string: BodyRun.object, attributes: attributes.merging([.attachment: label]) { $1 }))
+            } else {
+                text.append(NSAttributedString(string: run.shown, attributes: attributes))
+            }
+        }
+        text.append(NSAttributedString(string: "\n", attributes: base))
+        return text
+    }
+
+    private func size(of line: BodyLine) -> (size: Double, weight: TextWeight, face: TextFace) {
+        switch line.kind {
+        case "heading": (line.level == 1 ? 18 : line.level == 2 ? 16 : 14, .semibold, face)
+        case "codeBlock": (12, .regular, .mono)
+        case "detailsSummary": (14, .medium, face)
+        default: (line.path.contains { $0.kind == "blockquote" } ? 12 : 14, .regular, face)
+        }
+    }
+
+    private func attributes(of line: BodyLine, _ look: LineLook, isFirst: Bool) -> [NSAttributedString.Key: Any] {
+        let (size, weight, face) = size(of: line)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = look.lineHeight
+        paragraph.maximumLineHeight = look.lineHeight
+        paragraph.firstLineHeadIndent = look.left
+        paragraph.headIndent = look.left
+        paragraph.tailIndent = -look.right
+        paragraph.paragraphSpacingBefore = isFirst ? 0 : look.before
+        paragraph.paragraphSpacing = look.after
+        paragraph.lineBreakStrategy = [.hangulWordPriority, .pushOut]
+        switch line.values["textAlign"].string {
+        case "center": paragraph.alignment = .center
+        case "right": paragraph.alignment = .right
+        case "justify": paragraph.alignment = .justified
+        default: paragraph.alignment = .natural
+        }
+        switch line.values["dir"].string {
+        case "rtl": paragraph.baseWritingDirection = .rightToLeft
+        case "ltr": paragraph.baseWritingDirection = .leftToRight
+        default: break
+        }
+
+        let ink = OptionColor(line.values["color"]) ?? line.path.reversed().lazy.compactMap { OptionColor($0.values["color"]) }.first
+        let isMuted = line.path.contains { $0.kind == "blockquote" } || line.isChecked
+        let font = Self.font(size * scale, weight, face)
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: font, .paragraphStyle: paragraph, .lineLook: look,
+            .foregroundColor: (ink?.ink ?? (isMuted ? .mutedInk : .ink)).platform,
+            .baselineOffset: Self.lift(font, look.lineHeight),
+        ]
+        if line.isChecked { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        if line.isHeading { attributes[.kern] = -0.025 * size * scale }
+        return attributes
+    }
+
+    /// Letters stand in the middle of their line, as in a browser, and not on its floor.
+    private static func lift(_ font: PlatformFont, _ lineHeight: Double) -> Double {
+        let natural = font.ascender - font.descender + font.leading
+        return max(0, (lineHeight - natural) / 2)
+    }
+
+    func attributes(of marks: [BodyMark], on base: [NSAttributedString.Key: Any], _ line: BodyLine) -> [NSAttributedString.Key: Any] {
+        guard !marks.isEmpty, !line.isCode else { return base }
+        var attributes = base
+        var (size, weight, face) = size(of: line)
+        var isItalic = false
+        for mark in marks {
+            let values = mark.values
+            switch mark.kind {
+            case "bold": weight = .semibold
+            case "italic": isItalic = true
+            case "code":
+                (face, size) = (.mono, 12)
+                attributes[.codeBox] = true
+            case "underline": attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+            case "strike": attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+            case "link":
+                attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                attributes[.underlineColor] = Tone.border.platform
+            case "highlight":
+                attributes[.backgroundColor] = (OptionColor(values["color"])?.paint ?? .signal).faded(0.28).platform
+            case "textStyle":
+                if let color = OptionColor(values["color"]) { attributes[.foregroundColor] = color.ink.platform }
+                if let pixels = values["fontSize"].string?.dropLast(2), let value = Double(pixels) { size = value }
+                switch values["fontFamily"].string {
+                case "serif": face = .serif
+                case "mono": face = .mono
+                default: break
+                }
+            default: break
+            }
+        }
+        let font = Self.font(size * scale, weight, face, isItalic: isItalic)
+        attributes[.font] = font
+        if let look = base[.lineLook] as? LineLook { attributes[.baselineOffset] = Self.lift(font, look.lineHeight) }
+        return attributes
+    }
+
+    nonisolated static func font(_ size: Double, _ weight: TextWeight, _ face: TextFace, isItalic: Bool = false) -> PlatformFont {
+        let font = face.platformFont(size, weight)
+        guard isItalic || face == .mono else { return font }
+        // The mono font has no Korean letters, and none of the fonts leans by itself.
+        let spare = CTFontDescriptorCreateWithNameAndSize("\(TextFace.sans.rawValue)-\(weight.rawValue)" as CFString, size)
+        let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontCascadeListAttribute: [spare]] as CFDictionary)
+        var lean = CGAffineTransform(a: 1, b: 0, c: isItalic ? 0.249 : 0, d: 1, tx: 0, ty: 0)
+        return CTFontCreateCopyWithAttributes(font as CTFont, size, &lean, face == .mono ? descriptor : nil) as PlatformFont
+    }
+}
