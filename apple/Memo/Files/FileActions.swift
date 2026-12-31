@@ -7,7 +7,7 @@ struct FileActions {
     let toasts: Toasts
     let words: Words
 
-    private var store: MemoStore { session.store }
+    var store: MemoStore { session.store }
     private var hub: HubClient { session.hub }
 
     func download(_ id: String, _ name: String) {

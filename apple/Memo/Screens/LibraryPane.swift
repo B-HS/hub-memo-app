@@ -4,7 +4,7 @@ import SwiftUI
 /// Everything as one table, worked out from what this device has. What it shows stands in the address, so that a view of it can be pinned.
 struct LibraryPane: View {
     /// Which columns there is room for.
-    private struct Room: Equatable {
+    private nonisolated struct Room: Equatable {
         var hasPlace = false
         var hasMore = false
 

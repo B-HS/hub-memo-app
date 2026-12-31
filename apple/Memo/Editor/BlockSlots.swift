@@ -51,6 +51,7 @@ final class BlockSlots {
     private let editor: BodyEditor
     private var hosts: [String: Host] = [:]
     private var isPlacing = false
+    private var origin = CGPoint.zero
     private var hint: (controller: HintController, shown: CalculationHint)?
 
     init(editor: BodyEditor) { self.editor = editor }
@@ -59,6 +60,7 @@ final class BlockSlots {
     func place(in view: PlatformView, _ manager: NSTextLayoutManager, origin: CGPoint, visible: CGRect) {
         guard !isPlacing, let width = manager.textContainer.map({ Double($0.size.width) }), width > 0 else { return }
         isPlacing = true
+        self.origin = origin
         defer {
             placeHint(in: view, manager, origin)
             isPlacing = false
@@ -81,6 +83,14 @@ final class BlockSlots {
             hideOthers(than: shown)
             if heights.isEmpty { return }
             editor.setHeights(heights)
+        }
+    }
+
+    /// Pictures of every block that is placed, with their places in the text.
+    func takePictures() -> [SlotPicture] {
+        hosts.values.compactMap { host in
+            guard let view = host.controller.view, view.superview != nil else { return nil }
+            return SlotPicture(view, frame: view.frame.offsetBy(dx: -origin.x, dy: -origin.y))
         }
     }
 

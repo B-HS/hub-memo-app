@@ -13,6 +13,8 @@ struct BodyPane: View {
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(Toasts.self) private var toasts
+    @Environment(\.self) private var surroundings
     @Environment(\.colorScheme) private var scheme
     @Environment(\.shellWidth) private var width
     @Environment(\.words) private var words
@@ -136,9 +138,30 @@ struct BodyPane: View {
             BarMenu(words("more"), .ellipsis) {
                 MenuRows(
                     actions: (editor == nil ? [] : [MenuAction("find", words("find.open"), .textSearch) { isFinding = true }])
-                        + [MenuAction("look", words("look.title"), .palette) { isLookOpen = true }] + commands.bodyActions(page, in: view))
+                        + [MenuAction("look", words("look.title"), .palette) { isLookOpen = true }]
+                        + actions(page))
             }
             .box(isPresented: $isLookOpen, alignsEnd: true) { PageLookForm(pageId: page.id, isEditable: page.isEditable && !page.isReadOnly) }
+        }
+    }
+
+    /// What belongs to the window itself goes before what takes the memo away.
+    private func actions(_ page: MemoPage) -> [MenuAction] {
+        var actions = commands.bodyActions(page, in: view)
+        let end = actions.firstIndex(where: \.isDestructive) ?? actions.endIndex
+        if editor != nil { actions.insert(MenuAction("print", words("print"), .printer) { printMemo(page) }, at: end) }
+        return actions
+    }
+
+    private func printMemo(_ page: MemoPage) {
+        guard let memoBody else { return }
+        let styler = LineStyler.of(page, scale: 1, store: store, words: words, isDark: false)
+        Task {
+            do {
+                try await PagePrinter.print(memoBody, titled: words.name(of: page), styler: styler, values: surroundings)
+            } catch {
+                toasts.fail(words("app.printFailed"))
+            }
         }
     }
 

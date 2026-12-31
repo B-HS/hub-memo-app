@@ -4,7 +4,7 @@ import SwiftUI
 /// Where a day begins: what was open last, what is on today and what is still to do.
 struct StartPane: View {
     private static let shownRows = 8
-    private static let wideWidth = 900.0
+    private nonisolated static let wideWidth = 900.0
 
     @State private var isRecentWhole = false
     @State private var isWide = false

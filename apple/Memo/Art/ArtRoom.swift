@@ -47,6 +47,8 @@ nonisolated enum ArtRequest: Hashable, Sendable {
     @ObservationIgnored private var page: WKWebView?
     @ObservationIgnored private var loading: CheckedContinuation<Void, any Error>?
 
+    var isBusy: Bool { !asked.isEmpty || !waiting.isEmpty }
+
     func find(_ request: ArtRequest) -> Art? { kept[request] }
 
     /// Gives a picture if it is there, and otherwise begins to draw it.

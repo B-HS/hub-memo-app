@@ -39,6 +39,8 @@ if [ "$kind" = mac ]; then
     take mac-search light /app/all -size 1360x860 -dialog search
     take mac-smart light /app/all -size 1360x860 -dialog smart
     take mac-quick light /app/all -size 1360x860 -dialog quick
+    take mac-sheet light /app/p/blocks -sheet 1
+    take mac-sheet-study dark /app/p/study -sheet 1
     take mac-start light /app/home -size 1360x860
     take mac-library light /app/library -size 1360x860
     take mac-attachments light "/app/p/garden?in=files&file=plan" -size 1360x860

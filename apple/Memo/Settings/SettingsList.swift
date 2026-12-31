@@ -57,7 +57,7 @@ struct SettingsList: View {
 
 /// One part of the settings.
 struct SettingsPane: View {
-    private static let wideWidth = 768.0
+    private nonisolated static let wideWidth = 768.0
 
     let section: SettingsSection
     @State private var isWide = false

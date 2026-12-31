@@ -88,6 +88,8 @@
         var layoutRules = PageLayout() { didSet { if layoutRules != oldValue { setNeedsLayout() } } }
         var shortcuts = ShortcutSet.notes
         var onScroll: (ThumbMetrics) -> Void = { _ in }
+        /// Stands by itself with every block in its place, as paper needs it.
+        var showsEverything = false
 
         init(editor: BodyEditor) {
             self.editor = editor
@@ -160,6 +162,11 @@
         }
 
         override func layoutSubviews() {
+            if showsEverything {
+                super.layoutSubviews()
+                if textContainerInset != .zero { textContainerInset = .zero }
+                return placeBlocks()
+            }
             if editor.part != nil {
                 super.layoutSubviews()
                 if contentOffset != .zero { contentOffset = .zero }

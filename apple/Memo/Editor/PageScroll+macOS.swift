@@ -254,6 +254,8 @@
         private let lines = LineProvider()
         let slots: BlockSlots
         var shortcuts = ShortcutSet.notes
+        /// Places every block, also those that cannot be seen, as paper needs it.
+        var showsEverything = false
 
         init(editor: BodyEditor) {
             self.editor = editor
@@ -305,7 +307,7 @@
 
         func placeBlocks() {
             guard let textLayoutManager, bounds.width > 0 else { return }
-            slots.place(in: self, textLayoutManager, origin: textContainerOrigin, visible: editor.part == nil ? visibleRect : bounds)
+            slots.place(in: self, textLayoutManager, origin: textContainerOrigin, visible: editor.part == nil && !showsEverything ? visibleRect : bounds)
             guard editor.part != nil else { return }
             textLayoutManager.ensureLayout(for: textLayoutManager.documentRange)
             editor.setHeight(lines.height(of: textLayoutManager))

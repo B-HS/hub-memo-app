@@ -1,5 +1,6 @@
 import MemoCore
 import MemoKit
+import PDFKit
 import SwiftUI
 
 /// Memos that belong to nobody, for pictures and tests of the app. They are only in builds for development, behind the argument `-sample YES`.
@@ -40,6 +41,8 @@ enum Sample {
             return AppModel(session: makeSession(defaults), defaults: defaults)
         }
 
+        private static weak var session: MemoSession?
+
         static func makeSession(_ defaults: UserDefaults) -> MemoSession {
             let hub = MemoryHub()
             SampleHub.thumbnail = SampleFiles.thumbnail
@@ -48,6 +51,7 @@ enum Sample {
             let session = MemoSession(
                 account: account, hub: SampleHub.makeClient(), store: MemoStore(userId: account.id, sample: hub, folder: folder),
                 defaults: defaults)
+            self.session = session
             Task {
                 for (id, info, content) in SampleFiles.make() { await hub.put(id, info, content: content) }
                 for (page, body) in pages {
@@ -82,10 +86,52 @@ enum Sample {
                 let size = UserDefaults.standard.string(forKey: "size")?.split(separator: "x").compactMap { Double($0) } ?? []
                 if size.count == 2 { window.setFrame(CGRect(x: 0, y: 0, width: size[0], height: size[1]), display: true) }
                 try? await Task.sleep(for: .seconds(2))
+                if let sheet = UserDefaults.standard.string(forKey: "sheet").flatMap(Int.init), let paper = await drawSheet(sheet) {
+                    try? paper.write(to: URL(filePath: path))
+                    exit(0)
+                }
                 guard let view = window.contentView?.superview, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
                 view.cacheDisplay(in: view.bounds, to: picture)
                 try? picture.representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
                 exit(0)
+            }
+        #endif
+
+        #if os(macOS)
+            /// `-sheet 1` takes a picture of a sheet of the printed memo instead of the window.
+            private static func drawSheet(_ number: Int) async -> Data? {
+                guard let store = session?.store, case .page(let place)? = route, let page = store.pages[place.pageId] else { return nil }
+                let body = store.openBody(page.id)
+                let words = Words(.ko)
+                let styler = LineStyler.of(page, scale: 1, store: store, words: words, isDark: false)
+                var values = EnvironmentValues()
+                values.words = words
+                let session = session
+                values[MemoStore.self] = store
+                values[MemoSession.self] = session
+                values[Navigator.self] = Navigator()
+                values[Toasts.self] = Toasts()
+                values[Floating.self] = Floating()
+                let data = await PagePrinter().draw(body, titled: words.name(of: page), styler: styler, values: values)
+                guard let sheet = PDFDocument(data: data)?.page(at: number - 1) else { return nil }
+                let size = sheet.bounds(for: .mediaBox).size
+                let image = NSImage(size: size, flipped: false) { frame in
+                    NSColor.white.setFill()
+                    frame.fill()
+                    guard let context = NSGraphicsContext.current?.cgContext else { return false }
+                    sheet.draw(with: .mediaBox, to: context)
+                    return true
+                }
+                guard let picture = NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+                else { return nil }
+                picture.size = size
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: picture)
+                image.draw(in: CGRect(origin: .zero, size: size))
+                NSGraphicsContext.restoreGraphicsState()
+                return picture.representation(using: .png, properties: [:])
             }
         #endif
 
