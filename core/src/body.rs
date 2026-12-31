@@ -5,7 +5,8 @@ use std::sync::{
 
 use serde_json::{Map, Value};
 use yrs::{
-    Doc, Options, ReadTxn, StateVector, Transact, UndoManager, Update, XmlElementRef, XmlFragment, XmlFragmentRef, XmlOut,
+    Assoc, Doc, IndexedSequence, Options, ReadTxn, StateVector, StickyIndex, Transact, UndoManager, Update, XmlElementRef, XmlFragment,
+    XmlFragmentRef, XmlOut, XmlTextRef,
     branch::Branch,
     undo::Options as UndoOptions,
     updates::{decoder::Decode, encoder::Encode},
@@ -14,14 +15,14 @@ use yrs::{
 use crate::{
     edit::{Draft, Point},
     line::{Line, build, flatten, new_id, text_with_breaks, to_node},
-    node::{ID, Mark, Node},
+    node::{ID, Mark, Node, read_text},
     rewrite::Rewriter,
     summary,
 };
 
 /// The version of `contract/memo/schema.json` of the hub that this engine knows.
 pub const SCHEMA_VERSION: u32 = 4;
-const ROOT: &str = "body";
+pub(crate) const ROOT: &str = "body";
 const LOCAL: &str = "local";
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -227,6 +228,18 @@ impl Body {
         })
     }
 
+    /// The parts of the text between its dividers. One in which nothing is written is left out, but not the first one, which stands under the title.
+    pub fn slides(&self) -> Result<Vec<Arc<Self>>, BodyError> {
+        let nodes = lock(&self.state).nodes();
+        let is_written = |node: &Node| &*node.kind != "paragraph" || !node.children.is_empty();
+        nodes
+            .split(|node| &*node.kind == "horizontalRule")
+            .enumerate()
+            .filter(|(index, slide)| *index == 0 || slide.iter().any(is_written))
+            .map(|(_, slide)| Ok(Arc::new(Self::of_nodes(slide)?)))
+            .collect()
+    }
+
     /// Everything as one update.
     pub fn encode(&self) -> Vec<u8> {
         lock(&self.state).doc.transact().encode_state_as_update_v1(&StateVector::default())
@@ -250,6 +263,64 @@ impl Body {
     /// The names of the tags in the text, each of them once.
     pub fn tags(&self) -> Vec<String> {
         summary::tags(&lock(&self.state).nodes())
+    }
+
+    /// Writes a place in the text so that it stays right while others write before it, as the web app does.
+    pub fn place(&self, point: BodyPoint) -> Option<Vec<u8>> {
+        let state = lock(&self.state);
+        let element = state.element(&point.key)?;
+        let transaction = state.doc.transact();
+        let mut at = point.at;
+        for child in element.children(&transaction) {
+            let XmlOut::Text(text) = &child else {
+                at = at.checked_sub(1)?;
+                continue;
+            };
+            let letters = letters_in(&transaction, text);
+            let length = count_units(&letters);
+            if at <= length {
+                let index = text.sticky_index(&transaction, bytes_before(&letters, at), Assoc::After)?;
+                return Some(index.encode_v1());
+            }
+            at -= length;
+        }
+        None
+    }
+
+    /// Finds such a place again. `None` where it cannot be read, or its text is not here.
+    pub fn find_place(&self, place: Vec<u8>) -> Option<BodyPoint> {
+        let index = StickyIndex::decode_v1(&place).ok()?;
+        let state = lock(&self.state);
+        let transaction = state.doc.transact();
+        let offset = index.get_offset(&transaction)?;
+        let wanted = offset.branch.id();
+        state.lines.iter().zip(&state.elements).find_map(|(line, element)| {
+            let element = element.as_ref().filter(|_| line.is_text())?;
+            let mut at = 0;
+            for (child, number) in element.children(&transaction).zip(0..) {
+                if AsRef::<Branch>::as_ref(element).id() == wanted && number == offset.index {
+                    return Some(BodyPoint { key: line.key.clone(), at });
+                }
+                let XmlOut::Text(text) = &child else {
+                    at += 1;
+                    continue;
+                };
+                let letters = letters_in(&transaction, text);
+                if AsRef::<Branch>::as_ref(text).id() == wanted {
+                    let inside = if index.is_relative() {
+                        units_before(&letters, offset.index)
+                    } else {
+                        count_units(&letters)
+                    };
+                    return Some(BodyPoint {
+                        key: line.key.clone(),
+                        at: at + inside,
+                    });
+                }
+                at += count_units(&letters);
+            }
+            None
+        })
     }
 
     /// Exchanges letters within a line. A line break among them stays within the line.
@@ -558,9 +629,35 @@ impl Body {
     }
 }
 
-fn apply(doc: &Doc, update: &[u8]) -> Result<(), BodyError> {
+pub(crate) fn apply(doc: &Doc, update: &[u8]) -> Result<(), BodyError> {
     let update = Update::decode_v1(update).map_err(|_| BodyError::Unreadable)?;
     doc.transact_mut().apply_update(update).map_err(|_| BodyError::Unreadable)
+}
+
+fn letters_in<T: ReadTxn>(transaction: &T, text: &XmlTextRef) -> String {
+    let mut nodes = Vec::new();
+    read_text(transaction, text, &mut nodes);
+    nodes.iter().map(|node| &*node.text).collect()
+}
+
+/// The documents count bytes, and everybody else units of UTF-16.
+fn count_units(letters: &str) -> u32 {
+    letters.chars().map(|letter| if letter.len_utf16() == 2 { 2 } else { 1 }).sum()
+}
+
+fn bytes_before(letters: &str, at: u32) -> u32 {
+    let mut units = 0;
+    let end = letters.char_indices().find(|(_, letter)| {
+        let is_there = units >= at;
+        units += if letter.len_utf16() == 2 { 2 } else { 1 };
+        is_there
+    });
+    u32::try_from(end.map_or(letters.len(), |(index, _)| index)).unwrap_or(u32::MAX)
+}
+
+fn units_before(letters: &str, bytes: u32) -> u32 {
+    let end = usize::try_from(bytes).unwrap_or(usize::MAX).min(letters.len());
+    count_units(letters.get(..end).unwrap_or(letters))
 }
 
 fn has_lines(kind: &str) -> bool {
