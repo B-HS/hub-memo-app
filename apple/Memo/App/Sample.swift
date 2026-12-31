@@ -2,10 +2,10 @@ import MemoCore
 import MemoKit
 import SwiftUI
 
-/// Memos that belong to nobody, for pictures and tests of the app. They are only in builds for development, behind the argument `-sample`.
+/// Memos that belong to nobody, for pictures and tests of the app. They are only in builds for development, behind the argument `-sample YES`.
 enum Sample {
     #if DEBUG
-        static let isAsked = ProcessInfo.processInfo.arguments.contains("-sample")
+        static let isAsked = UserDefaults.standard.bool(forKey: "sample")
 
         /// `-open <address>` names the first screen.
         static let route = isAsked ? UserDefaults.standard.string(forKey: "open").flatMap(MemoRoute.init(address:)) : nil

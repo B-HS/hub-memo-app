@@ -33,4 +33,4 @@
 
 ## 견본
 
-개발용 빌드에 `-sample` 을 주면 메모리에만 있는 hub 로 견본 메모를 연다. CI 는 이것으로 화면 사진을 찍는다(`apple/scripts/pictures.sh`). 배포용 빌드에는 들어가지 않는다.
+개발용 빌드에 `-sample YES` 을 주면 메모리에만 있는 hub 로 견본 메모를 연다. CI 는 이것으로 화면 사진을 찍는다(`apple/scripts/pictures.sh`). 배포용 빌드에는 들어가지 않는다.

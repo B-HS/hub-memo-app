@@ -29,7 +29,7 @@
       shouldUseLaunchSchemeArgsEnv = "NO">
       <CommandLineArguments>
          <CommandLineArgument
-            argument = "-sample"
+            argument = "-sample YES"
             isEnabled = "YES">
          </CommandLineArgument>
       </CommandLineArguments>
@@ -67,7 +67,7 @@
       </BuildableProductRunnable>
       <CommandLineArguments>
          <CommandLineArgument
-            argument = "-sample"
+            argument = "-sample YES"
             isEnabled = "NO">
          </CommandLineArgument>
       </CommandLineArguments>

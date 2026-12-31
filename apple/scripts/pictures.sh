@@ -8,9 +8,9 @@ take() {
     name=$1 theme=$2 address=$3
     shift 3
     if [ "$kind" = mac ]; then
-        "$app/Contents/MacOS/Memo" -sample -open "$address" -memo-theme "$theme" -memo-locale ko -picture "$out/$name.png" "$@" || echo "no picture: $name"
+        perl -e 'alarm 25; exec @ARGV' "$app/Contents/MacOS/Memo" -sample YES -open "$address" -memo-theme "$theme" -memo-locale ko -picture "$out/$name.png" "$@" || echo "no picture: $name"
     else
-        xcrun simctl launch --terminate-running-process booted net.gumyo.memo -sample -open "$address" -memo-theme "$theme" -memo-locale ko "$@"
+        xcrun simctl launch --terminate-running-process booted net.gumyo.memo -sample YES -open "$address" -memo-theme "$theme" -memo-locale ko "$@"
         sleep 4
         xcrun simctl io booted screenshot "$out/$name.png"
     fi

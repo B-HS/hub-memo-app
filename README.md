@@ -19,4 +19,4 @@ Xcode 26 과 Rust 가 있는 Mac 이 필요하다.
 2. `apple/scripts/core-apple.sh`
 3. `open apple/Memo.xcodeproj`
 
-`core/` 를 고쳤으면 2번을 다시 실행한다. 실행 인자 `-sample` 을 켜면 로그인하지 않고 견본 메모로 열린다.
+`core/` 를 고쳤으면 2번을 다시 실행한다. 실행 인자 `-sample YES` 을 켜면 로그인하지 않고 견본 메모로 열린다.
