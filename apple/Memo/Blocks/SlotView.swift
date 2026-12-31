@@ -33,6 +33,7 @@ struct BlockView: View {
         case "breadcrumb": BreadcrumbBlock(model: model)
         case "childPage", "pageLink": PageBlock(model: model)
         case "bookmark": BookmarkBlock(model: model)
+        case "syncedBlock": SyncedBlock(model: model)
         default: PlainCard(model: model)
         }
     }

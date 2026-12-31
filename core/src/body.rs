@@ -183,20 +183,24 @@ impl Body {
         let state = lock(&self.state);
         let element = state.element(&key)?;
         let part = find_part(&state.doc.transact(), element, &id)?;
-        let root: &XmlFragmentRef = part.as_ref();
-        let mut part = State {
-            doc: state.doc.clone(),
-            root: root.clone(),
-            lines: Vec::new(),
-            elements: Vec::new(),
-            undo: Arc::clone(&state.undo),
-            updates: Arc::clone(&state.updates),
-            is_step_open: Arc::clone(&state.is_step_open),
-            changes: Arc::clone(&state.changes),
-            seen: 0,
-        };
-        part.read();
-        Some(Arc::new(Self { state: Mutex::new(part) }))
+        Some(Arc::new(Self {
+            state: Mutex::new(state.of_part(&part)),
+        }))
+    }
+
+    /// Whether the document has the block, wherever it stands, that copies show elsewhere.
+    pub fn has_shared(&self, id: String) -> bool {
+        let state = lock(&self.state);
+        state.find_shared(&id).is_some()
+    }
+
+    /// The lines of the block that copies show elsewhere.
+    pub fn open_shared(&self, id: String) -> Option<Arc<Self>> {
+        let state = lock(&self.state);
+        let part = state.find_shared(&id)?;
+        Some(Arc::new(Self {
+            state: Mutex::new(state.of_part(&part)),
+        }))
     }
 
     /// Finds out what has changed through another part of the document.
@@ -559,6 +563,37 @@ fn find_part<T: ReadTxn>(transaction: &T, element: &XmlElementRef, id: &str) -> 
 }
 
 impl State {
+    fn find_shared(&self, id: &str) -> Option<XmlElementRef> {
+        let transaction = self.doc.transact();
+        let root = transaction.get_xml_fragment(ROOT)?;
+        root.successors(&transaction).find_map(|child| match child {
+            XmlOut::Element(child) => {
+                let node = Node::read_shallow(&transaction, &child);
+                let is_found = node.kind.as_ref() == "syncedBlock" && node.id() == Some(id) && node.string("sourceBlockId").is_none();
+                is_found.then_some(child)
+            }
+            _ => None,
+        })
+    }
+
+    /// The lines of an element of the same document.
+    fn of_part(&self, part: &XmlElementRef) -> Self {
+        let root: &XmlFragmentRef = part.as_ref();
+        let mut part = Self {
+            doc: self.doc.clone(),
+            root: root.clone(),
+            lines: Vec::new(),
+            elements: Vec::new(),
+            undo: Arc::clone(&self.undo),
+            updates: Arc::clone(&self.updates),
+            is_step_open: Arc::clone(&self.is_step_open),
+            changes: Arc::clone(&self.changes),
+            seen: 0,
+        };
+        part.read();
+        part
+    }
+
     fn element(&self, key: &str) -> Option<&XmlElementRef> {
         let index = self.lines.iter().position(|line| line.key == key)?;
         self.elements[index].as_ref()

@@ -259,3 +259,20 @@ fn copied_blocks_are_pasted() {
     assert_eq!(shown(&body), ["a", "b", "z"]);
     assert_eq!(body.lines()[0].kind, "heading");
 }
+
+#[test]
+fn a_shared_block_is_found_wherever_it_stands() {
+    let body = Body::open(Vec::new()).unwrap();
+    let text = |text: &str| json!([{ "type": "paragraph", "content": [{ "type": "text", "text": text }] }]);
+    let shared = json!({ "type": "syncedBlock", "attrs": { "id": "one" }, "content": text("shared") });
+    let copy = json!({ "type": "syncedBlock", "attrs": { "id": "two", "sourcePageId": "page", "sourceBlockId": "one" } });
+    let columns = json!({ "type": "columnList", "content": [
+        { "type": "column", "content": [copy] },
+        { "type": "column", "content": [shared] },
+    ] });
+    body.insert_block(body.lines()[0].key.clone(), columns.to_string()).unwrap();
+    assert!(body.has_shared("one".to_owned()));
+    assert!(!body.has_shared("two".to_owned()));
+    let lines = body.open_shared("one".to_owned()).unwrap().lines();
+    assert_eq!(lines[0].runs[0].text, "shared");
+}

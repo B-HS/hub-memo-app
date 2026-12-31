@@ -66,6 +66,8 @@ protocol EditorView: AnyObject {
     @ObservationIgnored private weak var activeEditor: BodyEditor?
     private var activeCount = 0
     private var isOpenToEdits = true
+    /// The text belongs to a memo that may not be changed.
+    var isClosedToEdits = false
     /// Counts the changes of the text, for what reads all of it.
     private(set) var changeCount = 0
     /// What was pressed between the letters, and where a link leads that was.
@@ -144,7 +146,7 @@ protocol EditorView: AnyObject {
     }
 
     var isEditable: Bool {
-        get { part == nil ? isOpenToEdits : root.isEditable }
+        get { part == nil ? isOpenToEdits : !isClosedToEdits && root.isEditable }
         set { isOpenToEdits = newValue }
     }
 

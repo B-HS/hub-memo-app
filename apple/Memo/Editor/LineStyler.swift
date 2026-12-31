@@ -88,9 +88,6 @@ struct LineStyler {
             case "details":
                 if isFirst { (look.marker, look.markerKey) = (.fold(isOpen: states.openDetails.contains(container.key)), container.key) }
                 left += 18
-            case "syncedBlock":
-                opened.append((.synced, left, right, .clear, 0, isFirst, isLast))
-                left += 13
             case _ where container.list != nil:
                 left += Self.listIndent
                 if container.key == line.key { (look.marker, look.markerKey) = (marker(of: container), container.key) }

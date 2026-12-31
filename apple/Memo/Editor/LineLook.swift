@@ -6,7 +6,7 @@ import SwiftUI
 nonisolated final class LineLook: NSObject {
     /// Something around several lines, such as a quote. Each line draws its part.
     struct Box {
-        enum Kind { case quote, callout, code, paint, synced }
+        enum Kind { case quote, callout, code, paint }
 
         let kind: Kind
         let left: Double

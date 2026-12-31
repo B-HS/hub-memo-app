@@ -84,7 +84,6 @@ nonisolated final class LineFragment: NSTextLayoutFragment {
         fill(box.fill, frame)
         switch box.kind {
         case .paint: break
-        case .synced: fill(.border, CGRect(x: frame.minX, y: top, width: 1, height: frame.height))
         case .quote, .callout, .code:
             fill(.border, CGRect(x: frame.minX, y: top, width: box.kind == .quote ? 4 : 1, height: frame.height))
             fill(.border, CGRect(x: frame.maxX - 1, y: top, width: 1, height: frame.height))

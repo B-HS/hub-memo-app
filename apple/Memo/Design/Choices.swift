@@ -27,7 +27,7 @@ struct OptionBox<Value: Hashable>: View {
                 Icon(.chevronDown, size: 14).foregroundStyle(.mutedInk)
             }
             .padding(.horizontal, 10)
-            .frame(width: width, height: 32)
+            .frame(width: width.map { CGFloat($0) }, height: 32)
             .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(.field) }
             .contentShape(.rect)
         }

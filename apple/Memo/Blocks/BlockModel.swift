@@ -5,7 +5,7 @@ import SwiftUI
 /// A block that has a view of its own, for that view.
 @Observable final class BlockModel: Identifiable {
     /// Blocks that have others in several places.
-    private static let withParts: Set = ["table", "columnList", "tabList"]
+    private static let withParts: Set = ["table", "columnList", "tabList", "syncedBlock"]
 
     let key: String
     @ObservationIgnored private(set) weak var editor: BodyEditor?
@@ -34,7 +34,9 @@ import SwiftUI
     }
 
     var isEditable: Bool { editor?.isEditable ?? false }
-    var isWriting: Bool { editors.values.contains { $0.isWriting } }
+    /// The editor of the text that a synced block shows from elsewhere.
+    @ObservationIgnored weak var source: BodyEditor?
+    var isWriting: Bool { editors.values.contains { $0.isWriting } || source?.isWriting == true }
     private var line: BodyLine? { editor?.text.lines.first { $0.key == key } }
 
     /// Reads the block again. Only what is different is written, so that the view stays as it is while a cell gets its letters.
