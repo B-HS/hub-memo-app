@@ -34,7 +34,7 @@ apple/scripts/local.sh mac -sample YES
 | 내 메모로 iPhone 시뮬레이터 | `apple/scripts/local.sh phone` |
 | 화면 없는 부분의 시험(1분쯤) | `apple/scripts/local.sh kit` |
 | 앱 안의 시험 | `apple/scripts/local.sh test`, 시뮬레이터는 `test-phone` |
-| 화면 사진 찍기 | `apple/scripts/local.sh pictures`, 일부만은 이름으로 `pictures 'mac-(light\|rail)$'`. `build/pictures`에 생긴다 |
+| 화면 사진 찍기 | `apple/scripts/local.sh pictures`, 일부만은 이름으로 `pictures mac-rail`. `build/pictures`에 생긴다 |
 | 마지막 빌드의 오류만 다시 보기 | `apple/scripts/local.sh errors` |
 | Xcode로 하기 | `open apple/Memo.xcodeproj`, 스킴 `Memo`. 견본은 Scheme > Run > Arguments에서 `-sample YES`를 켠다 |
 

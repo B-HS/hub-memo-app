@@ -17,6 +17,7 @@ struct InsertHost: View {
         @State private var media: [PhotosPickerItem] = []
     #endif
     @FileCommands private var files
+    @RecordTools private var records
     @Commands private var commands
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
@@ -40,6 +41,9 @@ struct InsertHost: View {
                         isPickingMedia = true
                     #endif
                 case .file: pick([.item])
+                case .recording, .meeting:
+                    let target = editor.active
+                    Task { await records.insert(into: target, isMeeting: kind == .meeting) }
                 default: open = kind
                 }
             }
@@ -79,7 +83,7 @@ struct InsertHost: View {
                     }
                 case .database: EmbedDialog(pageId: page.id) { editor.insertBlocks([$0]) }
                 case .button: AutomationDialog(automation: nil, pageId: page.id, source: nil, sources: store.sources) { editor.active.insertButton($0) }.withPeople(of: page)
-                case .childPage, .image, .file: EmptyView()
+                case .childPage, .image, .file, .recording, .meeting: EmptyView()
                 }
             }
             .dialog(item: $moved) { names in

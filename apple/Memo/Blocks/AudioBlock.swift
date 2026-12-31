@@ -1,4 +1,5 @@
 import AVFoundation
+import MemoCore
 import MemoKit
 import SwiftUI
 
@@ -32,7 +33,8 @@ import SwiftUI
         guard !isPlaying else { return pause() }
         if duration > 0, time >= duration - 0.1 { player.seek(to: .zero) }
         #if os(iOS)
-            try? AVAudioSession.sharedInstance().setCategory(.playback)
+            // A recording that goes on would lose its microphone.
+            if AVAudioSession.sharedInstance().category != .playAndRecord { try? AVAudioSession.sharedInstance().setCategory(.playback) }
         #endif
         player.play()
         isPlaying = true
@@ -54,96 +56,114 @@ import SwiftUI
     }
 }
 
-nonisolated enum SoundTime {
-    /// `1:05`, and `1:02:05` from an hour on.
-    static func format(_ seconds: Double) -> String {
-        let total = Int(max(0, seconds))
-        let rest = "\(total % 60 < 10 ? "0" : "")\(total % 60)"
-        guard total >= 3600 else { return "\(total / 60):\(rest)" }
-        let minutes = total / 60 % 60
-        return "\(total / 3600):\(minutes < 10 ? "0" : "")\(minutes):\(rest)"
-    }
-}
-
 /// A sound in the text with its player and what was heard in it.
 struct AudioBlock: View {
     let model: BlockModel
     @State private var player: SoundPlayer?
     @State private var isRenaming = false
     @State private var isReading = false
+    /// The minutes of a meeting are offered once.
+    @State private var isMeetingOver = false
     @FileCommands private var actions
+    @RecordTools private var records
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(\.words) private var words
 
     var body: some View {
-        if let fileId = model.attributes["fileId"].string { WithFile(fileId) { file in card(fileId, file) }.id(fileId) }
+        if let fileId = model.attributes["fileId"].string {
+            // A new recording has no file yet.
+            if let recording = own(fileId), !recording.place.goesOn { card(fileId, nil) } else { WithFile(fileId) { file in card(fileId, file) }.id(fileId) }
+        }
     }
 
-    private func name(_ file: OpenFile) -> String {
-        [model.attributes["caption"].string ?? "", file.info?.name ?? ""].first { !$0.isEmpty } ?? words("blockCard.audio")
+    private func own(_ fileId: String) -> Recording? {
+        guard let recording = session.recorder.recording, recording.place.blockFileId == fileId else { return nil }
+        return recording
+    }
+
+    private func name(_ file: OpenFile?) -> String {
+        [model.attributes["caption"].string ?? "", file?.info?.name ?? ""].first { !$0.isEmpty } ?? words("blockCard.audio")
     }
 
     private var isLocked: Bool { model.editor.flatMap { store.pages[$0.body.pageId] }?.isLocked ?? false }
 
-    private func card(_ fileId: String, _ file: OpenFile) -> some View {
+    private func card(_ fileId: String, _ file: OpenFile?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Icon(.mic, size: 14).foregroundStyle(.mutedInk)
                 Text(verbatim: name(file)).text(.xs, lineHeight: 20).foregroundStyle(.ink).lineLimit(1)
                 Spacer(minLength: 0)
-                FileMenu(words("fileMenu", ["name": .text(name(file))]), actions: menu(fileId, file))
+                if let recording = own(fileId) { RecordedTime(recording: recording).padding(.trailing, 12) } else {
+                    FileMenu(words("fileMenu", ["name": .text(name(file))]), actions: menu(fileId, file))
+                }
             }
             .padding(.leading, 12)
             .frame(height: 32)
-            if let player {
-                Hairline()
-                SoundControls(player: player, name: name(file))
-            }
-            if file.status != .loading, file.status != .ready {
-                Hairline()
-                FileNote(file: file).padding(.horizontal, 12).padding(.vertical, 6)
-            }
-            if file.isShown, !isLocked {
-                Hairline()
-                Button { isReading.toggle() } label: {
-                    Hovering { isHovered in
-                        HStack(spacing: 6) {
-                            Icon(.captions, size: 14)
-                            Text(verbatim: words("transcript")).text(.xxs)
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(.mutedInk)
-                        .padding(.horizontal, 12)
-                        .frame(height: 32)
-                        .background(isHovered ? Tone.muted : .clear)
-                        .contentShape(.rect)
-                    }
+            if let file {
+                if let player {
+                    Hairline()
+                    SoundControls(player: player, name: name(file))
                 }
-                .buttonStyle(.plain)
-                if isReading { TranscriptView(fileId: fileId, model: model) { player?.play(from: $0) } }
+                if file.status != .loading, file.status != .ready {
+                    Hairline()
+                    FileNote(file: file).padding(.horizontal, 12).padding(.vertical, 6)
+                }
+                if file.isShown, !isLocked { transcript(fileId, file) }
             }
         }
         .background(.card)
         .overlay { Rectangle().strokeBorder(.border) }
         .frame(maxWidth: 448, alignment: .leading)
         .padding(.vertical, 2)
-        .onChange(of: file.url, initial: true) { _, url in
-            player = url.map { SoundPlayer(session.hub.asset($0), duration: file.info?.durationMs.map { Double($0) / 1000 }) }
+        .onChange(of: file?.url, initial: true) { _, url in
+            player = url.map { SoundPlayer(session.hub.asset($0), duration: file?.info?.durationMs.map { Double($0) / 1000 }) }
+        }
+        .onAppear {
+            guard session.recorder.finishedMeetingId == fileId else { return }
+            session.recorder.finishedMeetingId = nil
+            (isReading, isMeetingOver) = (true, true)
         }
         .onDisappear { player?.pause() }
         .dialog(isPresented: $isRenaming) {
             PromptDialog(title: words("rename"), label: words("fileName"), text: name(file), confirmLabel: words("renameSubmit"), maxLength: 255) { next in
                 model.set(["caption": .string(next)])
-                if file.status == .ready, !isLocked { actions.rename(fileId, next) }
+                if file?.status == .ready, !isLocked { actions.rename(fileId, next) }
             }
         }
     }
 
-    private func menu(_ fileId: String, _ file: OpenFile) -> [MenuAction] {
+    @ViewBuilder private func transcript(_ fileId: String, _ file: OpenFile) -> some View {
+        Hairline()
+        Button { isReading.toggle() } label: {
+            Hovering { isHovered in
+                HStack(spacing: 6) {
+                    Icon(.captions, size: 14)
+                    Text(verbatim: words("transcript")).text(.xxs)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(.mutedInk)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(isHovered ? Tone.muted : .clear)
+                .contentShape(.rect)
+            }
+        }
+        .buttonStyle(.plain)
+        if isReading { TranscriptView(fileId: fileId, name: name(file), model: model, asksForMinutes: $isMeetingOver) { player?.play(from: $0) } }
+    }
+
+    private func menu(_ fileId: String, _ file: OpenFile?) -> [MenuAction] {
         var menu: [MenuAction] = []
+        if model.isEditable, session.recorder.recording == nil, let file, file.isShown, file.status != .refused, let pageId = model.editor?.body.pageId {
+            menu.append(
+                MenuAction("record", words("recordGoOn"), .plus) {
+                    player?.pause()
+                    Task { _ = await records.start(RecordingPlace(pageId: pageId, blockFileId: fileId, name: name(file), goesOn: true)) }
+                })
+        }
         if model.isEditable { menu.append(MenuAction("rename", words("rename"), .pencilLine) { isRenaming = true }) }
-        if file.isShown {
+        if let file, file.isShown {
             menu.append(MenuAction("download", words("fileDownload"), .download) { actions.download(fileId, file.info?.name ?? name(file)) })
         }
         if model.isEditable { menu.append(MenuAction("remove", words("remove"), .trash2, isDestructive: true) { model.remove() }) }
@@ -190,12 +210,21 @@ private struct SoundControls: View {
 
 /// What was heard in a sound. A press on a line plays the sound from there.
 private struct TranscriptView: View {
+    private enum Asked: Identifiable {
+        case summary, minutes
+        var id: Self { self }
+    }
+
     let fileId: String
+    let name: String
     let model: BlockModel
+    @Binding var asksForMinutes: Bool
     let onSeek: (Double) -> Void
+    @State private var asked: Asked?
     @State private var parts: [SpokenPart]?
     @State private var hasFailed = false
     @Environment(MemoSession.self) private var session
+    @Environment(MemoStore.self) private var store
     @Environment(Toasts.self) private var toasts
     @Environment(\.words) private var words
 
@@ -218,6 +247,8 @@ private struct TranscriptView: View {
                                 model.editor?.insertBelow(
                                     model.key, parts.map { ["type": "paragraph", "content": [["type": "text", "text": .string($0.text)]]] })
                             }
+                            BoxButton(words("soundSummarize"), icon: .sparkles, look: .ghost, size: .xs) { asked = .summary }
+                            BoxButton(words("meeting"), icon: .users, look: .ghost, size: .xs) { asked = .minutes }
                         }
                     }
                     .padding(4)
@@ -232,12 +263,33 @@ private struct TranscriptView: View {
                 RowSkeleton(count: 3)
             }
         }
-        .task { await load() }
+        .task(id: session.recorder.heardCount) { await load() }
+        .dialog(item: $asked) { kind in
+            if let parts, let editor = model.editor {
+                let writer = store.markdownWriter(words)
+                let question = kind == .summary ? SoundQuestion.summary : .minutes(notes: WritingTarget.whole(editor.root, writer))
+                AIAnswerDialog(
+                    title: words(kind == .summary ? "soundSummary" : "meeting"), description: words(kind == .summary ? "soundSummaryDescription" : "minutesDescription"),
+                    messages: question.messages(about: parts, name: name)
+                ) { text in
+                    [AIAnswerAction(id: "insert", label: words("soundSummaryInsert")) { insert(text) }]
+                }
+            }
+        }
     }
 
+    /// What is still on its way to the hub is read here.
     private func load() async {
         hasFailed = false
-        do { parts = try await session.hub.readTranscript(fileId) } catch { hasFailed = true }
+        do { parts = if let kept = session.recorder.unsent.all[fileId] { kept } else { try await session.hub.readTranscript(fileId) } } catch { hasFailed = true }
+        guard asksForMinutes, parts?.isEmpty == false else { return }
+        asksForMinutes = false
+        asked = .minutes
+    }
+
+    private func insert(_ answer: String) {
+        guard let blocks = readMarkdown(text: answer).flatMap({ JSON(stored: $0).array }) else { return }
+        model.editor?.insertBelow(model.key, blocks)
     }
 
     private func lines(_ parts: [SpokenPart]) -> some View {

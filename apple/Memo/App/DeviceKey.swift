@@ -20,6 +20,8 @@ enum DeviceKey {
     static let opensWithBody = "memo-lock-biometry"
     static let device = "memo-device-id"
     static let refusesAlerts = "memo-alerts-off"
+    /// The user knows that Apple hears what is said, where the device cannot write it down by itself.
+    static let agreesToListening = "memo-listening"
     /// Up to when Spotlight knows the memos.
     static let indexedUntil = "memo-indexed-until"
     static let exchangeRates = "memo-exchange-rates"

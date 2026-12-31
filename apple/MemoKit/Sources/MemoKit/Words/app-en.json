@@ -52,5 +52,12 @@
         "title": "Add to notes",
         "save": "Save",
         "waits": "Kept on this device. It goes into your notes when you open the app."
+    },
+    "record": {
+        "refused": "The microphone is blocked. Allow it for this app in the system settings.",
+        "kept": "The recording could not be put into the memo. Add the saved file to the memo yourself.",
+        "listenRefused": "Speech recognition is blocked. Allow it for this app in the system settings.",
+        "listen": "This device cannot write down this language by itself, so the sound goes to Apple. Tell the people around you as well. Nothing is sent when you only record.",
+        "meetingListen": "Minutes need what is said as text. This device cannot write down this language by itself, so the sound goes to Apple. Tell the people around you as well. Without it, only the sound is recorded."
     }
 }

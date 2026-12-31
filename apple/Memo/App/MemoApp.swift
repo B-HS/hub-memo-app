@@ -38,6 +38,17 @@ final class AppDelegate: NSObject {
     extension AppDelegate: NSApplicationDelegate {
         func applicationDidFinishLaunching(_ notification: Notification) { listen() }
         func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+        /// A recording goes into its memo first.
+        func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+            guard case .signedIn(let session)? = AppModel.current?.phase, session.recorder.recording != nil else { return .terminateNow }
+            Task {
+                await session.recorder.finish()
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        }
+
         func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) { take(deviceToken) }
         func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) { Task { await AppModel.current?.hearSilentNews() } }
     }
