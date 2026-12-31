@@ -29,7 +29,10 @@ public struct MemoProperty: RawObject, Identifiable {
     public var id: String { raw["id"].string ?? "" }
     public var name: String { raw["name"].string ?? "" }
     public var type: PropertyType? { raw["type"].string.flatMap(PropertyType.init) }
+    public var description: String? { raw["description"].string }
     public var config: JSON { raw["config"] }
+    /// Only the app sets this, for a property that it shows as the type of what it comes to. Nobody writes into it.
+    public var madeBy: PropertyType? { raw["madeBy"].string.flatMap(PropertyType.init) }
     public var position: String { raw["position"].string ?? "" }
     /// The relation of another source that this one shows from the other side.
     public var mirrorOf: String? { raw["mirrorOf"].string }

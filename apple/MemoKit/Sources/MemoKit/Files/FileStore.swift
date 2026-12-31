@@ -162,6 +162,19 @@ struct FileDelays: Sendable {
         return added
     }
 
+    /// Waits until the hub has a file. Returns `false` when it does not take it.
+    public func waitForArrival(_ id: String) async -> Bool {
+        let file = open(id)
+        while !Task.isCancelled {
+            switch file.status {
+            case .ready: return true
+            case .refused, .gone: return false
+            default: try? await Task.sleep(for: .milliseconds(300))
+            }
+        }
+        return false
+    }
+
     /// The content itself, for a download or to go on with a drawing.
     public func readContent(_ id: String) async throws -> URL {
         if let stored = try await database.readFile(id) { return stored.url }
