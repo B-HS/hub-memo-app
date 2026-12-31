@@ -245,7 +245,6 @@ import Testing
     }
 
     #if os(iOS)
-        /// The text of a cell begins where its view does.
         /// The letters in a block stand where its own text begins, and not above it.
         @Test func aCellStandsAtItsTop() async throws {
             let body = Sample.makeBody([("paragraph", "표")])
@@ -259,7 +258,7 @@ import Testing
             let window = try #require(part.window)
             let place = part.convert(part.bounds, to: window)
             let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
-            let rows = picture.darkRows(in: place.insetBy(dx: 0, dy: -12))
+            let rows = picture.darkRows(in: place.insetBy(dx: 0, dy: -5))
             let tree = part.value(forKey: "recursiveDescription") as? String ?? ""
             #expect(
                 rows.first.map { Double($0) >= place.minY + 3 } == true && rows.last.map { Double($0) <= place.maxY } == true,

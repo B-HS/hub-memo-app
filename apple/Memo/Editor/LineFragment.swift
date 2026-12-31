@@ -45,7 +45,24 @@ nonisolated final class LineFragment: NSTextLayoutFragment {
             if let placeholder = look.placeholder { draw(placeholder, 14, .sans, .mutedInk, x: place.origin + look.left, place, alignsEnd: false) }
         }
         super.draw(at: point, in: context)
+        #if os(macOS)
+            inContext(context) { drawLabels(at: point) }
+        #endif
     }
+
+    #if os(macOS)
+        /// The text system of the Mac keeps the room for what stands between the letters, but does not draw it.
+        private func drawLabels(at point: CGPoint) {
+            for line in textLineFragments {
+                line.attributedString.enumerateAttribute(.attachment, in: line.characterRange) { value, range, _ in
+                    guard let label = value as? InlineLabel else { return }
+                    let (corner, room) = (line.typographicBounds.origin, label.room)
+                    let left = point.x + corner.x + line.locationForCharacter(at: range.location).x
+                    label.draw(in: CGRect(x: left, y: point.y + corner.y + line.glyphOrigin.y - room.maxY, width: room.width, height: room.height))
+                }
+            }
+        }
+    #endif
 
     private struct Place {
         let look: LineLook
