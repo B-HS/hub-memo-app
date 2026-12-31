@@ -7,6 +7,10 @@ struct BodyPane: View {
     let pageId: String?
     /// Whether it stands beside or over the screen that is open.
     var isBeside = false
+    /// The way back to the database of a row that was opened from it.
+    var databaseRoute: MemoRoute?
+    /// Closes what stands beside a database.
+    var onClose: (() -> Void)?
     @State private var memoBody: MemoBody?
     @State private var editor: BodyEditor?
     @State private var isFinding = Sample.words != nil
@@ -59,7 +63,11 @@ struct BodyPane: View {
     }
 
     @ViewBuilder private var lead: some View {
-        if !width.hasList, !isBeside { BarIconButton(words("backToList"), .chevronLeft, line: .trailing) { navigator.goUp(to: .list(view)) } }
+        if let databaseRoute, !isBeside {
+            BarIconButton(words("database.back"), .chevronLeft, line: .trailing) { navigator.goUp(to: databaseRoute) }
+        } else if !width.hasList, !isBeside {
+            BarIconButton(words("backToList"), .chevronLeft, line: .trailing) { navigator.goUp(to: .list(view)) }
+        }
     }
 
     private var nothing: some View {
@@ -146,7 +154,7 @@ struct BodyPane: View {
                         + actions(page))
             }
             .box(isPresented: $isLookOpen, alignsEnd: true) { PageLookForm(pageId: page.id, isEditable: page.isEditable && !page.isReadOnly) }
-            if isBeside { BarIconButton(words("close"), .x) { navigator.peek = nil } }
+            if isBeside { BarIconButton(words("close"), .x) { if let onClose { onClose() } else { navigator.peek = nil } } }
         }
     }
 
@@ -210,14 +218,16 @@ struct BodyPane: View {
     }
 
     @ViewBuilder private func content(_ page: MemoPage, canEdit: Bool) -> some View {
+        let properties = properties(page, canEdit: canEdit)
         let layout = PageLayout(
-            isWide: page.style?.isWide ?? false, isNarrow: width == .phone, paper: page.style?.paper ?? .none, scale: session.looks.scale(of: page))
+            isWide: page.style?.isWide ?? false, hasSide: properties != nil && !isBeside && source(of: page)?.rowLayout.place == .side, isNarrow: width == .phone, paper: page.style?.paper ?? .none, scale: session.looks.scale(of: page))
         Group {
             if let editor {
                 PageText(
                     editor: editor, layout: layout, shortcuts: store.settings.shortcuts, label: words("bodyLabel"),
                     parts: PageParts(
                         cover: page.cover.flatMap { $0.isShown ? AnyView(CoverView(cover: $0)) : nil }, head: AnyView(head(page, canEdit: canEdit)),
+                        side: properties,
                         foot: page.trashedAt == nil && page.seq > 0 ? AnyView(PageBacklinks(pageId: page.id).id(page.id)) : nil)
                 )
                 .overlay { if store.settings.showsContents { PageContents(editor: editor) } }
@@ -237,6 +247,7 @@ struct BodyPane: View {
         ThinScroll {
             VStack(alignment: .leading, spacing: 16) {
                 head(page, canEdit: canEdit)
+                properties(page, canEdit: canEdit)
                 missing(page)
             }
             .padding(.vertical, layout.top)
@@ -259,7 +270,32 @@ struct BodyPane: View {
         }
     }
 
-    @ViewBuilder private func head(_ page: MemoPage, canEdit: Bool) -> some View {
+    // MARK: - Head
+
+    private func source(of page: MemoPage) -> MemoSource? { page.sourceId.flatMap { store.sources[$0] } }
+
+    /// Whether nobody changes how the database of a row is made.
+    private func isStructureLocked(_ source: MemoSource, canEdit: Bool) -> Bool {
+        guard canEdit, let database = store.pages[source.databaseId] else { return true }
+        return database.isReadOnly || !database.isEditable
+    }
+
+    private func properties(_ page: MemoPage, canEdit: Bool) -> AnyView? {
+        source(of: page).map { source in
+            AnyView(RowProperties(page: page, source: source, isEditable: canEdit, isLocked: isStructureLocked(source, canEdit: canEdit)).id(page.id))
+        }
+    }
+
+    private func head(_ page: MemoPage, canEdit: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            title(page, canEdit: canEdit)
+            if let source = source(of: page) {
+                PinnedProperties(page: page, source: source, isEditable: canEdit, isLocked: isStructureLocked(source, canEdit: canEdit))
+            }
+        }
+    }
+
+    private func title(_ page: MemoPage, canEdit: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if let icon = page.icon {
                 Button { navigator.dialog = .pageIcon(page) } label: {

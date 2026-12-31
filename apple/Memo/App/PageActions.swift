@@ -154,7 +154,8 @@ extension MemoCommands {
         actions += [favoriteAction(folder), keepAction(folder)]
         guard !folder.isNotesFolder else { return actions }
         let canLeave = store.pages.canLeavePlace(folder)
-        return actions + renameActions(folder) + (canLeave ? [moveAction(folder)] : []) + orderActions(folder) + copyActions(folder)
+        let convert = MenuAction("convert", words("database.convert"), .database) { navigator.dialog = .convertFolder(folder) }
+        return actions + renameActions(folder) + (folder.isOwn ? [convert] : []) + (canLeave ? [moveAction(folder)] : []) + orderActions(folder) + copyActions(folder)
             + (canLeave ? [archiveAction(folder)] : []) + idActions(folder) + goingActions(folder)
     }
 

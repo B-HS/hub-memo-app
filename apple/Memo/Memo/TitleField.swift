@@ -9,6 +9,8 @@ struct TitleField: View {
     let title: String
     let isNew: Bool
     let isNarrow: Bool
+    /// What stands there while there is no title.
+    var prompt: String?
     let onSave: (String) -> Void
     /// Goes on to the text.
     let onEnter: () -> Void
@@ -19,7 +21,7 @@ struct TitleField: View {
 
     var body: some View {
         TextField(
-            "", text: Binding(get: { draft ?? title }, set: { write($0) }), prompt: Text(verbatim: words("nameless")).foregroundStyle(.mutedInk), axis: .vertical
+            "", text: Binding(get: { draft ?? title }, set: { write($0) }), prompt: Text(verbatim: prompt ?? words("nameless")).foregroundStyle(.mutedInk), axis: .vertical
         )
         .textFieldStyle(.plain)
         .text(isNarrow ? .xl : .xxl, .semibold)

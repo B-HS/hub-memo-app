@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What has to be chosen or made before it can stand in the text.
 enum InsertKind: String, CaseIterable, Identifiable {
-    case childPage, image, file, drawing, articleQuote, bookmark
+    case childPage, image, file, drawing, database, articleQuote, bookmark
 
     var id: String { rawValue }
 
@@ -13,6 +13,7 @@ enum InsertKind: String, CaseIterable, Identifiable {
         case .image: .image
         case .file: .paperclip
         case .drawing: .pencil
+        case .database: .database
         case .articleQuote: .bookmark
         case .bookmark: .link2
         }
@@ -24,6 +25,7 @@ enum InsertKind: String, CaseIterable, Identifiable {
         case .image: ["사진", "그림", "영상", "image", "photo", "picture", "video", "写真", "動画"]
         case .file: ["파일", "첨부", "file", "attachment", "pdf", "ファイル"]
         case .drawing: ["그리기", "손그림", "drawing", "sketch", "手書き"]
+        case .database: ["데이터베이스", "database", "linkedview", "データベース"]
         case .articleQuote:
             [
                 "내북마크", "북마크인용", "인용", "기사", "trend", "mybookmarks", "quotebookmark", "article", "マイブックマーク", "ブックマークから引用", "記事",
@@ -33,7 +35,7 @@ enum InsertKind: String, CaseIterable, Identifiable {
     }
 
     /// These belong to the memo itself, and not to a part of it that other memos show.
-    var isOfWholeMemo: Bool { self == .childPage }
+    var isOfWholeMemo: Bool { self == .childPage || self == .database }
 }
 
 /// A block that the user can choose by its name.

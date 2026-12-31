@@ -9,6 +9,7 @@ struct StartPane: View {
     @State private var isRecentWhole = false
     @State private var isWide = false
     @Commands private var commands
+    @Texts private var texts
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -34,6 +35,7 @@ struct StartPane: View {
                     }
                     .overlay(alignment: .trailing) { if isWide { Hairline(isVertical: true) } }
                     VStack(spacing: 0) {
+                        tasks
                         toCheck
                         templates
                     }
@@ -62,6 +64,25 @@ struct StartPane: View {
         SectionBar(words("favorites"), count: pages.isEmpty ? nil : pages.count)
         if pages.isEmpty { empty("home.favoritesEmpty") }
         ForEach(pages) { page in row(page) { Icon(.starFilled, size: 14).foregroundStyle(.mutedInk) } }
+    }
+
+    @ViewBuilder private var tasks: some View {
+        let today = Day.today
+        let tasks = store.pages.tasks(in: store.sources, userId: store.userId).grouped(today: today).flatMap(\.tasks)
+        SectionBar(words("home.tasks"), count: tasks.isEmpty ? nil : tasks.count)
+        if tasks.isEmpty { empty("home.tasksEmpty") }
+        ForEach(tasks.prefix(Self.shownRows)) { task in
+            ListLine(
+                words.name(of: task.page), description: texts.name(of: task.source), background: .card,
+                action: { navigator.open(.page(PagePlace(pageId: task.id, view: .tasks))) }
+            ) {
+                PageIconView(icon: task.page.icon, fallback: .fileText, size: 16).foregroundStyle(.mutedInk)
+            } trailing: {
+                if let day = task.day {
+                    Text(verbatim: words.shortDay(day)).text(.xxs).monospacedDigit().foregroundStyle(day < today ? Tone.destructive : .mutedInk).fixedSize()
+                }
+            }
+        }
     }
 
     @ViewBuilder private var toCheck: some View {

@@ -83,7 +83,10 @@
         private let editor: BodyEditor
         private let head = NSHostingView(rootView: AnyView(EmptyView()))
         private let foot = NSHostingView(rootView: AnyView(EmptyView()))
+        private let side = NSHostingView(rootView: AnyView(EmptyView()))
         private var parts = PageParts()
+        private var coverHeight = 0.0
+        private var sideHeight = 0.0
         private var headHeight = 0.0
         private var footHeight = 0.0
         private let handle: BlockHandleState
@@ -100,6 +103,7 @@
             addSubview(head)
             addSubview(text)
             addSubview(foot)
+            addSubview(side)
             addSubview(handleView)
             addSubview(dropLine)
             handleView.isHidden = true
@@ -181,11 +185,22 @@
 
         func setParts(_ parts: PageParts) {
             self.parts = parts
-            head.rootView = parts.top(layoutRules, inner: inner) { [weak self] height in
+            head.rootView = parts.top(layoutRules, width: clipSize.width) { [weak self] height in
+                guard let self, coverHeight != height else { return }
+                coverHeight = height
+                arrange()
+            } onHeight: { [weak self] height in
                 guard let self, headHeight != height else { return }
                 headHeight = height
                 arrange()
             }
+            hasSide = parts.side != nil && layoutRules.showsSide(in: clipSize.width)
+            side.isHidden = !hasSide
+            side.rootView = hasSide ? parts.beside { [weak self] height in
+                guard let self, sideHeight != height else { return }
+                sideHeight = height
+                arrange()
+            } : AnyView(EmptyView())
             foot.isHidden = parts.foot == nil
             foot.rootView = parts.bottom(inner: inner) { [weak self] height in
                 guard let self, footHeight != height else { return }
@@ -205,7 +220,8 @@
 
         private var clipSize: CGSize { enclosingScrollView?.contentView.bounds.size ?? .zero }
         private var inner: Double { layoutRules.inner(of: clipSize.width) }
-        private var lastInner = 0.0
+        private var lastWidth = 0.0
+        private var hasSide = false
 
         override func layout() {
             super.layout()
@@ -215,11 +231,11 @@
         private func arrange() {
             let inner = inner
             guard inner > 0 else { return }
-            if lastInner != inner {
-                lastInner = inner
+            if lastWidth != clipSize.width {
+                lastWidth = clipSize.width
                 setParts(parts)
             }
-            let left = (clipSize.width - inner) / 2
+            let left = layoutRules.left(of: clipSize.width)
             head.frame = CGRect(x: 0, y: 0, width: clipSize.width, height: headHeight)
             let top = headHeight + 16
             if text.frame.origin != CGPoint(x: left, y: top) { text.setFrameOrigin(CGPoint(x: left, y: top)) }
@@ -228,6 +244,10 @@
             if parts.foot != nil {
                 foot.frame = CGRect(x: left, y: bottom + 16, width: inner, height: footHeight)
                 bottom = foot.frame.maxY
+            }
+            if hasSide {
+                side.frame = layoutRules.sideFrame(in: clipSize.width, below: coverHeight, height: sideHeight)
+                bottom = max(bottom, side.frame.maxY)
             }
             let height = max(clipSize.height, bottom + layoutRules.top)
             if frame.size != CGSize(width: clipSize.width, height: height) { setFrameSize(CGSize(width: clipSize.width, height: height)) }

@@ -54,13 +54,28 @@ struct FileActions {
         }
     }
 
-    func insert(_ urls: [URL], into editor: BodyEditor) async {
-        // The store copies the files before the access ends.
+    func insert(_ urls: [URL], into editor: BodyEditor) async { await read(urls) { await insert($0, into: editor) } }
+
+    /// Reads files that the user has picked. Whoever takes them copies them before the access ends.
+    private func read(_ urls: [URL], _ take: ([NewFile]) async -> Void) async {
         let opened = urls.filter { $0.startAccessingSecurityScopedResource() }
         defer { for url in opened { url.stopAccessingSecurityScopedResource() } }
         var files: [NewFile] = []
         for url in urls { if let file = try? await MediaReader.read(url) { files.append(file) } }
-        await insert(files, into: editor)
+        await take(files)
+    }
+
+    /// Adds files to what a row has. The hub only takes the value once it has the files. Returns the ids of those that have arrived there.
+    func add(_ urls: [URL], toRow rowId: String) async -> [String] {
+        var added: [String] = []
+        await read(urls) { files in
+            let page = store.pages[rowId]
+            added = (try? await store.files.add(files, pageId: page?.isOwn == false ? rowId : nil))?.map(\.id) ?? []
+        }
+        var arrived: [String] = []
+        for id in added where await store.files.waitForArrival(id) { arrived.append(id) }
+        if arrived.count < urls.count { toasts.fail(words("fileRefusedLarge")) }
+        return arrived
     }
 }
 

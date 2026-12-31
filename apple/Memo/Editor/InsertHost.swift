@@ -76,6 +76,7 @@ struct InsertHost: View {
                         let target = editor.active
                         target.insertBlocks([["type": "drawing", "attrs": .object(try await files.keep(drawing, pictures, for: target))]])
                     }
+                case .database: EmbedDialog(pageId: page.id) { editor.insertBlocks([$0]) }
                 case .childPage, .image, .file: EmptyView()
                 }
             }

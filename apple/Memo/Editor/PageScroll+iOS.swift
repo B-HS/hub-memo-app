@@ -86,10 +86,14 @@
         let slots: BlockSlots
         private let head = UIHostingController(rootView: AnyView(EmptyView()))
         private let foot = UIHostingController(rootView: AnyView(EmptyView()))
+        private let side = UIHostingController(rootView: AnyView(EmptyView()))
         private var parts = PageParts()
         private var headHeight = 0.0
         private var footHeight = 0.0
-        private var lastInner = 0.0
+        private var coverHeight = 0.0
+        private var sideHeight = 0.0
+        private var hasSide = false
+        private var lastWidth = 0.0
         var layoutRules = PageLayout() { didSet { if layoutRules != oldValue { setNeedsLayout() } } }
         var shortcuts = ShortcutSet.notes
         var onScroll: (ThumbMetrics) -> Void = { _ in }
@@ -120,7 +124,7 @@
             allowsEditingTextAttributes = false
             tintColor = Tone.ink.platform
             if editor.part == nil {
-                for host in [head, foot] {
+                for host in [head, foot, side] {
                     host.view.backgroundColor = .clear
                     host.sizingOptions = []
                     host.safeAreaRegions = []
@@ -153,11 +157,22 @@
 
         func setParts(_ parts: PageParts) {
             self.parts = parts
-            head.rootView = parts.top(layoutRules, inner: inner) { [weak self] height in
+            head.rootView = parts.top(layoutRules, width: bounds.width) { [weak self] height in
+                guard let self, coverHeight != height else { return }
+                coverHeight = height
+                setNeedsLayout()
+            } onHeight: { [weak self] height in
                 guard let self, headHeight != height else { return }
                 headHeight = height
                 setNeedsLayout()
             }
+            hasSide = parts.side != nil && layoutRules.showsSide(in: bounds.width)
+            side.view.isHidden = !hasSide
+            side.rootView = hasSide ? parts.beside { [weak self] height in
+                guard let self, sideHeight != height else { return }
+                sideHeight = height
+                setNeedsLayout()
+            } : AnyView(EmptyView())
             foot.view.isHidden = parts.foot == nil
             foot.rootView = parts.bottom(inner: inner) { [weak self] height in
                 guard let self, footHeight != height else { return }
@@ -177,17 +192,24 @@
                 if contentOffset != .zero { contentOffset = .zero }
                 return placeBlocks()
             }
-            if lastInner != inner {
-                lastInner = inner
+            if lastWidth != bounds.width {
+                lastWidth = bounds.width
                 setParts(parts)
             }
-            let side = (bounds.width - inner) / 2
+            let left = layoutRules.left(of: bounds.width)
             let below = layoutRules.top + (parts.foot == nil ? 0 : footHeight + 16)
-            let inset = UIEdgeInsets(top: headHeight + 16, left: side, bottom: below, right: side)
+            let inset = UIEdgeInsets(top: headHeight + 16, left: left, bottom: below, right: bounds.width - left - inner)
             if textContainerInset != inset { textContainerInset = inset }
             head.view.frame = CGRect(x: 0, y: 0, width: bounds.width, height: headHeight)
             super.layoutSubviews()
-            if parts.foot != nil { foot.view.frame = CGRect(x: side, y: contentSize.height - below + 16, width: inner, height: footHeight) }
+            if parts.foot != nil { foot.view.frame = CGRect(x: left, y: contentSize.height - below + 16, width: inner, height: footHeight) }
+            if hasSide {
+                side.view.frame = layoutRules.sideFrame(in: bounds.width, below: coverHeight, height: sideHeight)
+                let missing = side.view.frame.maxY + layoutRules.top - contentSize.height
+                if contentInset.bottom != max(0, missing) { contentInset.bottom = max(0, missing) }
+            } else if contentInset.bottom != 0 {
+                contentInset.bottom = 0
+            }
             onScroll(ThumbMetrics(offset: contentOffset.y, visible: bounds.height, content: contentSize.height))
             placeBlocks()
         }

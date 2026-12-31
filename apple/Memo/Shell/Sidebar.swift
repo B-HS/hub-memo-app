@@ -42,6 +42,11 @@ struct SidebarNav: View {
                 SidebarRow(words("home.title"), .house, isActive: navigator.route == .start, isCollapsed: isCollapsed) { navigator.open(.start) }
                 listRow(.all, words("allMemos"), .fileText)
                 SidebarRow(words("library.title"), .libraryBig, isActive: isInLibrary, isCollapsed: isCollapsed) { navigator.open(.library(Library())) }
+                if pages.hasTasks(in: store.sources) {
+                    SidebarRow(
+                        words("tasks"), .listTodo, count: pages.tasks(in: store.sources, userId: store.userId).count, isActive: view == .tasks, isCollapsed: isCollapsed
+                    ) { navigator.open(.list(.tasks)) }
+                }
             }
             if !favorites.isEmpty || !pins.isEmpty {
                 SidebarGroup(words("favorites"), isLabelHidden: isCollapsed) {

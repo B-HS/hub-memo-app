@@ -363,6 +363,9 @@ public struct MemoStoreDelays: Sendable {
         if connection != .online { throw URLError(.notConnectedToInternet) }
     }
 
+    /// The number of the last change of the hub that this device has.
+    public var lastSeq: Int { pages.values.lazy.map(\.seq).max() ?? 0 }
+
     // MARK: - What the user does
 
     /// Changes pages at once, and sends the changes when the hub can be reached.

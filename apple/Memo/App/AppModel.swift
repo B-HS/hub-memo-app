@@ -86,7 +86,7 @@ import SwiftUI
         try await hub.signOut()
         hub.forgetSession()
         try? await session.store.forget()
-        for key in [DeviceKey.openFolders, DeviceKey.recentPages, DeviceKey.keptPages, DeviceKey.lastAddress] { defaults.removeObject(forKey: key) }
+        for key in [DeviceKey.openFolders, DeviceKey.recentPages, DeviceKey.keptPages, DeviceKey.foldedRows, DeviceKey.lastAddress] { defaults.removeObject(forKey: key) }
         await leave()
     }
 }
@@ -94,6 +94,7 @@ import SwiftUI
 /// The memos of the user who is signed in, and what this device remembers of them.
 @Observable final class MemoSession {
     private static let maxRecent = 30
+    private static let maxFoldedRows = 500
 
     var account: Account
     let store: MemoStore
@@ -106,6 +107,9 @@ import SwiftUI
     var fileNews = 0
     let looks: DeviceLooks
     let smartLists: SmartLists
+    let seen: SeenSources
+    /// Rows whose parts do not show.
+    private(set) var foldedRows: [String]
     let defaults: UserDefaults
 
     init(account: Account, hub: HubClient, store: MemoStore, defaults: UserDefaults) {
@@ -115,6 +119,8 @@ import SwiftUI
         self.store = store
         looks = DeviceLooks(defaults)
         smartLists = SmartLists(hub: hub)
+        seen = SeenSources(store: store, hub: hub)
+        foldedRows = defaults.stringArray(forKey: DeviceKey.foldedRows) ?? []
         openFolders = Set(defaults.stringArray(forKey: DeviceKey.openFolders) ?? [])
         recentPages = defaults.stringArray(forKey: DeviceKey.recentPages) ?? []
         keptPages = Set(defaults.stringArray(forKey: DeviceKey.keptPages) ?? [])
@@ -126,6 +132,12 @@ import SwiftUI
     func setFolder(_ id: String, isOpen: Bool) {
         if isOpen { openFolders.insert(id) } else { openFolders.remove(id) }
         defaults.set(openFolders.sorted(), forKey: DeviceKey.openFolders)
+    }
+
+    func setRow(_ id: String, isOpen: Bool) {
+        foldedRows.removeAll { $0 == id }
+        if !isOpen { foldedRows = foldedRows.suffix(Self.maxFoldedRows - 1) + [id] }
+        defaults.set(foldedRows, forKey: DeviceKey.foldedRows)
     }
 
     func noteOpening(of id: String) {

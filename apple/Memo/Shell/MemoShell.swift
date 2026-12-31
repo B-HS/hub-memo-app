@@ -78,6 +78,26 @@ struct MemoShell: View {
         return page
     }
 
+    /// The database that is open. It takes the place of the list as well, because tables are wide.
+    private var database: DatabasePlace? {
+        let place: PagePlace? =
+            switch navigator.route {
+            case .page(let place): place
+            case .list(.pages(.folder(let id))): PagePlace(pageId: id)
+            default: nil
+            }
+        guard let place, let page = store.pages[place.pageId], page.isDatabase else { return nil }
+        return DatabasePlace(page: page, place: place, row: place.rowId.flatMap { store.pages[$0] })
+    }
+
+    /// The database of a row that was opened by itself. From a list it is like any other memo.
+    private var rowDatabaseRoute: MemoRoute? {
+        guard case .page(let place) = navigator.route, place.view == nil, let page = store.pages[place.pageId], page.sourceId != nil, page.trashedAt == nil else {
+            return nil
+        }
+        return page.parentId.map { .page(PagePlace(pageId: $0)) }
+    }
+
     private var hasPeekBeside: Bool { navigator.peek?.place == .side && hasSidePane }
 
     private var pageId: String? {
@@ -95,7 +115,7 @@ struct MemoShell: View {
         let view = store.pages.view(for: navigator.route)
         let hasBody = settings == nil ? pageId != nil && history != .list : settings?.section != nil
         if width == .phone {
-            PhoneShell(view: view, pageId: pageId, history: history, settings: settings)
+            PhoneShell(view: view, pageId: pageId, history: history, settings: settings, database: database, rowDatabaseRoute: rowDatabaseRoute)
         } else {
             HStack(spacing: 0) {
                 let isCollapsed = width == .wide ? $isWideCollapsed : $isTightCollapsed
@@ -105,6 +125,10 @@ struct MemoShell: View {
                     HStack(spacing: 0) {
                         if navigator.route.isWholeScreen {
                             WholeScreen(route: navigator.route)
+                        } else if let database {
+                            DatabaseColumns(open: database, view: view, hasSidePane: hasSidePane && !hasPeekBeside)
+                        } else if let rowDatabaseRoute, history == nil {
+                            BodyColumn(view: view, pageId: pageId, databaseRoute: rowDatabaseRoute)
                         } else {
                             if width.hasList && !(hasPeekBeside && peeked != nil && !hasRoomForAll) || !hasBody {
                                 ListColumn(view: view, selectedId: pageId, history: history, settings: settings)
@@ -147,6 +171,38 @@ private struct WholeScreen: View {
     }
 }
 
+/// A database with the row that is open in it.
+struct DatabasePlace {
+    let page: MemoPage
+    let place: PagePlace
+    let row: MemoPage?
+    /// The same without the row.
+    var route: MemoRoute { .page(PagePlace(pageId: page.id, view: place.view, viewId: place.viewId)) }
+}
+
+/// A database, with the row that is open in it beside it or, where there is no room, in its place.
+private struct DatabaseColumns: View {
+    let open: DatabasePlace
+    let view: ListView
+    let hasSidePane: Bool
+    @Environment(Navigator.self) private var navigator
+
+    var body: some View {
+        if open.row == nil || hasSidePane { DatabasePane(database: open.page, place: open.place).id(open.page.id) }
+        if let row = open.row {
+            if hasSidePane {
+                HStack(spacing: 0) {
+                    Hairline(isVertical: true)
+                    BodyPane(view: view, pageId: row.id, isBeside: true, onClose: { navigator.goUp(to: open.route) }).id(row.id)
+                }
+                .frame(maxWidth: Peek.maxWidth)
+            } else {
+                BodyPane(view: view, pageId: row.id, databaseRoute: open.route).id(row.id)
+            }
+        }
+    }
+}
+
 struct ListColumn: View {
     let view: ListView
     let selectedId: String?
@@ -166,6 +222,8 @@ struct ListColumn: View {
             SettingsList(section: settings.section)
         } else if case .files(let kind) = view {
             FilesPane(kindName: kind, selectedId: selectedFileId).id(view)
+        } else if view == .tasks {
+            TasksPane(selectedId: selectedId)
         } else if let history, let page = selectedId.flatMap({ store.pages[$0] }) {
             HistoryPane(page: page, view: view, selected: history).id("history \(page.id)")
         } else if case .pages(let pages) = view {
@@ -181,6 +239,7 @@ struct BodyColumn: View {
     let pageId: String?
     var history: HistoryPlace?
     var settings: SettingsPlace?
+    var databaseRoute: MemoRoute?
     @Environment(MemoStore.self) private var store
 
     var body: some View {
@@ -190,7 +249,7 @@ struct BodyColumn: View {
         } else if case .version(let id)? = history, let page = pageId.flatMap({ store.pages[$0] }) {
             VersionPane(page: page, view: view, versionId: id).id(page.id)
         } else {
-            BodyPane(view: view, pageId: pageId).id(pageId)
+            BodyPane(view: view, pageId: pageId, databaseRoute: databaseRoute).id(pageId)
         }
     }
 }
@@ -201,6 +260,8 @@ private struct PhoneShell: View {
     let pageId: String?
     let history: HistoryPlace?
     let settings: SettingsPlace?
+    let database: DatabasePlace?
+    let rowDatabaseRoute: MemoRoute?
     @Environment(Navigator.self) private var navigator
     @State private var dragged = 0.0
 
@@ -209,7 +270,8 @@ private struct PhoneShell: View {
         case .home: nil
         case .page(let place) where history != nil:
             .page(PagePlace(pageId: place.pageId, view: place.view, history: history == .list ? nil : .list))
-        case .page: .list(view)
+        case .page where database != nil: database?.row == nil ? .home : database?.route
+        case .page: rowDatabaseRoute ?? .list(view)
         case .settings(_?, _): .settings(nil, webhookId: nil)
         default: .home
         }
@@ -225,10 +287,12 @@ private struct PhoneShell: View {
                 } else {
                     BodyColumn(view: view, pageId: nil, settings: settings).transition(.move(edge: .trailing))
                 }
+            } else if let database {
+                DatabaseColumns(open: database, view: view, hasSidePane: false).transition(.move(edge: .trailing))
             } else if let pageId, history == .list {
                 ListColumn(view: view, selectedId: pageId, history: history).transition(.move(edge: .trailing))
             } else if let pageId {
-                BodyColumn(view: view, pageId: pageId, history: history).transition(.move(edge: .trailing))
+                BodyColumn(view: view, pageId: pageId, history: history, databaseRoute: rowDatabaseRoute).transition(.move(edge: .trailing))
             } else if navigator.route == .home {
                 PhoneFolders()
             } else {

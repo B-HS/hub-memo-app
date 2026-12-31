@@ -9,7 +9,16 @@ struct PageBlock: View {
     @Environment(\.words) private var words
 
     var body: some View {
-        if let page = model.attributes["pageId"].string.flatMap({ store.pages[$0] }) {
+        let page = model.attributes["pageId"].string.flatMap { store.pages[$0] }
+        if let page, page.isDatabase, let owner = model.editor?.body.pageId, let blockId = model.attributes["id"].string {
+            EmbeddedDatabase(pageId: owner, blockId: blockId, database: page, isEditable: model.isEditable) { line(page) }.id(blockId)
+        } else {
+            line(page)
+        }
+    }
+
+    @ViewBuilder private func line(_ page: MemoPage?) -> some View {
+        if let page {
             Button { navigator.open(page.route()) } label: {
                 Hovering { isHovered in
                     HStack(spacing: 8) {
