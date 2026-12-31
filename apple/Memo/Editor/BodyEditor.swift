@@ -343,6 +343,26 @@ protocol EditorView: AnyObject {
         view.showTop(of: text.range(of: index))
     }
 
+    /// Shows a block or a file that an address names, and marks it for a while. The caret stays where it is.
+    func show(blockId: String?, fileId: String?) {
+        let found = text.lines.firstIndex { line in
+            if let blockId { return line.key == blockId || line.path.contains { $0.key == blockId } }
+            return line.values["fileId"].string == fileId || line.content?.contains("\"\(fileId ?? "")\"") == true
+        }
+        guard let found, let view else { return }
+        let key = text.lines[found].key
+        unfold(key)
+        view.showMiddle(of: text.range(of: found))
+        guard states.matches.isEmpty, text.lines[found].length > 0 else { return }
+        showMatches([key: [LineStates.Match(range: 0..<text.lines[found].length, isCurrent: true)]])
+        Task {
+            try? await Task.sleep(for: Self.markTime)
+            if states.matches.count == 1, states.matches[key]?.count == 1 { showMatches([:]) }
+        }
+    }
+
+    private static let markTime = Duration.seconds(2)
+
     func hover(_ key: String?) {
         guard states.hoveredHeading != key else { return }
         let keys = [states.hoveredHeading, key]

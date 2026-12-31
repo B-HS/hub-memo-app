@@ -158,7 +158,12 @@ extension MemoCommands {
             + goingActions(database)
     }
 
-    func smartFolderActions(_ folder: MemoPage) -> [MenuAction] { [favoriteAction(folder)] + renameActions(folder) + [removeAction(folder)] }
+    func smartFolderActions(_ folder: MemoPage) -> [MenuAction] {
+        let edit = MenuAction("edit", words("smartFolderEdit"), .slidersHorizontal) {
+            navigator.dialog = .smartFolder(folder, draft: SmartFolderDraft(name: folder.title, filter: folder.filter ?? MemoFilter()))
+        }
+        return [favoriteAction(folder), edit, removeAction(folder)]
+    }
 
     func placeActions(_ page: MemoPage) -> [MenuAction] {
         page.isDatabase ? databaseActions(page) : page.isSmartFolder ? smartFolderActions(page) : folderActions(page)

@@ -24,7 +24,33 @@
             client?.urlProtocolDidFinishLoading(self)
         }
 
-        private static let answers: [String: JSON] = ["GET /api/trender/bookmarks": ["articles": .array(articles), "nextCursor": .null]]
+        /// A small picture as an address, which the app makes when it starts.
+        nonisolated(unsafe) static var thumbnail: String?
+
+        private static var answers: [String: JSON] {
+            [
+                "GET /api/trender/bookmarks": ["articles": .array(articles), "nextCursor": .null],
+                "GET /api/memo/files": [
+                    "items": [
+                        file("photo", "image", "텃밭.jpg", "image/jpeg", 482_133, "garden", thumbnail: thumbnail),
+                        file("plan", "drawing", "화분 자리", "image/png", 38_220, "garden"),
+                        file("guide", "pdf", "토마토 기르기.pdf", "application/pdf", 1_204_882, "garden"),
+                        file("sound", "audio", "새소리.wav", "audio/wav", 264_644, "garden"),
+                        file("lease", "file", "견적서.xlsx", "application/vnd.ms-excel", 20_480, "blocks"),
+                    ],
+                    "nextCursor": .null,
+                ],
+            ]
+        }
+
+        private static func file(
+            _ id: String, _ kind: String, _ name: String, _ type: String, _ size: Double, _ pageId: String, thumbnail: String? = nil
+        ) -> JSON {
+            [
+                "id": .string(id), "kind": .string(kind), "name": .string(name), "mimeType": .string(type), "sizeBytes": .number(size),
+                "status": "ready", "thumbnail": .optional(thumbnail), "pageIds": [.string(pageId)], "createdAt": "2026-12-28T03:00:00.000Z",
+            ]
+        }
 
         private static func article(_ id: Int, _ title: String, _ source: String, _ day: String) -> JSON {
             [

@@ -24,6 +24,22 @@ nonisolated struct ThumbMetrics: Equatable {
     }
 }
 
+/// As high as its content, and scrolled when that is more than `maxHeight`.
+struct BoundedScroll<Content: View>: View {
+    let maxHeight: Double
+    @ViewBuilder let content: () -> Content
+    @State private var height = 0.0
+
+    init(_ maxHeight: Double, @ViewBuilder content: @escaping () -> Content) {
+        self.maxHeight = maxHeight
+        self.content = content
+    }
+
+    var body: some View {
+        ThinScroll { content().onGeometryChange(for: Double.self) { $0.size.height } action: { height = $0 } }.frame(height: min(height, maxHeight))
+    }
+}
+
 /// The thumb of a scroll view, in place of the one of the system. It hides by itself after a while.
 struct ScrollThumb: View {
     private static let hideDelay = Duration.milliseconds(1200)

@@ -1,12 +1,12 @@
 import MemoKit
 import SwiftUI
 
-/// Finds memos and folders by what this device knows, and runs commands.
+/// Finds memos and folders, and runs commands. What this device knows shows at once, and what the hub finds in the texts follows.
 struct SearchDialog: View {
     private struct Option: Identifiable {
         enum Look {
             case place(MemoPage)
-            case memo(MemoPage)
+            case memo(Memo)
             case command(IconName, String, shortcut: String?)
         }
 
@@ -18,7 +18,25 @@ struct SearchDialog: View {
     private enum Order: Hashable {
         case fit
         case field(SortField)
+
+        var sort: MemoSort? { if case .field(let field) = self { MemoSort(field) } else { nil } }
     }
+
+    private struct Request: Hashable {
+        var words: String
+        var conditions: [MemoCondition]
+        var order: Order
+
+        var isEmpty: Bool { words.isEmpty && conditions.isEmpty }
+    }
+
+    private struct Memo {
+        var page: MemoPage
+        /// The text around the first word, from the hub.
+        var excerpt: String?
+    }
+
+    private static let delay = Duration.milliseconds(250)
 
     private static let recentCount = 10
     private static let maxTitle = 1000
@@ -27,8 +45,11 @@ struct SearchDialog: View {
     @State private var keptTexts: Set<String> = []
     @State private var active = 0
     @State private var order = Order.fit
+    @State private var answer: (request: Request, pages: [FoundPage])?
+    @State private var hasFailed = false
     @FocusState private var isFocused: Bool
     @Commands private var commands
+    @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.dismissFloating) private var dismiss
@@ -36,8 +57,8 @@ struct SearchDialog: View {
 
     var body: some View {
         let parsed = ParsedSearch(text, today: Day.today, keptTexts: keptTexts)
-        let isEmpty = parsed.words.isEmpty && parsed.phrases.isEmpty
-        let memos = find(parsed, isEmpty: isEmpty)
+        let request = Request(words: parsed.words, conditions: parsed.phrases.map(\.condition), order: order)
+        let memos = find(request)
         let options = options(parsed, memos)
         let activeIndex = min(active, options.count - 1)
 
@@ -61,7 +82,7 @@ struct SearchDialog: View {
             .padding(.horizontal, 14)
             .frame(height: 40)
             Hairline()
-            bar(parsed, isEmpty: isEmpty, count: memos.count)
+            bar(parsed, request, count: memos.count)
             Hairline()
             ThinScroll {
                 LazyVStack(spacing: 0) {
@@ -110,25 +131,51 @@ struct SearchDialog: View {
         .padding(.top, 56)
         .onAppear { isFocused = true }
         .onChange(of: text) { active = 0 }
+        .onChange(of: order) { active = 0 }
+        .task(id: request) { await ask(request) }
     }
 
     // MARK: - What fits
 
-    private func find(_ parsed: ParsedSearch, isEmpty: Bool) -> [MemoPage] {
-        let calendar = MemoCalendar(weekStartsOn: store.settings.weekStartsOn)
-        let found = store.pages.search(parsed.words, parsed.phrases.map(\.condition), in: calendar) { words.name(of: $0) }
-        if isEmpty { return Array(found.prefix(Self.recentCount)) }
-        guard case .field(let field) = order else { return found }
-        return found.sorted(by: MemoSort(field)) { words.name(of: $0) }
+    private func ask(_ request: Request) async {
+        hasFailed = false
+        guard !request.isEmpty, store.connection == .online else { return }
+        try? await Task.sleep(for: Self.delay)
+        guard !Task.isCancelled else { return }
+        do {
+            let pages = try await session.hub.searchPages(request.words, request.conditions, sort: request.order.sort)
+            if !Task.isCancelled { answer = (request, pages) }
+        } catch {
+            if !Task.isCancelled { hasFailed = true }
+        }
     }
 
-    private func options(_ parsed: ParsedSearch, _ memos: [MemoPage]) -> [Option] {
+    private func find(_ request: Request) -> [Memo] {
+        let calendar = MemoCalendar(weekStartsOn: store.settings.weekStartsOn)
+        let local = store.pages.search(request.words, request.conditions, in: calendar) { words.name(of: $0) }
+        if request.isEmpty { return local.prefix(Self.recentCount).map { Memo(page: $0) } }
+        let found = answer?.request == request ? answer?.pages ?? [] : []
+        let foundIds = Set(found.map(\.page.id))
+        let memos = found.map { Memo(page: store.pages[$0.page.id] ?? $0.page, excerpt: $0.excerpt) }
+            + local.filter { !foundIds.contains($0.id) }.map { Memo(page: $0) }
+        guard let sort = request.order.sort else { return memos }
+        let excerpts = Dictionary(memos.map { ($0.page.id, $0.excerpt) }) { $1 }
+        return memos.map(\.page).sorted(by: sort) { words.name(of: $0) }.map { Memo(page: $0, excerpt: excerpts[$0.id] ?? nil) }
+    }
+
+    private func options(_ parsed: ParsedSearch, _ memos: [Memo]) -> [Option] {
         let places = parsed.phrases.isEmpty ? store.pages.searchPlaces(parsed.words) { words.name(of: $0) } : []
         let title = String(parsed.words.prefix(Self.maxTitle))
         let create = Option(
             id: "create-memo",
             look: .command(.squarePen, title.isEmpty ? words("createMemo") : words("searchCreate", ["words": .text(title)]), shortcut: "⌥N")
         ) { navigator.open(.page(commands.createMemo(title: title), in: .all)) }
+        let isEmpty = parsed.words.isEmpty && parsed.phrases.isEmpty
+        let typed = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxTitle))
+        let conditions = parsed.phrases.map(\.condition) + parsed.words.split(separator: " ").map { MemoCondition.text(String($0)) }
+        let save = Option(id: "smart-folder", look: .command(.slidersHorizontal, words(isEmpty ? "smartFolderCreate" : "smartFolderSave"), shortcut: nil)) {
+            navigator.dialog = .smartFolder(nil, draft: SmartFolderDraft(name: typed, filter: MemoFilter(conditions)))
+        }
         let others: [Option] = [
             Option(id: "create-folder", look: .command(.folderPlus, words("createFolder"), shortcut: nil)) {
                 navigator.dialog = .createFolder(parentId: nil)
@@ -145,11 +192,11 @@ struct SearchDialog: View {
         }
         return places.map { place in Option(id: place.id, look: .place(place)) { navigator.open(place.route()) } }
             + memos.map { memo in
-                Option(id: memo.id, look: .memo(memo)) {
-                    let folder = store.pages.folder(of: memo)
-                    navigator.open(memo.route(in: folder.map { .pages(.folder($0.id)) } ?? .all))
+                Option(id: memo.page.id, look: .memo(memo)) {
+                    let folder = store.pages.folder(of: memo.page)
+                    navigator.open(memo.page.route(in: folder.map { .pages(.folder($0.id)) } ?? .all))
                 }
-            } + [create] + fitting
+            } + [create, save] + fitting
     }
 
     private func select(_ options: [Option], _ index: Int) {
@@ -165,13 +212,19 @@ struct SearchDialog: View {
 
     // MARK: - Rows
 
-    private func bar(_ parsed: ParsedSearch, isEmpty: Bool, count: Int) -> some View {
-        HStack(spacing: 8) {
+    private func note(_ request: Request) -> String? {
+        if hasFailed || store.connection != .online { return words("searchLocalOnly") }
+        return answer?.request == request ? nil : words("searching")
+    }
+
+    private func bar(_ parsed: ParsedSearch, _ request: Request, count: Int) -> some View {
+        let isEmpty = request.isEmpty
+        return HStack(spacing: 8) {
             if isEmpty { Text(verbatim: words("searchRecent")).text(.xxs).foregroundStyle(.mutedInk) }
             ForEach(parsed.phrases, id: \.text) { phrase in
                 Button { keptTexts.insert(phrase.text) } label: {
                     HStack(spacing: 4) {
-                        Text(verbatim: phrase.text).text(.xxs, .medium)
+                        Text(verbatim: words.label(of: phrase.condition)).text(.xxs, .medium).lineLimit(1)
                         Icon(.x, size: 12)
                     }
                     .foregroundStyle(.onSecondaryFill)
@@ -180,10 +233,11 @@ struct SearchDialog: View {
                     .background(.secondaryFill, in: .rect(cornerRadius: 2))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(words("searchConditionRemove", ["name": .text(phrase.text)]))
+                .accessibilityLabel(words("searchConditionRemove", ["name": .text(words.label(of: phrase.condition))]))
             }
             Spacer(minLength: 0)
             if !isEmpty {
+                if let note = note(request) { Text(verbatim: note).text(.xxs).foregroundStyle(.mutedInk).lineLimit(1) }
                 BoxMenu {
                     MenuRows(
                         actions: ([Order.fit] + SortField.allCases.map(Order.field)).map { value in
@@ -218,10 +272,11 @@ struct SearchDialog: View {
             switch option.look {
             case .place(let page):
                 row(page, icon: page.isDatabase ? .table2 : .folder, place: words(page.isDatabase ? "database.label" : "folders"), isActive: isActive)
-            case .memo(let page):
+            case .memo(let memo):
+                let page = memo.page
                 row(
                     page, icon: page.isLocked ? .lock : .fileText, place: store.pages.place(of: page).map(words.name(of:)),
-                    text: page.isLocked ? words("lock.preview") : page.snippet.flatMap { $0.isEmpty ? nil : $0 } ?? words("bodyEmpty"),
+                    text: page.isLocked ? words("lock.preview") : memo.excerpt ?? page.snippet.flatMap { $0.isEmpty ? nil : $0 } ?? words("bodyEmpty"),
                     time: page.updatedAt, isActive: isActive)
             case .command(let icon, let label, let shortcut):
                 HStack(spacing: 8) {

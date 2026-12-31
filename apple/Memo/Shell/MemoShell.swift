@@ -48,8 +48,20 @@ struct MemoShell: View {
     }
 
     private var title: String {
-        if case .page(let place) = navigator.route, let page = store.pages[place.pageId] { return words.name(of: page) }
+        switch navigator.route {
+        case .page(let place): if let page = store.pages[place.pageId] { return words.name(of: page) }
+        case .start: return words("home.title")
+        case .library: return words("library.title")
+        case .settings(let section, _): return section.map { words("settingsPage.name.\($0.rawValue)") } ?? words("settings")
+        default: break
+        }
         return words.title(of: store.pages.view(for: navigator.route), in: store.pages)
+    }
+
+    /// Where the user is in the settings.
+    private var settings: SettingsPlace? {
+        guard case .settings(let section, _) = navigator.route else { return nil }
+        return SettingsPlace(section: section)
     }
 
     private var pageId: String? {
@@ -65,19 +77,25 @@ struct MemoShell: View {
 
     @ViewBuilder private var content: some View {
         let view = store.pages.view(for: navigator.route)
+        let hasBody = settings == nil ? pageId != nil && history != .list : settings?.section != nil
         if width == .phone {
-            PhoneShell(view: view, pageId: pageId, history: history)
+            PhoneShell(view: view, pageId: pageId, history: history, settings: settings)
         } else {
             HStack(spacing: 0) {
                 SidebarColumn(isTight: width != .wide)
                 VStack(spacing: 0) {
                     HeaderBar()
-                    HStack(spacing: 0) {
-                        if width.hasList || pageId == nil || history == .list {
-                            ListColumn(view: view, selectedId: pageId, history: history).frame(width: width.hasList ? Self.listWidth : nil)
-                            if width.hasList { Hairline(isVertical: true) }
+                    if navigator.route.isWholeScreen {
+                        WholeScreen(route: navigator.route)
+                    } else {
+                        HStack(spacing: 0) {
+                            if width.hasList || !hasBody {
+                                ListColumn(view: view, selectedId: pageId, history: history, settings: settings)
+                                    .frame(width: width.hasList ? Self.listWidth : nil)
+                                if width.hasList { Hairline(isVertical: true) }
+                            }
+                            if width.hasList || hasBody { BodyColumn(view: view, pageId: pageId, history: history, settings: settings) }
                         }
-                        if width.hasList || pageId != nil && history != .list { BodyColumn(view: view, pageId: pageId, history: history) }
                     }
                 }
             }
@@ -88,14 +106,49 @@ struct MemoShell: View {
     }
 }
 
+struct SettingsPlace: Equatable { let section: SettingsSection? }
+
+extension MemoRoute {
+    /// Whether the screen needs the room of the list too.
+    fileprivate var isWholeScreen: Bool {
+        switch self {
+        case .start, .library: true
+        default: false
+        }
+    }
+}
+
+private struct WholeScreen: View {
+    let route: MemoRoute
+
+    var body: some View {
+        switch route {
+        case .library(let library): LibraryPane(library: library)
+        default: StartPane()
+        }
+    }
+}
+
 struct ListColumn: View {
     let view: ListView
     let selectedId: String?
     var history: HistoryPlace?
+    var settings: SettingsPlace?
     @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+
+    /// The file whose memo is open.
+    private var selectedFileId: String? {
+        guard case .page(let place) = navigator.route else { return nil }
+        return place.fileId
+    }
 
     var body: some View {
-        if let history, let page = selectedId.flatMap({ store.pages[$0] }) {
+        if let settings {
+            SettingsList(section: settings.section)
+        } else if case .files(let kind) = view {
+            FilesPane(kindName: kind, selectedId: selectedFileId).id(view)
+        } else if let history, let page = selectedId.flatMap({ store.pages[$0] }) {
             HistoryPane(page: page, view: view, selected: history).id("history \(page.id)")
         } else if case .pages(let pages) = view {
             ListPane(view: pages, selectedId: selectedId).id(pages)
@@ -109,10 +162,14 @@ struct BodyColumn: View {
     let view: ListView
     let pageId: String?
     var history: HistoryPlace?
+    var settings: SettingsPlace?
     @Environment(MemoStore.self) private var store
 
     var body: some View {
-        if case .version(let id)? = history, let page = pageId.flatMap({ store.pages[$0] }) {
+        if let settings {
+            let section = settings.section ?? SettingsSection.shown[0]
+            SettingsPane(section: section).id(section)
+        } else if case .version(let id)? = history, let page = pageId.flatMap({ store.pages[$0] }) {
             VersionPane(page: page, view: view, versionId: id).id(page.id)
         } else {
             BodyPane(view: view, pageId: pageId).id(pageId)
@@ -125,6 +182,7 @@ private struct PhoneShell: View {
     let view: ListView
     let pageId: String?
     let history: HistoryPlace?
+    let settings: SettingsPlace?
     @Environment(Navigator.self) private var navigator
     @State private var dragged = 0.0
 
@@ -134,13 +192,22 @@ private struct PhoneShell: View {
         case .page(let place) where history != nil:
             .page(PagePlace(pageId: place.pageId, view: place.view, history: history == .list ? nil : .list))
         case .page: .list(view)
+        case .settings(_?, _): .settings(nil, webhookId: nil)
         default: .home
         }
     }
 
     var body: some View {
         ZStack {
-            if let pageId, history == .list {
+            if navigator.route.isWholeScreen {
+                WholeScreen(route: navigator.route).transition(.move(edge: .trailing))
+            } else if let settings {
+                if settings.section == nil {
+                    ListColumn(view: view, selectedId: nil, settings: settings).transition(.move(edge: .trailing))
+                } else {
+                    BodyColumn(view: view, pageId: nil, settings: settings).transition(.move(edge: .trailing))
+                }
+            } else if let pageId, history == .list {
                 ListColumn(view: view, selectedId: pageId, history: history).transition(.move(edge: .trailing))
             } else if let pageId {
                 BodyColumn(view: view, pageId: pageId, history: history).transition(.move(edge: .trailing))
@@ -165,17 +232,30 @@ private struct PhoneShell: View {
                         })
             }
         }
-        .animation(.easeOut(duration: 0.18), value: navigator.route)
+        .animation(.easeOut(duration: 0.18), value: navigator.route.screen)
+    }
+}
+
+extension MemoRoute {
+    /// The same for changes that stay on the screen, such as what the table of everything is sorted by.
+    fileprivate var screen: MemoRoute {
+        switch self {
+        case .library: .library(Library())
+        case .list(.pages(.tags)): .list(.pages(.tags(TagsView())))
+        case .list(.files): .list(.files(kind: nil))
+        default: self
+        }
     }
 }
 
 private struct PhoneFolders: View {
     @Commands private var commands
+    @Environment(Navigator.self) private var navigator
     @Environment(\.words) private var words
 
     var body: some View {
         VStack(spacing: 0) {
-            PageBar(words.brand)
+            PageBar(words.brand, end: { BarIconButton(words("files"), .paperclip, width: 48) { navigator.open(.list(.files(kind: nil))) } })
             ThinScroll { SidebarNav() }
             Hairline()
             HStack(spacing: 0) {
@@ -197,6 +277,14 @@ private struct HeaderBar: View {
     @Environment(Navigator.self) private var navigator
     @Environment(\.words) private var words
 
+    private var isInFiles: Bool {
+        switch navigator.route {
+        case .list(.files): true
+        case .page(let place): if case .files? = place.view { true } else { false }
+        default: false
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -204,7 +292,7 @@ private struct HeaderBar: View {
                 BarIconButton(words("app.forward"), .chevronRight, line: .none) { navigator.goForward() }.disabled(navigator.future.isEmpty)
                 Hairline(isVertical: true)
                 Color.clear.contentShape(.rect).windowDrag()
-                BarButton(words("search"), icon: .search, shortcut: "⌘K") { navigator.dialog = .search }
+                BarButton(words("files"), icon: .paperclip, hasSelection: isInFiles) { navigator.open(.list(.files(kind: nil))) }
             }
             .frame(height: BarHeight.bar - 1)
             Hairline()

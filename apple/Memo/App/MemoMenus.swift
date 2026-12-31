@@ -11,6 +11,8 @@ struct MemoMenus: SwiftUI.Commands {
     var body: some SwiftUI.Commands {
         CommandGroup(replacing: .newItem) {
             Button(name("createMemo")) { commands?.openNewMemo() }.keyboardShortcut("n", modifiers: .option).disabled(commands == nil)
+            Button(name("quickNote")) { navigator?.dialog = .quickNote(QuickNote()) }.keyboardShortcut("n", modifiers: [.option, .shift])
+                .disabled(navigator == nil)
             Button(name("createFolder")) { navigator?.dialog = .createFolder(parentId: nil) }.keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(navigator == nil)
             #if os(macOS)
@@ -19,6 +21,11 @@ struct MemoMenus: SwiftUI.Commands {
             #endif
         }
         CommandGroup(after: .textEditing) { Button(name("find.open")) { find?() }.keyboardShortcut("f").disabled(find == nil) }
+        #if os(macOS)
+            CommandGroup(replacing: .appSettings) {
+                Button(name("app.settings")) { navigator?.open(.settings(nil, webhookId: nil)) }.keyboardShortcut(",").disabled(navigator == nil)
+            }
+        #endif
         CommandGroup(before: .toolbar) {
             Button(name("search")) { navigator?.dialog = .search }.keyboardShortcut("k").disabled(navigator == nil)
             Button(name("app.back")) { navigator?.goBack() }.keyboardShortcut("[").disabled(navigator?.past.isEmpty ?? true)

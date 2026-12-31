@@ -28,10 +28,30 @@ struct BodyPane: View {
             session.noteOpening(of: pageId)
             memoBody = store.openBody(pageId)
         }
+        .task(id: address) { await showPlace() }
         .onDisappear {
             editor?.close()
             if let memoBody { store.closeBody(memoBody) }
         }
+    }
+
+    private struct Address: Equatable {
+        var blockId: String?
+        var fileId: String?
+        var hasEditor: Bool
+    }
+
+    /// The part of the memo that the address of the window names.
+    private var address: Address? {
+        guard case .page(let place) = navigator.route, place.pageId == pageId, place.blockId != nil || place.fileId != nil else { return nil }
+        return Address(blockId: place.blockId, fileId: place.fileId, hasEditor: editor != nil)
+    }
+
+    private func showPlace() async {
+        guard let address, address.hasEditor else { return }
+        // The lines have their heights once they were drawn.
+        try? await Task.sleep(for: .milliseconds(150))
+        if !Task.isCancelled { editor?.show(blockId: address.blockId, fileId: address.fileId) }
     }
 
     @ViewBuilder private var lead: some View {

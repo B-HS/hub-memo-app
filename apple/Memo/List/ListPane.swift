@@ -101,7 +101,8 @@ struct ListPane: View {
         let folder = folder
         let order = ListOrder(folder: folder, settings: store.settings)
         let calendar = MemoCalendar(weekStartsOn: store.settings.weekStartsOn)
-        let found = folder?.filter.map { pages.list($0, in: calendar).pages } ?? pages.list(view)
+        let smart = folder?.filter.map { session.smartLists.list($0, in: store) }
+        let found = smart?.pages ?? pages.list(view)
         let memos = isAside ? found : found.sorted(by: order.sort) { words.name(of: $0) }
         let sections = isAside ? [PageSection(key: .others, pages: memos)] : memos.grouped(today: calendar.today, order: order)
         let shown = sections.flatMap(\.pages)
@@ -129,22 +130,53 @@ struct ListPane: View {
         } actions: {
             if choice.isChoosing { ChoiceBar(chosen: chosen) } else { barActions(folder, memos) }
         } content: {
-            content(folder, memos, sections)
+            VStack(spacing: 0) {
+                if case .tags(let tags) = view, store.status == .ready { TagFilter(view: tags) { navigator.replace(.list(.pages(.tags($0)))) } }
+                if let smart, smart.status != .ready { smartNotice(smart.status) } else { content(folder, memos, sections) }
+            }
         }
+        .task(id: folder?.filter) { if let filter = folder?.filter { await session.smartLists.refresh(filter, in: store) } }
+    }
+
+    @ViewBuilder private func smartNotice(_ status: SmartLists.Status) -> some View {
+        if status == .loading { RowSkeleton() } else { notice("smartFolderFailed", .slidersHorizontal) }
     }
 
     // MARK: - What the bars offer
 
     private func listActions(_ folder: MemoPage?, _ memos: [MemoPage]) -> [MenuAction] {
         let choose = memos.isEmpty ? [] : [MenuAction("choose", words("choice.start"), .listChecks) { choice.start() }]
-        let own = folder.map { $0.isSmartFolder ? commands.smartFolderActions($0) : commands.folderActions($0) } ?? []
+        var own = folder.map { $0.isSmartFolder ? commands.smartFolderActions($0) : commands.folderActions($0) } ?? []
+        if case .tags(let tags) = view, !(tags.names + tags.excluded).isEmpty {
+            own.append(
+                MenuAction("save", words("smartFolderSave"), .slidersHorizontal) {
+                    navigator.dialog = .smartFolder(nil, draft: SmartFolderDraft(name: words.title(of: tags), filter: tags.filter))
+                })
+        }
         return choose + [commands.pinAction(.list(.pages(view)))] + own
     }
 
     @ViewBuilder private func barActions(_ folder: MemoPage?, _ memos: [MemoPage]) -> some View {
         if view == .trash {
             if memos.count + store.pages.expiredCount > 0 { BarButton(words("trashEmptying"), icon: .trash2) { navigator.dialog = .emptyTrash } }
-        } else if !isAside, view != .templates, !isUnknownFolder, folder?.takesPages ?? true {
+        } else if view == .templates {
+            BarButton(words("template.create"), icon: .squarePen, look: .strong, line: .none, minWidth: width == .phone ? 112 : 80) { commands.openNewTemplate() }
+        } else if !isAside, !isUnknownFolder, folder?.takesPages ?? true {
+            let templates = folder?.isSmartFolder == true ? [] : store.pages.list(.templates)
+            if !templates.isEmpty {
+                BoxMenu(place: .above) {
+                    MenuRows(
+                        actions: templates.map { template in
+                            MenuAction(template.id, words.name(of: template), .layoutTemplate) {
+                                Task { await commands.createMemo(from: template, in: folder?.id, view: .pages(view)) }
+                            }
+                        })
+                } label: { isOpen in
+                    BarIconFace(.layoutTemplate, isOpen: isOpen)
+                }
+                .accessibilityLabel(words("template.choose"))
+                .help(words("template.choose"))
+            }
             BarButton(words("createMemo"), icon: .squarePen, look: .strong, line: .none, minWidth: width == .phone ? 112 : 80) {
                 if let folder, !folder.isSmartFolder { commands.openNewMemo(in: folder.id, view: .pages(view)) } else {
                     commands.openNewMemo(view: folder == nil ? .pages(view) : .all)

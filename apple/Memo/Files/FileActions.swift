@@ -3,10 +3,12 @@ import SwiftUI
 
 /// What can be done with a file outside of its text.
 struct FileActions {
-    let store: MemoStore
-    let hub: HubClient
+    let session: MemoSession
     let toasts: Toasts
     let words: Words
+
+    private var store: MemoStore { session.store }
+    private var hub: HubClient { session.hub }
 
     func download(_ id: String, _ name: String) {
         Task {
@@ -15,13 +17,21 @@ struct FileActions {
     }
 
     func rename(_ id: String, _ name: String) {
-        Task { do { try await hub.renameFile(id, name) } catch { toasts.fail(words("fileRenameFailed")) } }
+        Task {
+            do {
+                try await hub.renameFile(id, name)
+                session.fileNews += 1
+            } catch {
+                toasts.fail(words("fileRenameFailed"))
+            }
+        }
     }
 
     /// Returns whether the file is gone.
     func removeEverywhere(_ id: String) async -> Bool {
         do {
             try await hub.removeFile(id)
+            session.fileNews += 1
             toasts.show(words("fileRemoved"))
             return true
         } catch {
@@ -57,11 +67,10 @@ struct FileActions {
 /// Gives the actions that belong to the memos of the window.
 @propertyWrapper struct FileCommands: DynamicProperty {
     @Environment(MemoSession.self) private var session
-    @Environment(MemoStore.self) private var store
     @Environment(Toasts.self) private var toasts
     @Environment(\.words) private var words
 
-    var wrappedValue: FileActions { FileActions(store: store, hub: session.hub, toasts: toasts, words: words) }
+    var wrappedValue: FileActions { FileActions(session: session, toasts: toasts, words: words) }
 }
 
 enum FileSize {

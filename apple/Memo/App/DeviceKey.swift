@@ -18,7 +18,7 @@ enum DeviceKey {
     static let exchangeRates = "memo-exchange-rates"
 }
 
-enum Theme: String, CaseIterable {
+enum Theme: String, CaseIterable, Codable {
     case system, light, dark
 
     var scheme: ColorScheme? {

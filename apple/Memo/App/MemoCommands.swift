@@ -35,6 +35,8 @@ struct MemoCommands {
     func createDatabase(in parentId: String?, _ name: String) -> String { create(.database, in: parentId, name) }
     func createSmartFolder(_ name: String, _ filter: MemoFilter) -> String { create(.smartFolder, in: nil, name, filter: filter) }
 
+    func changeSmartFolder(_ folder: MemoPage, _ name: String, _ filter: MemoFilter) { update(folder, ["title": .string(name), "filter": filter.json]) }
+
     /// Makes a memo where the list is and opens it.
     func openNewMemo(in folderId: String? = nil, view: ListView = .all) {
         navigator.open(.page(createMemo(in: folderId), in: view))
@@ -287,7 +289,9 @@ extension Words {
         guard let route = MemoRoute(address: address) else { return nil }
         switch route {
         case .start: return self("home.title")
-        case .library: return self("library.title")
+        case .library(let library):
+            let parts = [self("library.title"), library.kind == .all ? "" : self("library.kind.\(library.kind.rawValue)"), library.words]
+            return parts.filter { !$0.isEmpty }.joined(separator: " · ")
         case .list(.pages(.folder(let id))): return title(ofPage: id, in: pages)
         case .page(let place): return title(ofPage: place.pageId, in: pages)
         case .list(let view): return title(of: view, in: pages)

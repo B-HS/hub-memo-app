@@ -1,6 +1,7 @@
 {
     "back": "뒤로",
     "forward": "앞으로",
+    "settings": "설정…",
     "newWindow": "새 창",
     "login": {
         "account": "GitHub, Google 계정",

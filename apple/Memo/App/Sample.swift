@@ -15,6 +15,10 @@ enum Sample {
             guard isAsked, let name = UserDefaults.standard.string(forKey: "dialog") else { return nil }
             switch name {
             case "search": return .search
+            case "smart":
+                return .smartFolder(
+                    nil, draft: SmartFolderDraft(name: "이번 주 집안일", filter: MemoFilter([.tag(.any, ["집"]), .within(.editedAt, .last(7, .day))])))
+            case "quick": return .quickNote(QuickNote(text: "현관 전구 60W 하나"))
             case "icon": return pages.first { $0.0.id == "book" }.map { .pageIcon($0.0) }
             default: return nil
             }
@@ -38,6 +42,7 @@ enum Sample {
 
         static func makeSession(_ defaults: UserDefaults) -> MemoSession {
             let hub = MemoryHub()
+            SampleHub.thumbnail = SampleFiles.thumbnail
             let account = Account(id: "sample", name: "김메모", email: "memo@example.com", role: "admin")
             let folder = FileManager.default.temporaryDirectory.appending(path: "sample-\(UUID().uuidString)")
             let session = MemoSession(

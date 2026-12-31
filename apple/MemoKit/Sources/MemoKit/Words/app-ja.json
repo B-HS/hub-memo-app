@@ -1,6 +1,7 @@
 {
     "back": "戻る",
     "forward": "進む",
+    "settings": "設定…",
     "newWindow": "新規ウインドウ",
     "login": {
         "account": "GitHub, Googleアカウント",

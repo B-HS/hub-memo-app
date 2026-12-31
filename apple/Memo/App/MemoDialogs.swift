@@ -22,6 +22,7 @@ struct MemoDialogs: ViewModifier {
 private struct DialogView: View {
     let request: DialogRequest
     @Commands private var commands
+    @FileCommands private var fileCommands
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -30,6 +31,7 @@ private struct DialogView: View {
 
     private static let maxTitle = 1000
     private static let maxVersionName = 100
+    private static let maxFileName = 255
 
     var body: some View {
         switch request {
@@ -69,6 +71,17 @@ private struct DialogView: View {
             ) { purge { try await session.hub.removeForGood(page.id) } }
         case .renameTag(let name): RenameTagDialog(name: name)
         case .removeTag(let name): RemoveTagDialog(name: name)
+        case .smartFolder(let folder, let draft): SmartFolderDialog(folder: folder, draft: draft)
+        case .renameFile(let file):
+            PromptDialog(
+                title: words("rename"), label: words("fileName"), text: file.info.name, confirmLabel: words("renameSubmit"), maxLength: Self.maxFileName
+            ) { fileCommands.rename(file.id, $0) }
+        case .removeFile(let file):
+            ConfirmDialog(
+                title: words("fileRemoveTitle", ["name": .text(file.info.name)]),
+                description: words("fileRemoveDescription", ["count": .count(file.pageIds.count)]), confirmLabel: words("purge")
+            ) { Task { _ = await fileCommands.removeEverywhere(file.id) } }
+        case .quickNote(let note): QuickNoteDialog(note: note)
         case .pageIcon(let page): PageIconDialog(page: page)
         case .pageCheck(let page): PageCheckDialog(page: page)
         case .keepVersion(let pageId):

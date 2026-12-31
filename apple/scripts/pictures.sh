@@ -37,6 +37,15 @@ if [ "$kind" = mac ]; then
     take mac-files-dark dark /app/p/garden -size 1360x1240
     take mac-narrow light /app/p/trip -size 900x700
     take mac-search light /app/all -size 1360x860 -dialog search
+    take mac-smart light /app/all -size 1360x860 -dialog smart
+    take mac-quick light /app/all -size 1360x860 -dialog quick
+    take mac-start light /app/home -size 1360x860
+    take mac-library light /app/library -size 1360x860
+    take mac-attachments light "/app/p/garden?in=files&file=plan" -size 1360x860
+    take mac-tags light "/app/tags?tag=집" -size 1360x860
+    take mac-settings light /app/settings/general -size 1360x860
+    take mac-settings-dark dark /app/settings/writing -size 1360x860
+    take mac-connect light /app/settings/connect -size 1360x1000
 else
     take "$4-home" light /app
     take "$4-list" light /app/all
@@ -50,4 +59,8 @@ else
     take "$4-version" light "/app/p/trip?in=all&history=third"
     take "$4-drawing" light /app/p/run -insert drawing
     take "$4-search" light /app/all -dialog search
+    take "$4-settings" light /app/settings
+    take "$4-general" light /app/settings/general
+    take "$4-attachments" light /app/files
+    take "$4-library" light /app/library
 fi

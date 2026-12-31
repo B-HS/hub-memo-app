@@ -13,12 +13,23 @@ enum DialogRequest {
     case removeForGood(MemoPage)
     case renameTag(String)
     case removeTag(String)
+    /// Without a folder it makes a new one of the draft.
+    case smartFolder(MemoPage?, draft: SmartFolderDraft)
+    case renameFile(MemoFile)
+    case removeFile(MemoFile)
+    case quickNote(QuickNote)
     case pageIcon(MemoPage)
     case pageCheck(MemoPage)
     case keepVersion(pageId: String)
     case renameVersion(MemoVersion, pageId: String)
     /// `next` is where to go once it is removed.
     case removeVersion(MemoVersion, pageId: String, next: MemoRoute)
+}
+
+/// What a smart folder begins with.
+struct SmartFolderDraft {
+    var name = ""
+    var filter = MemoFilter()
 }
 
 /// Where one window is, and where it was before.

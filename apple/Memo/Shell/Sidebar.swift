@@ -39,7 +39,9 @@ struct SidebarNav: View {
         VStack(spacing: 0) {
             SidebarGroup {
                 SidebarRow(words("search"), .search, shortcut: "⌘K", isCollapsed: isCollapsed) { navigator.dialog = .search }
+                SidebarRow(words("home.title"), .house, isActive: navigator.route == .start, isCollapsed: isCollapsed) { navigator.open(.start) }
                 listRow(.all, words("allMemos"), .fileText)
+                SidebarRow(words("library.title"), .libraryBig, isActive: isInLibrary, isCollapsed: isCollapsed) { navigator.open(.library(Library())) }
             }
             if !favorites.isEmpty || !pins.isEmpty {
                 SidebarGroup(isCollapsed ? nil : words("favorites")) {
@@ -72,7 +74,7 @@ struct SidebarNav: View {
                 SidebarGroup(isCollapsed ? nil : words("smartFolders")) {
                     ForEach(smartFolders) { folder in
                         SidebarRow(
-                            words.name(of: folder), count: folder.filter.map { smartCount($0) }, isActive: selectedPlace == folder.id,
+                            words.name(of: folder), count: folder.filter.flatMap { session.smartLists.count($0, in: store) }, isActive: selectedPlace == folder.id,
                             isCollapsed: isCollapsed
                         ) {
                             PageIconView(icon: folder.icon, fallback: .slidersHorizontal, size: 16)
@@ -114,9 +116,7 @@ struct SidebarNav: View {
         return id
     }
 
-    private func smartCount(_ filter: MemoFilter) -> Int {
-        store.pages.list(filter, in: MemoCalendar(weekStartsOn: store.settings.weekStartsOn)).pages.count
-    }
+    private var isInLibrary: Bool { if case .library = navigator.route { true } else { false } }
 
     private func listRow(_ list: PagesView, _ label: String, _ icon: IconName) -> some View {
         SidebarRow(label, icon, count: store.pages.list(list).count, isActive: view == .pages(list) && databaseId == nil, isCollapsed: isCollapsed) {

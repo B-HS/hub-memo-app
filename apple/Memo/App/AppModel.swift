@@ -102,7 +102,10 @@ import SwiftUI
     private(set) var openFolders: Set<String>
     private(set) var recentPages: [String]
     private(set) var keptPages: Set<String>
+    /// Counts the changes of files, for the lists that the hub gives of them.
+    var fileNews = 0
     let looks: DeviceLooks
+    let smartLists: SmartLists
     let defaults: UserDefaults
 
     init(account: Account, hub: HubClient, store: MemoStore, defaults: UserDefaults) {
@@ -111,6 +114,7 @@ import SwiftUI
         self.defaults = defaults
         self.store = store
         looks = DeviceLooks(defaults)
+        smartLists = SmartLists(hub: hub)
         openFolders = Set(defaults.stringArray(forKey: DeviceKey.openFolders) ?? [])
         recentPages = defaults.stringArray(forKey: DeviceKey.recentPages) ?? []
         keptPages = Set(defaults.stringArray(forKey: DeviceKey.keptPages) ?? [])

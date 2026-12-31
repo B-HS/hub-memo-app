@@ -21,6 +21,10 @@
             ].compactMap(\.self)
         }
 
+        static var thumbnail: String? {
+            photo.flatMap { DrawingInk.encode($0, as: .jpeg, quality: 0.4) }.map { "data:image/jpeg;base64,\($0.base64EncodedString())" }
+        }
+
         private static var photo: CGImage? {
             DrawingInk.render(width: 1600, height: 900) { context in
                 func fill(_ red: Double, _ green: Double, _ blue: Double, _ rect: CGRect) {
