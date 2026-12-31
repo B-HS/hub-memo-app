@@ -66,7 +66,12 @@ struct CodeFoot: View {
     let model: BlockModel
 
     var body: some View {
+        let language = CodeLanguage.find(model.attributes["language"].string)?.id
         VStack(spacing: 0) {
+            if language == CodeLanguage.mermaid || language == CodeLanguage.graph {
+                Hairline()
+                if language == CodeLanguage.graph { GraphView(code: model.text) } else { DiagramView(code: model.text) }
+            }
             CaptionField(model: model, isApart: true)
         }
     }

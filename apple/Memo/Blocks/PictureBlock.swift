@@ -351,7 +351,7 @@ struct PictureViewer: View {
                 .accessibilityLabel(name)
                 .accessibilityAddTraits(.isImage)
         }
-        .background(.background)
+        .background(Tone.background)
         .overlay { Rectangle().strokeBorder(.border) }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

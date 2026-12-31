@@ -26,7 +26,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		4D454D4F0000000000000012 /* Memo */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Memo; sourceTree = "<group>"; };
+		4D454D4F0000000000000012 /* Memo */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFolders = (Resources/Art, ); path = Memo; sourceTree = "<group>"; };
 		4D454D4F0000000000000013 /* MemoTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MemoTests; sourceTree = "<group>"; };
 		4D454D4F0000000000000014 /* Support */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Support; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */

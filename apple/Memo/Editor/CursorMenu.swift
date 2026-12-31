@@ -100,7 +100,7 @@ struct CursorMenu: View {
     }
 
     private func blocks(_ text: String) -> [CursorChoice] {
-        BlockCommand.find(text, isWithinShared: editor.isWithinShared).map { command in
+        BlockCommand.find(text, isWithinShared: editor.isWithinShared, isAdmin: session.account.isAdmin).map { command in
             CursorChoice(
                 id: command.id, label: words("blockName.\(command.id)"), icon: command.icon, mark: command.mark,
                 group: text.isEmpty ? words(command.isText ? "blockGroupText" : "blockGroupInsert") : nil
@@ -164,12 +164,20 @@ struct CursorMenu: View {
                 },
             ]
         }
+        let embed = EmbedSource.read(href) == nil
+            ? []
+            : [
+                CursorChoice(id: "embed", label: words("address.embed"), icon: .appWindow) {
+                    editor.answerQuery { editor.insertBlocks([["type": "embed", "attrs": ["url": .string(href)]]]) }
+                }
+            ]
         return [
             CursorChoice(id: "link", label: words("address.link"), icon: .link2) { editor.forgetAddress() },
             CursorChoice(id: "named", label: words("address.named"), icon: .heading) {
                 editor.forgetAddress()
                 Task { editor.nameAddress(href, await session.hub.readBookmark(href)["title"].string ?? "") }
             },
+        ] + embed + [
             CursorChoice(id: "bookmark", label: words("address.bookmark"), icon: .bookmark) {
                 editor.answerQuery {}
                 Task { editor.insertBlocks([["type": "bookmark", "attrs": await session.hub.readBookmark(href)]]) }

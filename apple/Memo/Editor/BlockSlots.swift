@@ -4,9 +4,11 @@ import SwiftUI
 #if os(macOS)
     typealias PlatformView = NSView
     private typealias HostController = NSHostingController<SlotRoot>
+    private typealias HintController = NSHostingController<AnyView>
 #else
     typealias PlatformView = UIView
     private typealias HostController = UIHostingController<SlotRoot>
+    private typealias HintController = UIHostingController<AnyView>
 #endif
 
 /// What the views in a text know of the window around it.
@@ -49,6 +51,7 @@ final class BlockSlots {
     private let editor: BodyEditor
     private var hosts: [String: Host] = [:]
     private var isPlacing = false
+    private var hint: (controller: HintController, shown: CalculationHint)?
 
     init(editor: BodyEditor) { self.editor = editor }
 
@@ -56,7 +59,10 @@ final class BlockSlots {
     func place(in view: PlatformView, _ manager: NSTextLayoutManager, origin: CGPoint, visible: CGRect) {
         guard !isPlacing, let width = manager.textContainer.map({ Double($0.size.width) }), width > 0 else { return }
         isPlacing = true
-        defer { isPlacing = false }
+        defer {
+            placeHint(in: view, manager, origin)
+            isPlacing = false
+        }
         // A view that turns out higher moves those below it, so everything is looked at once more then.
         for _ in 0..<4 {
             var shown: Set<String> = []
@@ -125,6 +131,38 @@ final class BlockSlots {
         hosts[id] = host
         view.addSubview(controller.view)
         return (host, true)
+    }
+
+    /// Puts the answer of a sum behind the caret, or the handle behind a number.
+    private func placeHint(in view: PlatformView, _ manager: NSTextLayoutManager, _ origin: CGPoint) {
+        guard let next = editor.hint, let place = editor.hintPlace, let content = manager.textContentManager,
+            let location = content.location(manager.documentRange.location, offsetBy: place)
+        else {
+            hint?.controller.view.removeFromSuperview()
+            hint = nil
+            return
+        }
+        var line: CGRect?
+        manager.enumerateTextSegments(in: NSTextRange(location: location), type: .standard, options: [.rangeNotRequired, .upstreamAffinity]) { _, frame, _, _ in
+            line = frame
+            return false
+        }
+        guard let line else { return }
+        let root = AnyView(HintView(hint: next, editor: editor).environment(\.self, surroundings.values))
+        let controller = hint?.controller ?? HintController(rootView: root)
+        if hint != nil, hint?.shown != next { controller.rootView = root }
+        if hint == nil {
+            controller.sizingOptions = []
+            #if os(iOS)
+                controller.view.backgroundColor = .clear
+                controller.safeAreaRegions = []
+            #endif
+            view.addSubview(controller.view)
+        }
+        hint = (controller, next)
+        let size = controller.sizeThatFits(in: CGSize(width: 400, height: 40))
+        let frame = CGRect(x: origin.x + line.minX, y: origin.y + line.midY - size.height / 2, width: size.width, height: size.height)
+        if controller.view.frame != frame { controller.view.frame = frame }
     }
 
     private func hideOthers(than shown: Set<String>) {

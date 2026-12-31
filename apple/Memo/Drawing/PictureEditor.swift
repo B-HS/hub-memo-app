@@ -159,7 +159,7 @@ private struct CropDialog: View {
         let sides = handle.rawValue
         let x = sides.contains("w") ? frame.minX : sides.contains("e") ? frame.maxX : frame.midX
         let y = sides.contains("n") ? frame.minY : sides.contains("s") ? frame.maxY : frame.midY
-        return Rectangle().fill(.background).overlay { Rectangle().strokeBorder(.signal) }.frame(width: 12, height: 12)
+        return Rectangle().fill(Tone.background).overlay { Rectangle().strokeBorder(.signal) }.frame(width: 12, height: 12)
             .frame(width: 32, height: 32)
             .contentShape(.rect)
             .offset(x: x - 16, y: y - 16)

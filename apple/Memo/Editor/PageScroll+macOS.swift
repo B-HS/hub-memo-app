@@ -309,6 +309,7 @@
 
         override func deleteBackward(_ sender: Any?) { if !editor.removeBackward() { super.deleteBackward(sender) } }
         override func insertTab(_ sender: Any?) {
+            if editor.acceptResult() { return }
             if editor.state.isInItem { return editor.indent(isDeeper: true) }
             if editor.block?.step(from: editor, by: 1) != true { editor.insert("\t") }
         }

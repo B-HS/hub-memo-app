@@ -85,9 +85,9 @@ enum Clipboard {
 
 extension View {
     /// The pointer over an edge that can be dragged to the sides.
-    @ViewBuilder func resizePointer() -> some View {
+    @ViewBuilder func resizePointer(_ axis: Axis = .horizontal) -> some View {
         #if os(macOS)
-            pointerStyle(.columnResize)
+            pointerStyle(axis == .horizontal ? .columnResize : .rowResize)
         #else
             self
         #endif

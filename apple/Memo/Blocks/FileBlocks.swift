@@ -177,7 +177,7 @@ struct PDFViewer: View {
             Hairline()
             SystemPDFView(url: url)
         }
-        .background(.background)
+        .background(Tone.background)
         .overlay { Rectangle().strokeBorder(.border) }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

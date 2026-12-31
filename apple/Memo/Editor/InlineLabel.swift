@@ -9,8 +9,10 @@ nonisolated final class InlineLabel: NSTextAttachment {
     private let isBoxed: Bool
     private let isMissing: Bool
     private var hasBell = false
+    /// The picture of a formula. Its letters stand here until that is drawn.
+    private var art: Art?
 
-    init(atom: JSON, names: InlineNames, scale: Double) {
+    init(atom: JSON, names: InlineNames, scale: Double, size: Double) {
         self.atom = atom
         let values = atom["attrs"]
         switch atom["type"].string {
@@ -22,7 +24,10 @@ nonisolated final class InlineLabel: NSTextAttachment {
             let date = MemoDate(values)
             (label, isBoxed, isMissing) = (date?.text(in: names.language) ?? names.missingDate, true, false)
             hasBell = date?.reminder != nil
-        default: (label, isBoxed, isMissing) = (values["latex"].string ?? "?", true, false)
+        default:
+            let latex = values["latex"].string ?? ""
+            (label, isBoxed, isMissing) = (latex.isEmpty ? names.emptyFormula : latex, false, true)
+            art = latex.isEmpty ? nil : names.getFormula(latex, size)
         }
         font = TextFace.sans.platformFont((isBoxed ? 12 : 14) * scale)
         super.init(data: nil, ofType: nil)
@@ -56,6 +61,7 @@ nonisolated final class InlineLabel: NSTextAttachment {
         for attributes: [NSAttributedString.Key: Any], location: any NSTextLocation, textContainer: NSTextContainer?, proposedLineFragment: CGRect,
         position: CGPoint
     ) -> CGRect {
+        if let art { return CGRect(x: 0, y: -art.depth, width: art.size.width, height: art.size.height) }
         let size = text.size()
         let height = isBoxed ? 18 : ceil(size.height)
         return CGRect(x: 0, y: font.descender - (height - size.height) / 2, width: ceil(size.width) + 2 * padding + bellWidth, height: height)
@@ -65,7 +71,8 @@ nonisolated final class InlineLabel: NSTextAttachment {
         for bounds: CGRect, attributes: [NSAttributedString.Key: Any], location: any NSTextLocation, textContainer: NSTextContainer?
     ) -> PlatformImage? {
         let text = text
-        let draw = { [isBoxed, padding, hasBell] (rect: CGRect) in
+        let draw = { [isBoxed, padding, hasBell, art] (rect: CGRect) in
+            if let art { return art.draw(in: rect) }
             if isBoxed {
                 Tone.muted.platform.setFill()
                 PlatformPath.rounded(rect, 2).fill()
@@ -91,6 +98,9 @@ nonisolated struct InlineNames {
     var missingDate = "?"
     /// Names a memo that the text points to.
     var getPageName: (String) -> String? = { _ in nil }
+    var emptyFormula = "?"
+    /// Gives the picture of a formula for letters of a size, once there is one.
+    var getFormula: (String, Double) -> Art? = { _, _ in nil }
 }
 
 nonisolated enum PlatformPath {

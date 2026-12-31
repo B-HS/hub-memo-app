@@ -73,6 +73,22 @@ extension BodyEditor {
         view.takeFocus()
     }
 
+    /// Puts in a formula without letters and opens the field for them.
+    func insertFormula() {
+        insertAtom(["type": "inlineMath", "attrs": ["latex": ""]])
+        guard let caret = view?.chosen.location, caret > 1 else { return }
+        // The line has to be laid out before the box can stand beside the formula.
+        Task { _ = press(at: caret - 2, isStrong: false) }
+    }
+
+    /// Goes on writing behind something that is no letter.
+    func leaveAtom(_ pressed: PressedInline) {
+        guard let start = text.place(of: BodyPoint(key: pressed.key, at: UInt32(pressed.range.lowerBound))) else { return }
+        let place = min(start + (atom(pressed.key, pressed.range.lowerBound) == nil ? 0 : 1), text.end)
+        choose(place..<place)
+        view?.takeFocus()
+    }
+
     /// Puts the block of the caret into a new one.
     @discardableResult
     func wrapBlock(_ build: ([JSON]) -> JSON) -> BlockModel? {

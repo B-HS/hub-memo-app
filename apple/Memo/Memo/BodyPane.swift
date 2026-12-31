@@ -11,6 +11,7 @@ struct BodyPane: View {
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.shellWidth) private var width
     @Environment(\.words) private var words
 
@@ -81,6 +82,8 @@ struct BodyPane: View {
         .onChange(of: canEdit, initial: true) { editor?.isEditable = canEdit }
         .onChange(of: page.style, initial: true) { prepare(page) }
         .onChange(of: store.settings) { prepare(page) }
+        .onChange(of: scheme) { prepare(page) }
+        .onChange(of: ArtRoom.shared.arrivals) { editor?.refreshFormulas() }
         .background {
             if let editor { InlineHost(editor: editor).id(ObjectIdentifier(editor)) }
             if canEdit, let editor {
@@ -118,11 +121,13 @@ struct BodyPane: View {
     }
 
     private func styler(_ page: MemoPage) -> LineStyler {
-        LineStyler(
-            font: page.style?.font ?? .standard, scale: page.style?.isSmall == true ? 0.875 : 1, placeholder: words("bodyPlaceholder"),
-            names: InlineNames(language: words.language, missingPage: words("memoUnknownTitle"), missingDate: words("dateUnknown")) { [store, words] id in
-                store.pages[id].map { words.name(of: $0) }
-            })
+        var names = InlineNames(language: words.language, missingPage: words("memoUnknownTitle"), missingDate: words("dateUnknown"))
+        names.getPageName = { [store, words] id in MainActor.assumeIsolated { store.pages[id].map { words.name(of: $0) } } }
+        names.emptyFormula = words("math.empty")
+        names.getFormula = { [isDark = scheme == .dark] latex, size in
+            MainActor.assumeIsolated { ArtRoom.shared.ask(.formula(latex, isBlock: false, size: size, isDark: isDark)) }
+        }
+        return LineStyler(font: page.style?.font ?? .standard, scale: page.style?.isSmall == true ? 0.875 : 1, placeholder: words("bodyPlaceholder"), names: names)
     }
 
     private func prepare(_ page: MemoPage) {
@@ -134,6 +139,7 @@ struct BodyPane: View {
         defer {
             editor?.sortsChecked = store.settings.sortsCheckedItems
             editor?.detectsTags = store.settings.detectsTags
+            editor?.mathResults = store.settings.mathResults
         }
         if let editor, editor.body === memoBody { editor.styler = styler(page) } else {
             editor?.close()

@@ -15,6 +15,14 @@ struct LineStates {
     var hoveredHeading: String?
     /// The lines that nothing of is shown.
     var hidden: Set<String> = []
+    /// The letter behind which the handle of a number stands.
+    var gap: Gap?
+
+    struct Gap: Equatable {
+        static let width = 28.0
+        var key: String
+        var at: Int
+    }
 
     /// Finds the lines that lie in something that is folded.
     static func findHidden(in lines: [BodyLine], openDetails: Set<String>, foldedHeadings: Set<String>) -> Set<String> {
@@ -208,13 +216,16 @@ struct LineStyler {
         for run in line.runs {
             let attributes = attributes(of: run.marks, on: base, line)
             if let atom = run.atom, run.shown == BodyRun.object {
-                let label = InlineLabel(atom: JSON(stored: atom), names: names, scale: scale)
+                let label = InlineLabel(atom: JSON(stored: atom), names: names, scale: scale, size: size(of: line).size * scale)
                 text.append(NSAttributedString(string: BodyRun.object, attributes: attributes.merging([.attachment: label]) { $1 }))
             } else {
                 text.append(NSAttributedString(string: run.shown, attributes: attributes))
             }
         }
         text.append(NSAttributedString(string: "\n", attributes: base))
+        if let gap = states.gap, gap.key == line.key, gap.at < line.length {
+            text.addAttribute(.kern, value: LineStates.Gap.width, range: NSRange(location: gap.at, length: 1))
+        }
         if line.isCode { color(text, line) } else if !line.isObject { markDetected(text, line) }
         return text
     }
@@ -266,6 +277,7 @@ struct LineStyler {
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = look.lineHeight
         paragraph.maximumLineHeight = look.lineHeight
+        if hasTallFormula(line, size * scale, look.lineHeight) { paragraph.maximumLineHeight = 0 }
         paragraph.firstLineHeadIndent = look.left
         paragraph.headIndent = look.left
         paragraph.tailIndent = -look.right
@@ -295,6 +307,14 @@ struct LineStyler {
         if line.isChecked { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         if line.isHeading { attributes[.kern] = -0.025 * size * scale }
         return attributes
+    }
+
+    /// Whether a formula needs more room than a line of letters has.
+    private func hasTallFormula(_ line: BodyLine, _ size: Double, _ lineHeight: Double) -> Bool {
+        line.runs.contains { run in
+            guard run.isFormula, let latex = run.atom.flatMap({ JSON(stored: $0)["attrs"]["latex"].string }) else { return false }
+            return names.getFormula(latex, size).map { $0.size.height > lineHeight } ?? false
+        }
     }
 
     /// Letters stand in the middle of their line, as in a browser, and not on its floor.

@@ -39,6 +39,9 @@ struct BlockView: View {
         case "audio": AudioBlock(model: model)
         case "file": FileBlock(model: model)
         case "syncedBlock": SyncedBlock(model: model)
+        case "blockMath": MathBlock(model: model)
+        case "embed": EmbedBlock(model: model)
+        case "map": MapBlock(model: model)
         default: PlainCard(model: model)
         }
     }
@@ -46,19 +49,14 @@ struct BlockView: View {
 
 /// A block that is shown by its name only.
 struct PlainCard: View {
-    private static let icons: [String: IconName] = [
-        "blockMath": .squareFunction, "embed": .appWindow, "map": .mapPin,
-    ]
-
     let model: BlockModel
     @Environment(\.words) private var words
 
     var body: some View {
         let values = ["title", "name", "caption", "latex", "url"].lazy.compactMap { model.attributes[$0].string }
-        let kind = Self.icons[model.kind] == nil ? "unsupported" : model.kind
         HStack(spacing: 8) {
-            Icon(Self.icons[model.kind] ?? .circleHelp, size: 14)
-            Text(verbatim: values.first { !$0.isEmpty } ?? words("blockCard.\(kind)")).text(.xs, lineHeight: 20)
+            Icon(.circleHelp, size: 14)
+            Text(verbatim: values.first { !$0.isEmpty } ?? words("blockCard.unsupported")).text(.xs, lineHeight: 20)
         }
         .foregroundStyle(.mutedInk)
         .padding(.horizontal, 12)

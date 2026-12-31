@@ -44,6 +44,8 @@ struct BlockCommand: Identifiable {
     var mark = ""
     var isText = false
     var isOfWholeMemo = false
+    /// Whatever has to do with places is for administrators only.
+    var isForAdmin = false
     /// Names in every language, so that `/표` and `/table` find the same whatever the language of the screen is.
     let keywords: [String]
     let run: (BodyEditor) -> Void
@@ -119,14 +121,31 @@ struct BlockCommand: Identifiable {
             BlockCommand(id: "breadcrumb", icon: .route, keywords: ["경로", "breadcrumb", "path", "パンくず"]) {
                 $0.insertBlocks([["type": "breadcrumb"]])
             },
+            BlockCommand(id: "blockMath", icon: .squareFunction, keywords: ["수식", "공식", "math", "equation", "latex", "数式"]) {
+                $0.insertNew(["type": "blockMath", "attrs": ["latex": ""]])
+            },
+            BlockCommand(
+                id: "inlineMath", icon: .pi, mark: "$$x$$", keywords: ["줄안수식", "수식줄안", "inlinemath", "inlineequation", "行内数式", "数式行内"]
+            ) { $0.insertFormula() },
+            BlockCommand(id: "graph", icon: .chartSpline, keywords: ["그래프", "함수", "graph", "plot", "function", "グラフ"]) {
+                $0.insertBlocks([
+                    ["type": "codeBlock", "attrs": ["language": .string(CodeLanguage.graph)], "content": [["type": "text", "text": "a = 1\ny = a * x^2"]]]
+                ])
+            },
+            BlockCommand(
+                id: "embed", icon: .appWindow, keywords: ["임베드", "유튜브", "embed", "youtube", "vimeo", "figma", "spotify", "codepen", "埋め込み"]
+            ) { $0.insertNew(["type": "embed", "attrs": [:]]) },
+            BlockCommand(id: "map", icon: .mapPin, isForAdmin: true, keywords: ["지도", "장소", "map", "place", "地図"]) {
+                $0.insertNew(["type": "map", "attrs": [:]])
+            },
         ]
 
     static func run(_ id: String, in editor: BodyEditor) { all.first { $0.id == id }?.run(editor) }
 
     /// The commands whose name begins with or contains the text, those that begin with it first.
-    static func find(_ text: String, isWithinShared: Bool) -> [BlockCommand] {
+    static func find(_ text: String, isWithinShared: Bool, isAdmin: Bool) -> [BlockCommand] {
         let query = text.lowercased()
-        let commands = all.filter { !isWithinShared || !$0.isOfWholeMemo }
+        let commands = all.filter { (!isWithinShared || !$0.isOfWholeMemo) && (isAdmin || !$0.isForAdmin) }
         let begins = commands.filter { $0.keywords.contains { $0.lowercased().hasPrefix(query) } }
         let known = Set(begins.map(\.id))
         return begins + commands.filter { !known.contains($0.id) && $0.keywords.contains { $0.lowercased().contains(query) } }
@@ -134,6 +153,9 @@ struct BlockCommand: Identifiable {
 }
 
 extension BodyEditor {
+    /// Puts in a block that asks for its content by itself.
+    func insertNew(_ block: JSON) { insertBlocks([block])?.isNew = true }
+
     /// Makes the lines of the choice text of a kind, in no list.
     func become(_ kind: String, level: Int = 0) {
         if state.isInItem { leaveList() }

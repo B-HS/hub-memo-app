@@ -93,6 +93,7 @@ enum Sample {
                 (page("release", "가을 업데이트 준비", in: "work", at: "V", hour: 0.4) { $0.isPinned = true }, release),
                 (page("blocks", "부엌 고치기", in: "home", at: "g", daysAgo: 12), blocks),
                 (page("garden", "베란다 텃밭", in: "home", at: "h", daysAgo: 3), garden),
+                (page("study", "물리 공부", in: "read", at: "k", daysAgo: 5), study),
                 (page("weekly", "주간 회의", in: "meetings", at: "V", hour: 2), makeBody([("heading2", "오늘 정한 것"), ("bulletList", "검색 결과를 두 줄로 보여 준다"), ("bulletList", "다음 회의는 목요일 오후 3시")])),
                 (page("trip", "제주 여행", in: "home", at: "V", hour: 5) { $0.favoritePosition = "V" }, makeBody([("paragraph", "비행기는 금요일 오전 9시 20분."), ("taskList!", "숙소 예약"), ("taskList", "렌터카 예약"), ("taskList", "우산 챙기기")])),
                 (page("groceries", "장보기", in: "home", at: "k", daysAgo: 1), makeBody([("taskList", "우유"), ("taskList", "달걀 한 판"), ("taskList!", "대파")])),
@@ -187,6 +188,31 @@ enum Sample {
                 ["type": "audio", "attrs": ["fileId": "sound"]],
                 ["type": "drawing", "attrs": ["fileId": "plan", "sourceFileId": "planSource", "width": 1000, "height": 420]],
                 ["type": "syncedBlock", "attrs": ["id": "copy", "sourcePageId": "blocks", "sourceBlockId": "paint"]],
+                text(""),
+            ])
+        }
+
+        /// A memo with formulas, a diagram, a graph, a map and a film.
+        private static var study: Body {
+            makeBlocks([
+                [
+                    "type": "paragraph",
+                    "content": [
+                        ["type": "text", "text": "물체의 에너지는 "], ["type": "inlineMath", "attrs": ["latex": "E = mc^2"]],
+                        ["type": "text", "text": ", 진자의 주기는 "], ["type": "inlineMath", "attrs": ["latex": "T = 2\\pi\\sqrt{\\frac{l}{g}}"]],
+                        ["type": "text", "text": " 이다."],
+                    ],
+                ],
+                ["type": "blockMath", "attrs": ["latex": "\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}"]],
+                text("반지름 = 12"),
+                text("반지름 ^ 2 * 3.14 = 452.16"),
+                [
+                    "type": "codeBlock", "attrs": ["language": "mermaid"],
+                    "content": [["type": "text", "text": "flowchart LR\n  A[가설] --> B{실험}\n  B -->|맞다| C[정리]\n  B -->|틀리다| A"]],
+                ],
+                ["type": "codeBlock", "attrs": ["language": "graph"], "content": [["type": "text", "text": "a = 1\ny = a * x^2\ny = sin(x) * 3"]]],
+                ["type": "map", "attrs": ["latitude": 37.5663, "longitude": 126.9779, "name": "서울시청"]],
+                ["type": "embed", "attrs": ["url": "https://www.youtube.com/watch?v=aqz-KE-bpKQ"]],
                 text(""),
             ])
         }

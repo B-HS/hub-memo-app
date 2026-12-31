@@ -66,6 +66,7 @@ extension BodyEditor {
                 guard let id = atom["attrs"]["pageId"].string else { return true }
                 root.openedAddress = MemoRoute.page(PagePlace(pageId: id, blockId: atom["attrs"]["blockId"].string)).address
             case "hardBreak": return false
+            case "inlineMath" where !isEditable: return true
             default: tell(.atom, at..<(at + 1))
             }
             return true
@@ -150,6 +151,7 @@ private struct InlineBox: View {
             .frame(width: 256)
             .frame(maxHeight: 560)
             .fixedSize(horizontal: false, vertical: true)
+        case "inlineMath": InlineMathBox(editor: editor, pressed: pressed, latex: atom["attrs"]["latex"].string ?? "")
         default: EmptyView()
         }
     }

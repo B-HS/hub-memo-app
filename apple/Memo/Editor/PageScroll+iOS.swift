@@ -109,6 +109,12 @@
 
         // MARK: - Layout
 
+        /// A part is as high as its text and never scrolls, although the empty row behind its last line would let it.
+        override var contentOffset: CGPoint {
+            get { super.contentOffset }
+            set { super.contentOffset = editor.part == nil ? newValue : .zero }
+        }
+
         private var inner: Double { layoutRules.inner(of: bounds.width) }
 
         func setHead(_ view: AnyView) {
@@ -125,6 +131,7 @@
         override func layoutSubviews() {
             if editor.part != nil {
                 super.layoutSubviews()
+                if contentOffset != .zero { contentOffset = .zero }
                 return placeBlocks()
             }
             if lastInner != inner {
@@ -195,7 +202,7 @@
             let flags = command.modifierFlags
             if command.input == "\r", flags == .shift { return editor.breakSoftly() }
             if command.input == "\t" {
-                if flags.isEmpty, editor.takeKey?(.take) == true { return }
+                if flags.isEmpty, editor.takeKey?(.take) == true || editor.acceptResult() { return }
                 if !editor.state.isInItem, editor.block?.step(from: editor, by: flags == .shift ? -1 : 1) == true { return }
                 if editor.state.isInItem || flags == .shift { return editor.indent(isDeeper: flags != .shift) }
                 return editor.insert("\t")

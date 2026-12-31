@@ -269,13 +269,14 @@ struct BreadcrumbBlock: View {
 /// Lays views beside each other and goes on in the next line where there is no room.
 struct FlowLayout: Layout {
     var spacing = 4.0
+    var lineSpacing: Double?
 
     private func arrange(_ width: Double, _ subviews: Subviews) -> (places: [CGPoint], size: CGSize) {
         var (x, y, line, widest) = (0.0, 0.0, 0.0, 0.0)
         var places: [CGPoint] = []
         for subview in subviews {
             let size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
-            if x > 0, x + size.width > width { (x, y, line) = (0, y + line + spacing, 0) }
+            if x > 0, x + size.width > width { (x, y, line) = (0, y + line + (lineSpacing ?? spacing), 0) }
             places.append(CGPoint(x: x, y: y))
             x += size.width + spacing
             (line, widest) = (max(line, size.height), max(widest, x - spacing))

@@ -59,6 +59,37 @@ import Testing
         #expect(typist.isTrue)
     }
 
+    @Test func sumsAreAnswered() async throws {
+        let typist = try await open()
+        typist.type("값 = 4")
+        typist.pressReturn()
+        typist.type("값 * 3 =")
+        #expect(typist.editor.hint?.result == "12")
+        typist.pressReturn()
+        #expect(typist.lines == ["paragraph 값 = 4", "paragraph 값 * 3 = 12", "paragraph "])
+        typist.put(at: 5)
+        #expect(typist.editor.hint?.number?.text == "4")
+        typist.type("0")
+        #expect(typist.lines == ["paragraph 값 = 40", "paragraph 값 * 3 = 120", "paragraph "])
+        #expect(typist.isTrue)
+    }
+
+    @Test func dollarsMakeAFormula() async throws {
+        let typist = try await open()
+        typist.type("넓이는 $$x^2$$")
+        #expect(typist.editor.text.lines[0].runs.last?.isFormula == true)
+        #expect(typist.isTrue)
+    }
+
+    @Test func formulasAndDiagramsAreDrawn() async throws {
+        let formula = try await ArtRoom.shared.draw(.formula("\\frac{a}{b}", isBlock: false, size: 14, isDark: false))
+        #expect(formula.size.width > 5 && formula.size.width < 60)
+        #expect(formula.depth > 0)
+        let diagram = try await ArtRoom.shared.draw(.diagram("flowchart LR\n  A --> B", isDark: true))
+        #expect(diagram.size.width > 60)
+        await #expect(throws: (any Error).self) { try await ArtRoom.shared.draw(.diagram("flowchart LR\n  A --", isDark: true)) }
+    }
+
     @Test func backspaceJoinsLines() async throws {
         let typist = try await open([("paragraph", "하나"), ("paragraph", "둘")])
         typist.put(at: 3)

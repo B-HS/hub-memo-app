@@ -11,5 +11,6 @@
         "tryAgainLater": "잠시 뒤 다시 시도해 주세요."
     },
     "previousMonth": "이전 달",
-    "nextMonth": "다음 달"
+    "nextMonth": "다음 달",
+    "mapSearchHint": "찾기를 누르면 쓴 이름을 Apple 지도에 보내 찾습니다."
 }

@@ -13,6 +13,7 @@ enum DeviceKey {
     static let lastAddress = "memo-last-address"
     static let foldedHeadings = "memo-folded-headings"
     static let markerColor = "memo-marker-color"
+    static let exchangeRates = "memo-exchange-rates"
 }
 
 enum Theme: String, CaseIterable {

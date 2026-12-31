@@ -11,5 +11,6 @@
         "tryAgainLater": "Please try again in a moment."
     },
     "previousMonth": "Previous month",
-    "nextMonth": "Next month"
+    "nextMonth": "Next month",
+    "mapSearchHint": "Search sends the name you wrote to Apple Maps."
 }

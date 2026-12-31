@@ -82,6 +82,12 @@ protocol EditorView: AnyObject {
     /// Ticked items go below the others, and a word after a `#` becomes a tag.
     @ObservationIgnored var sortsChecked = false
     @ObservationIgnored var detectsTags = true
+    /// What becomes of a line that ends with `=`.
+    @ObservationIgnored var mathResults = MathResults.suggest { didSet { if mathResults != oldValue { updateState() } } }
+    /// What stands behind the caret for a sum or a number, and the answers that follow their sums.
+    @ObservationIgnored var hint: CalculationHint? { didSet { if hint != oldValue { showHint(since: oldValue) } } }
+    @ObservationIgnored var knownAnswers: [String: String] = [:]
+    @ObservationIgnored var isFollowing = false
     /// Whether the box for an address is open.
     var isLinking = false
     /// What the letters before the caret ask for.
@@ -121,6 +127,7 @@ protocol EditorView: AnyObject {
         if part == nil { states.foldedHeadings = Set(UserDefaults.standard.stringArray(forKey: DeviceKey.foldedHeadings) ?? []) }
         hideFolded()
         measureWidth()
+        followAnswers(isOwn: false)
         body.listen(id, to: part) { [weak self] in self?.receive($0) }
     }
 
@@ -236,6 +243,15 @@ protocol EditorView: AnyObject {
         view?.placeBlocks()
     }
 
+    /// Shows the formulas between the letters that have been drawn by now.
+    func refreshFormulas() {
+        if view?.isComposing == false {
+            applying { for index in text.lines.indices where text.lines[index].runs.contains(where: { $0.isFormula }) { restyle(index) } }
+            view?.placeBlocks()
+        }
+        for block in blocks.values { block.refreshFormulas() }
+    }
+
     func setHeight(_ height: Double) {
         let height = max(height, 1)
         guard abs(height - self.height) > 0.5 else { return }
@@ -317,6 +333,17 @@ protocol EditorView: AnyObject {
         applying { for index in text.lines.indices where keys.contains(text.lines[index].key) { restyle(index) } }
     }
 
+    /// Makes room for the handle behind a number, and takes it back.
+    private func showHint(since old: CalculationHint?) {
+        let gap = hint?.gap
+        if gap != states.gap {
+            let keys = [states.gap?.key, gap?.key]
+            states.gap = gap
+            applying { for index in text.lines.indices where keys.contains(text.lines[index].key) { restyle(index) } }
+        }
+        view?.placeBlocks()
+    }
+
     /// How far from the left edge a line begins, without what stands before its letters.
     func indent(of index: Int) -> Double { looks.look(of: index, in: text.lines).left }
     func isHidden(_ index: Int) -> Bool { states.hidden.contains(text.lines[index].key) }
@@ -368,6 +395,7 @@ protocol EditorView: AnyObject {
         }
         if isOwn, let place = change.caret.flatMap(text.place(of:)) { choose(place..<place) }
         if isOwn { view.showCaret() }
+        if change.splice != nil { followAnswers(isOwn: isOwn) }
         updateState()
     }
 
@@ -441,7 +469,8 @@ protocol EditorView: AnyObject {
 
     /// What the return key does.
     func breakLine(_ range: Range<Int>? = nil) {
-        let range = range ?? Range(view?.chosen ?? NSRange()) ?? 0..<0
+        let isAnswered = acceptResult()
+        let range = (isAnswered ? nil : range) ?? Range(view?.chosen ?? NSRange()) ?? 0..<0
         if !range.isEmpty, let (from, to) = points(range) { perform { $0.remove(from: from, to: to) } }
         guard let caret = view?.chosen.location, let point = text.point(at: min(caret, text.end)) else { return }
         if applyLineRule(at: caret, endsWithReturn: true) { return }
@@ -513,6 +542,7 @@ protocol EditorView: AnyObject {
         _ = text.apply(splice)
         noteChange()
         if view.letters.length != text.length || text.lines[index].shown != written { return showEverything() }
+        defer { followAnswers(isOwn: true, hasTypedEquals: difference.removed == 0 && added == "=") }
 
         typingMarks = nil
         applying { restyle(index) }
@@ -536,7 +566,7 @@ protocol EditorView: AnyObject {
         if applyLineRule(at: caret) { return }
         let index = text.index(at: caret)
         let line = text.lines[index]
-        if applyTagRule(at: caret, in: index) { return }
+        if applyTagRule(at: caret, in: index) || applyFormulaRule(at: caret, in: index) { return }
         guard !line.isCode, let typed = typed(before: caret, in: index), let rule = MarkRule.find(typed) else { return }
         guard !text.marks(at: caret).contains(where: { $0.kind == "code" }) else { return }
 
@@ -565,6 +595,19 @@ protocol EditorView: AnyObject {
             perform { $0.replace(point: BodyPoint(key: line.key, at: start), removed: UInt32(query.length + 1), text: "", marks: []) }
             insertAtom(["type": "tag", "attrs": ["name": .string(query.text)]])
         }
+        return true
+    }
+
+    /// Makes a formula of `$$x$$`. There are two signs on each side, so that prices stay as they are.
+    private func applyFormulaRule(at caret: Int, in index: Int) -> Bool {
+        let line = text.lines[index]
+        guard !line.isCode, let typed = typed(before: caret, in: index), let match = typed.firstMatch(of: /\$\$([^$\n\x{FFFC}]+)\$\$$/),
+            case let latex = match.1.trimmingCharacters(in: .whitespaces), !latex.isEmpty, !text.marks(at: caret).contains(where: { $0.kind == "code" })
+        else { return false }
+        let length = match.0.utf16.count
+        let point = BodyPoint(key: line.key, at: UInt32(typed.utf16.count - length))
+        let atom: JSON = ["type": "inlineMath", "attrs": ["latex": .string(latex)]]
+        perform { try $0.insertAtom(point: point, removed: UInt32(length), atom: atom.text) }
         return true
     }
 
@@ -816,6 +859,7 @@ protocol EditorView: AnyObject {
         view.setCaretHidden(next.isOnBlock && range.isEmpty)
         if next != state { state = next }
         readQuery()
+        hint = findHint(at: range, in: indexes.lowerBound)
     }
 
     /// The marks that all chosen letters have.

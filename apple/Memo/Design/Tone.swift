@@ -133,6 +133,10 @@ nonisolated extension Tone {
     static let sidebarInk = Tone(0x4D4D4D, 0xF2F2F2)
     static let sidebarAccent = Tone(0xD0D0D0, 0x1D1D1D)
     static let onSidebarAccent = Tone(0x171717, 0xF2F2F2)
+    /// For the parts of a chart or the curves of a graph, one after the other.
+    static let chart = [
+        Tone(0xF54900, 0x1447E6), Tone(0x009689, 0x00BC7D), Tone(0x104E64, 0xFE9A00), Tone(0xFFB900, 0xAD46FF), Tone(0xFE9A00, 0xFF2056),
+    ]
     static let clear = Tone(light: Paint(0, 0), dark: Paint(0, 0))
     static let shade = Tone(light: Paint(0, 0.55), dark: Paint(0, 0.55))
 }

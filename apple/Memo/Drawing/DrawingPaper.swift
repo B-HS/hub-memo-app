@@ -22,7 +22,7 @@ struct DrawingPaper: View {
                 if let box = pad.chosenBox {
                     Rectangle().strokeBorder(.signal, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                         .overlay(alignment: .bottomTrailing) {
-                            Rectangle().fill(.background).overlay { Rectangle().strokeBorder(.signal) }.frame(width: 12, height: 12).offset(x: 6, y: 6)
+                            Rectangle().fill(Tone.background).overlay { Rectangle().strokeBorder(.signal) }.frame(width: 12, height: 12).offset(x: 6, y: 6)
                         }
                         .frame(width: box.width * scale, height: box.height * scale)
                         .offset(x: box.left * scale, y: box.top * scale)

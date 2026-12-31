@@ -19,6 +19,8 @@ import SwiftUI
     /// Which cells of a table are chosen together.
     var tableChoice: TableChoice?
     var isCaptionOpen = false
+    /// The block has just been put in and asks for its content by itself.
+    var isNew = false
     /// Whether only the picture that a code describes shows.
     var isCodeHidden = false
     /// The tab that shows.
@@ -167,6 +169,14 @@ import SwiftUI
 
     /// Everything that is in the block.
     var content: JSON { line?.content.map(JSON.init(stored:)) ?? .null }
+
+    /// Whether the block was new until now.
+    func takeNew() -> Bool {
+        defer { if isNew { isNew = false } }
+        return isNew
+    }
+
+    func refreshFormulas() { for editor in editors.values { editor.refreshFormulas() } }
 
     func set(_ changes: [String: JSON]) { editor?.setAttributes(key, changes) }
     func exchange(_ block: JSON) { editor?.performInPlace { [key] in try $0.exchangeBlock(key: key, block: block.text) } }

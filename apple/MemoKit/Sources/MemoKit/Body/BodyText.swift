@@ -6,6 +6,9 @@ extension BodyRun {
     public static let lineBreak = "\u{2028}"
     public static let object = "\u{FFFC}"
 
+    /// Whether this is a formula between letters.
+    public var isFormula: Bool { atom.map { JSON(stored: $0)["type"].string == "inlineMath" } ?? false }
+
     /// What stands in the text view. It is as long as the core counts.
     public var shown: String {
         guard let atom else { return text.replacingOccurrences(of: "\n", with: Self.lineBreak) }

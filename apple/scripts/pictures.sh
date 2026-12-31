@@ -22,7 +22,11 @@ if [ "$kind" = mac ]; then
     take mac-dark dark /app/p/release -size 1360x860
     take mac-blocks light /app/p/blocks -size 1360x1240
     take mac-files light /app/p/garden -size 1360x1240
-    take mac-slash light /app/p/run -size 1360x860 -type /
+    take mac-study light /app/p/study -size 1360x1240
+    take mac-study-dark dark /app/p/study -size 1360x1240
+    take mac-quote light /app/p/run -size 1360x860 -insert articleQuote
+    take mac-sum light /app/p/run -size 1360x860 -type ' 12 * 3 ='
+    take mac-slash light /app/p/run -size 1360x860 -type ' /'
     take mac-drawing light /app/p/run -size 1360x860 -insert drawing
     take mac-files-dark dark /app/p/garden -size 1360x1240
     take mac-narrow light /app/p/trip -size 900x700
@@ -34,6 +38,7 @@ else
     take "$4-memo-dark" dark /app/p/release
     take "$4-blocks" light /app/p/blocks
     take "$4-files" light /app/p/garden
+    take "$4-study" light /app/p/study
     take "$4-drawing" light /app/p/run -insert drawing
     take "$4-search" light /app/all -dialog search
 fi
