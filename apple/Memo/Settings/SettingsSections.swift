@@ -70,11 +70,13 @@ struct WritingSettings: View {
 
 struct CalendarSettings: View {
     @Commands private var commands
+    @CalendarTools private var calendar
     @Environment(MemoStore.self) private var store
     @Environment(\.words) private var words
 
     var body: some View {
         let settings = store.settings
+        SettingSwitch(words("event.setting"), hint: words("event.settingHint"), isOn: settings.showsCalendar ?? calendar.room.isOn) { isOn in Task { await calendar.choose(isOn) } }
         SettingChoice(
             words("settingsWeek"), hint: words("settingsWeekHint"), options: WeekStart.allCases.map { ($0, words("weekStart.\($0.rawValue)")) },
             value: settings.weekStartsOn

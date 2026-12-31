@@ -166,7 +166,7 @@ struct InboxBox: View {
         let name = store.pages[schedule.pageId].map(words.name(of:)) ?? words("memoUnknownTitle")
         let isTemplate = schedule.kind == .template
         let kind = words(isTemplate ? "scheduleTemplate" : "reminder")
-        let rule = schedule.repeat.flatMap { $0.isNull ? nil : $0 }.map { MemoReminder.findRepeat($0).map { words("repeat.\($0)") } ?? words("repeatOther") }
+        let rule = schedule.repeat.flatMap { $0.isNull ? nil : words.repeating($0) }
         return InboxLine(
             icon: isTemplate ? .copyPlus : .alarmClock, title: name, detail: rule.map { "\(kind), \($0)" } ?? kind, isStrong: true,
             isCurrent: schedule.pageId == selectedId, moment: schedule.nextAt, isWholeMoment: true, menuLabel: words("notificationMenu", ["name": .text(name)]),

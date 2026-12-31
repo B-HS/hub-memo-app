@@ -61,6 +61,7 @@ struct MemoShell: View {
             .modifier(MemoDialogs())
             .modifier(TalkSheet(isWanted: !hasSidePane, width: width))
             .modifier(AskSheet(page: hasSidePane ? nil : askedPage, width: width))
+            .task { await session.calendar.readUse() }
             .onAppear { session.asks.localLabel = words("aiLocal") }
             .onChange(of: navigator.route, initial: true) { old, new in handle(new, since: old) }
             .focusedSceneValue(\.memoCommands, commands)
@@ -143,6 +144,9 @@ struct MemoShell: View {
         return place.pageId
     }
 
+    /// The event that is open in the calendar, which shows a month without one. `nil` anywhere else.
+    private var calendarEvent: EventPlace?? { if case .list(.calendar(_, let event)) = navigator.route { .some(event) } else { nil } }
+
     /// What shows of the history of the memo.
     private var history: HistoryPlace? {
         guard case .page(let place) = navigator.route, let page = store.pages[place.pageId], page.kind == .page, !page.isDatabase else { return nil }
@@ -151,7 +155,7 @@ struct MemoShell: View {
 
     @ViewBuilder private var content: some View {
         let view = store.pages.view(for: navigator.route)
-        let hasBody = asks.map { $0.id != nil } ?? (settings == nil ? pageId != nil && history != .list : settings?.section != nil)
+        let hasBody = asks.map { $0.id != nil } ?? calendarEvent.map { $0 == nil } ?? (settings == nil ? pageId != nil && history != .list : settings?.section != nil)
         if width == .phone {
             PhoneShell(view: view, pageId: pageId, history: history, settings: settings, database: database, rowDatabaseRoute: rowDatabaseRoute, asks: asks)
         } else {
@@ -275,6 +279,8 @@ struct ListColumn: View {
             FilesPane(kindName: kind, selectedId: selectedFileId).id(view)
         } else if view == .tasks {
             TasksPane(selectedId: selectedId)
+        } else if case .calendar(let day, let event) = view {
+            if let event { EventPane(place: event).id(event) } else { AgendaPane(day: day ?? Day.today, selectedPageId: selectedId) }
         } else if let history, let page = selectedId.flatMap({ store.pages[$0] }) {
             HistoryPane(page: page, view: view, selected: history).id("history \(page.id)")
         } else if case .pages(let pages) = view {
@@ -307,6 +313,8 @@ struct BodyColumn: View {
             }
         } else if case .version(let id)? = history, let page = pageId.flatMap({ store.pages[$0] }) {
             VersionPane(page: page, view: view, versionId: id).id(page.id)
+        } else if pageId == nil, case .calendar(let day, let event) = view {
+            MonthPane(day: day ?? Day.today, event: event)
         } else {
             BodyPane(view: view, pageId: pageId, databaseRoute: databaseRoute).id(pageId)
         }
@@ -332,6 +340,7 @@ private struct PhoneShell: View {
             .page(PagePlace(pageId: place.pageId, view: place.view, history: history == .list ? nil : .list))
         case .page where database != nil: database?.row == nil ? .home : database?.route
         case .page: rowDatabaseRoute ?? .list(view)
+        case .list(.calendar(let day, _?)): .list(.calendar(day: day, event: nil))
         case .settings(_?, _): .settings(nil, webhookId: nil)
         case .asks(_?): .asks(id: nil)
         default: .home
@@ -390,6 +399,7 @@ extension MemoRoute {
         case .library: .library(Library())
         case .list(.pages(.tags)): .list(.pages(.tags(TagsView())))
         case .list(.files): .list(.files(kind: nil))
+        case .list(.calendar(_, let event)): .list(.calendar(day: nil, event: event))
         default: self
         }
     }
@@ -406,6 +416,7 @@ private struct PhoneFolders: View {
                 words.brand,
                 end: {
                     BarIconButton(words("ask"), .sparkles, width: 48) { navigator.open(.asks(id: nil)) }
+                    BarIconButton(words("calendar"), .calendarDays, width: 48) { navigator.open(.list(.calendar(day: nil, event: nil))) }
                     BarIconButton(words("files"), .paperclip, width: 48) { navigator.open(.list(.files(kind: nil))) }
                     InboxButton()
                 })
@@ -435,6 +446,14 @@ private struct HeaderBar: View {
 
     private var isAsking: Bool { if case .asks = navigator.route { true } else { canAskBeside && navigator.sideAskId != nil && !navigator.talk.isOpen } }
 
+    private var isInCalendar: Bool {
+        switch navigator.route {
+        case .list(.calendar): true
+        case .page(let place): if case .calendar? = place.view { true } else { false }
+        default: false
+        }
+    }
+
     private var isInFiles: Bool {
         switch navigator.route {
         case .list(.files): true
@@ -453,6 +472,7 @@ private struct HeaderBar: View {
                 Color.clear.contentShape(.rect).windowDrag()
                 BarButton(words("ask"), icon: .sparkles, shortcut: "\u{2318}J", isActive: isAsking) { if canAskBeside { navigator.toggleSideAsk() } else { navigator.open(.asks(id: nil)) } }
                     .keyboardShortcut("j", modifiers: .command)
+                BarButton(words("calendar"), icon: .calendarDays, hasSelection: isInCalendar) { navigator.open(.list(.calendar(day: nil, event: nil))) }
                 BarButton(words("files"), icon: .paperclip, hasSelection: isInFiles) { navigator.open(.list(.files(kind: nil))) }
                 InboxButton()
             }

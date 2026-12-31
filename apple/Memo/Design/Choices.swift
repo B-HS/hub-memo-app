@@ -150,3 +150,81 @@ struct ColorBox: View {
         }
     }
 }
+
+/// A few choices below each other, of which one holds.
+struct RadioChoices<Value: Hashable>: View {
+    let label: String
+    let options: [(value: Value, name: String)]
+    let value: Value
+    let onChange: (Value) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(options, id: \.value) { option in
+                let isOn = option.value == value
+                Button { onChange(option.value) } label: {
+                    HStack(spacing: 8) {
+                        Circle().strokeBorder(isOn ? Tone.ink : .field).frame(width: 16, height: 16).overlay { if isOn { Circle().fill(.ink).frame(width: 8, height: 8) } }
+                        Text(verbatim: option.name).text(.xs).foregroundStyle(.ink).lineLimit(1)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A field that opens a list of names, each with a color before it.
+struct SwatchBox<Value: Hashable>: View {
+    let label: String
+    let options: [(value: Value, name: String, tone: Tone)]
+    let value: Value
+    let onChange: (Value) -> Void
+
+    private func swatch(_ tone: Tone) -> some View { RoundedRectangle(cornerRadius: 1).fill(tone).frame(width: 12, height: 12) }
+
+    var body: some View {
+        let chosen = options.first { $0.value == value }
+        BoxMenu(alignsEnd: false, width: 224) {
+            BoundedScroll(320) { SwatchRows(options: options, value: value, onChange: onChange) }
+        } label: { _ in
+            HStack(spacing: 8) {
+                if let chosen { swatch(chosen.tone) }
+                Text(verbatim: chosen?.name ?? "").text(.xs).foregroundStyle(.ink).lineLimit(1)
+                Spacer(minLength: 0)
+                Icon(.chevronDown, size: 14).foregroundStyle(.mutedInk)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(.field) }
+            .contentShape(.rect)
+        }
+        .accessibilityLabel(label)
+        .accessibilityValue(chosen?.name ?? "")
+    }
+
+    private struct SwatchRows: View {
+        let options: [(value: Value, name: String, tone: Tone)]
+        let value: Value
+        let onChange: (Value) -> Void
+        @Environment(\.dismissFloating) private var dismiss
+
+        var body: some View {
+            VStack(spacing: 0) {
+                ForEach(options, id: \.value) { option in
+                    PickRow(isChosen: option.value == value) {
+                        dismiss()
+                        onChange(option.value)
+                    } label: {
+                        RoundedRectangle(cornerRadius: 1).fill(option.tone).frame(width: 12, height: 12)
+                        Text(verbatim: option.name).lineLimit(1)
+                    }
+                }
+            }
+        }
+    }
+}

@@ -39,6 +39,8 @@ enum DialogRequest {
     case pageLayout(sourceId: String)
     case rowLinks(sourceId: String)
     case templates(sourceId: String, viewId: String)
+    /// Lets a template make rows by itself.
+    case templateRepeat(MemoPage, sourceId: String, viewId: String)
     case sources(databaseId: String)
     case importCsv(sourceId: String)
     case newSprint(sourceId: String)
@@ -55,6 +57,17 @@ enum DialogRequest {
     case webhook(Webhook?)
     case renewWebhookSecret(Webhook)
     case removeWebhook(Webhook)
+    case newEvent(day: String, for: MemoPage?)
+    case event(CalendarEvent)
+    /// Asks how much of an event that repeats goes to another day.
+    case moveEvent(CalendarEvent, [String: JSON])
+    case removeEvent(CalendarEvent)
+    /// Finds a memo for an event.
+    case connectMemo(CalendarEvent)
+    /// Finds something of the other apps for a memo.
+    case connect(MemoPage)
+    case storedFile(Connection)
+    case blogDraft(MemoPage)
     case connectAI(AIProvider.Name)
     case localAI
     case disconnectAI(AIProvider)

@@ -414,6 +414,7 @@ struct BodyPane: View {
             if let source = source(of: page) {
                 PinnedProperties(page: page, source: source, isEditable: canEdit, isLocked: isStructureLocked(source, canEdit: canEdit))
             }
+            if page.trashedAt == nil { PageConnections(page: page) }
         }
     }
 

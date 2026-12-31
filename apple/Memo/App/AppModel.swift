@@ -114,6 +114,8 @@ import SwiftUI
     let asks: AskRoom
     let automations: AutomationRoom
     let webhooks: WebhookRoom
+    let calendar: CalendarRoom
+    let connections: ConnectionRoom
     /// What people say about the pages that were open.
     @ObservationIgnored private var talks: [String: PageThreads] = [:]
     /// Rows whose parts do not show.
@@ -133,6 +135,8 @@ import SwiftUI
         asks = AskRoom(hub: hub)
         automations = AutomationRoom(hub: hub)
         webhooks = WebhookRoom(hub: hub)
+        calendar = CalendarRoom(hub: hub, store: store)
+        connections = ConnectionRoom(hub: hub, store: store)
         asks.localModel = LocalModelBox.read()
         asks.chosenId = defaults.string(forKey: DeviceKey.askModel)
         foldedRows = defaults.stringArray(forKey: DeviceKey.foldedRows) ?? []
@@ -157,6 +161,10 @@ import SwiftUI
             guard let threads = talks[pageId] else { return }
             Task { await threads.readAgain(threadId) }
         case .notification: Task { await inbox.read(.inbox) }
+        case .calendar:
+            connections.hearNews()
+            Task { await calendar.hearNews() }
+        case .connected: connections.hearNews()
         default: break
         }
     }

@@ -217,6 +217,8 @@ struct MemoPicker: View {
     let title: String
     let description: String
     let ownId: String
+    /// Whether memos that the user cannot change are there too.
+    var takesAny = false
     let onPick: (MemoPage) -> Void
     @State private var text = ""
     @Environment(MemoStore.self) private var store
@@ -224,7 +226,7 @@ struct MemoPicker: View {
     @Environment(\.words) private var words
 
     var body: some View {
-        let found = store.pages.called(text, limit: Self.limit, except: ownId) { words.name(of: $0) }.filter(\.isEditable)
+        let found = store.pages.called(text, limit: Self.limit, except: ownId) { words.name(of: $0) }.filter { takesAny || $0.isEditable }
         DialogFrame(title, description: description) {
             PickerSearch(label: words("search"), text: $text)
             ThinScroll {

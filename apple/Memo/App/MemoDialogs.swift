@@ -123,6 +123,8 @@ private struct DialogView: View {
             ) { next in if next != name { tools.changeView(view, ["name": .string(next)]) } }
         case .sources(let databaseId): SourcesDialog(databaseId: databaseId)
         case .templates(let sourceId, let viewId): TemplatesDialog(sourceId: sourceId, viewId: viewId)
+        case .templateRepeat(let template, let sourceId, let viewId):
+            TemplateRepeatDialog(template: template).onDisappear { if navigator.dialog == nil { navigator.dialog = .templates(sourceId: sourceId, viewId: viewId) } }
         case .viewColors(let viewId):
             if let view = store.views[viewId], let source = view.sourceId.flatMap({ store.sources[$0] }) {
                 ViewColorsDialog(view: view, properties: session.seen.reader(for: source.id).see(source).shownProperties)
@@ -145,6 +147,14 @@ private struct DialogView: View {
         case .question(let question):
             ConfirmDialog(title: words("automation.confirmTitle"), description: question.text, confirmLabel: words("automation.goOn"), isDestructive: false) { question.close(true) }
                 .onDisappear { question.close(false) }
+        case .newEvent(let day, let page): NewEventDialog(day: day, page: page)
+        case .event(let event): EventDialog(event: event)
+        case .moveEvent(let event, let changes): MoveEventDialog(event: event, changes: changes)
+        case .removeEvent(let event): RemoveEventDialog(event: event)
+        case .connectMemo(let event): ConnectMemoDialog(event: event)
+        case .connect(let page): ConnectDialog(page: page)
+        case .storedFile(let file): StoredFileDialog(file: file)
+        case .blogDraft(let page): BlogDraftDialog(page: page)
         case .webhook(let webhook): WebhookDialog(webhook: webhook)
         case .renewWebhookSecret(let webhook): RenewSecretDialog(webhook: webhook)
         case .removeWebhook(let webhook):

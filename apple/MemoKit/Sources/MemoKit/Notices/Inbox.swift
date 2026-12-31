@@ -76,6 +76,15 @@ import Observation
         await finish(scheduleId)
     }
 
+    /// When a template makes a row by itself.
+    public func rule(ofTemplate id: String) -> Schedule? { schedules?.first { $0.kind == .template && $0.pageId == id } }
+
+    /// Lets a template make rows by itself from a moment on. Without a rule it stops.
+    public func setRule(ofTemplate id: String, from startsAt: String, timeZone: String, _ rule: JSON?) async throws {
+        if let rule { _ = try await hub.repeatTemplate(id, from: startsAt, in: timeZone, rule) } else { try await hub.stopTemplate(id) }
+        await readSchedules()
+    }
+
     private func finish(_ scheduleId: String) async {
         show { $0.scheduleId != scheduleId }
         await readSchedules()

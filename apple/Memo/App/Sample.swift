@@ -29,7 +29,7 @@ enum Sample {
             case "quick": return .quickNote(QuickNote(text: "현관 전구 60W 하나"))
             case "share", "publish": return pages.first { $0.0.id == SampleTalk.pageId }.map { .share($0.0, name == "share" ? .people : .web) }
             case "icon": return pages.first { $0.0.id == "book" }.map { .pageIcon($0.0) }
-            default: return nil
+            default: return SampleWork.dialog(name, pages.map(\.0))
             }
         }
         /// `-find <words>` opens the search in the memo.
@@ -62,7 +62,7 @@ enum Sample {
             self.session = session
             let pages = pages
             let talked = pages.first { $0.0.id == SampleTalk.pageId }?.1
-            if let talked { SampleHub.added = SampleTalk.answers(talked) }
+            if let talked { SampleHub.added = SampleTalk.answers(talked).merging(SampleWork.answers) { $1 } }
             Task {
                 if let talked { await hub.put(company: SampleTalk.company(talked)) }
                 for (id, info, content) in SampleFiles.make() { await hub.put(id, info, content: content) }

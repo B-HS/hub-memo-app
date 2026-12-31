@@ -121,6 +121,11 @@ struct ReminderField: View {
     }
 }
 
+extension Words {
+    /// How often something comes again.
+    func repeating(_ rule: JSON?) -> String { rule.flatMap(MemoReminder.findRepeat).map { self("repeat.\($0)") } ?? self("repeatOther") }
+}
+
 /// How often something comes again, or that it does not.
 struct RepeatField: View {
     private static let (none, other) = ("none", "other")

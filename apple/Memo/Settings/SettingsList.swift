@@ -3,7 +3,7 @@ import SwiftUI
 
 extension SettingsSection {
     /// The sections that this app has.
-    static let shown: [SettingsSection] = [.general, .writing, .calendar, .offline, .connect, .developer]
+    static let shown: [SettingsSection] = [.general, .writing, .calendar, .offline, .ai, .connect, .webhooks, .developer]
 
     var icon: IconName {
         switch self {

@@ -108,6 +108,7 @@ struct InlineHost: View {
     @State private var id = UUID()
     @AutomationTools private var automations
     @Environment(Floating.self) private var floating
+    @Environment(MemoSession.self) private var session
     @Environment(Navigator.self) private var navigator
     @Environment(\.openURL) private var openURL
 
@@ -125,6 +126,12 @@ struct InlineHost: View {
                 editor.openedAddress = nil
                 if let route = MemoRoute(address: address) { navigator.open(route) } else if let url = URL(string: address) { openURL(url) }
             }
+            .onChange(of: editor.askedEventDay) { _, day in
+                guard let day else { return }
+                editor.askedEventDay = nil
+                let page = session.store.pages[editor.body.pageId]
+                navigator.dialog = .newEvent(day: day, for: page?.isLocked == true ? nil : page)
+            }
             .onChange(of: editor.pressedButton) { _, place in
                 guard let place else { return }
                 editor.pressedButton = nil
@@ -138,6 +145,7 @@ struct InlineHost: View {
 private struct InlineBox: View {
     let editor: BodyEditor
     let pressed: PressedInline
+    @Environment(MemoSession.self) private var session
     @Environment(Navigator.self) private var navigator
     @Environment(Toasts.self) private var toasts
     @Environment(\.openURL) private var openURL
@@ -201,6 +209,12 @@ private struct InlineBox: View {
                     var attributes: JSON = ["from": .string(moment)]
                     if hour != nil { attributes["timeZone"] = .string(TimeZone.current.identifier) }
                     editor.setAtom(pressed, ["type": "dateMention", "attrs": attributes])
+                }
+                if session.calendar.isOn {
+                    BoxButton(words("detected.event"), icon: .calendarPlus, look: .ghost, size: .sm) {
+                        dismiss()
+                        editor.root.askedEventDay = day
+                    }
                 }
             }
         }

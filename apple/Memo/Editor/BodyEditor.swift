@@ -75,6 +75,8 @@ protocol EditorView: AnyObject {
     var pressed: (editor: BodyEditor, place: PressedInline)?
     var openedAddress: String?
     var pressedButton: ButtonPlace?
+    /// The day of a date in the text that the user wants an event on.
+    var askedEventDay: String?
     /// What the user wants to put in that has to be chosen or made first.
     var insertRequest: InsertKind?
     /// Takes files that were pasted or dropped, for the text that they go into.

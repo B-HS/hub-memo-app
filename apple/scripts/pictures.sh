@@ -3,11 +3,14 @@
 set -eu
 export TZ=Asia/Seoul SIMCTL_CHILD_TZ=Asia/Seoul
 kind=$1 app=$2 out=$3
+# Only the pictures whose name has this in it.
+only=${PICTURES:-calendar$|calendar-|event|connect-memo|ask|ai$|automation|webhook|talk$|share$|start}
 mkdir -p "$out"
 
 take() {
     name=$1 theme=$2 address=$3
     shift 3
+    echo "$name" | grep -qE "$only" || return 0
     if [ "$kind" = mac ]; then
         perl -e 'alarm 25; exec @ARGV' "$app/Contents/MacOS/Memo" -sample YES -open "$address" -memo-theme "$theme" -memo-locale ko -picture "$out/$name.png" "$@" || echo "no picture: $name"
     else
@@ -64,6 +67,18 @@ if [ "$kind" = mac ]; then
     take mac-share light /app/p/release -size 1360x860 -dialog share
     take mac-publish light /app/p/release -size 1360x860 -dialog publish
     take mac-inbox light /app/inbox -size 1360x860
+    take mac-calendar light /app/calendar -size 1360x860
+    take mac-calendar-dark dark /app/calendar -size 1360x860
+    take mac-event light "/app/calendar?event=sync&on=$(date +%Y-%m-%d)" -size 1360x860
+    take mac-calendar-memo light "/app/p/release?in=calendar" -size 1360x860
+    take mac-event-edit light /app/calendar -size 1360x900 -dialog event
+    take mac-connect-memo light /app/p/release -size 1360x860 -dialog connect
+    take mac-ask light "/app/ask/a1" -size 1360x860
+    take mac-ai light /app/settings/ai -size 1360x860
+    take mac-automations light /app/p/moving -size 1360x860 -dialog automations
+    take mac-automation light /app/p/moving -size 1360x960 -dialog automation
+    take mac-webhooks light /app/settings/webhooks -size 1360x860
+    take mac-webhook light "/app/settings/webhooks/w1" -size 1360x860
     take mac-shared light /app/shared -size 1360x860
 else
     take "$4-home" light /app
@@ -91,5 +106,11 @@ else
     take "$4-tasks" light /app/tasks
     take "$4-talk" light "/app/p/release?thread=slow"
     take "$4-inbox" light /app/inbox
+    take "$4-calendar" light /app/calendar
+    take "$4-event" light "/app/calendar?event=sync&on=$(date +%Y-%m-%d)"
+    take "$4-event-edit" light /app/calendar -dialog event
+    take "$4-ask" light "/app/ask/a1"
+    take "$4-automation" light /app/p/moving -dialog automation
+    take "$4-webhook" light "/app/settings/webhooks/w1"
     take "$4-share" light /app/p/release -dialog share
 fi

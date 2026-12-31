@@ -110,6 +110,13 @@ extension MemoCommands {
         ]
     }
 
+    private func connectAction(_ page: MemoPage) -> MenuAction { MenuAction("connect", words("connection.add"), .link2) { navigator.dialog = .connect(page) } }
+
+    /// Only those who write the blog can.
+    private func blogActions(_ page: MemoPage) -> [MenuAction] {
+        session.account.isAdmin ? [MenuAction("blog-draft", words("connection.blog"), .newspaper) { navigator.dialog = .blogDraft(page) }] : []
+    }
+
     private func checkActions(_ page: MemoPage) -> [MenuAction] {
         guard page.isEditable, !page.isTemplate else { return [] }
         return [MenuAction("check", words("check.title"), .badgeCheck) { navigator.dialog = .pageCheck(page) }]
@@ -134,8 +141,8 @@ extension MemoCommands {
         let actions = rowMenuActions(page)
         // The hub knows neither the text nor versions of a locked memo.
         let more = page.isLocked
-            ? [] : (page.isOwn ? [publishAction(page)] : []) + historyActions(page, view) + readOnlyActions(page) + checkActions(page) + saveAsTemplateActions(page) + markdownActions(page)
-        return actions.filter { !$0.isDestructive } + more + actions.filter(\.isDestructive)
+            ? [] : (page.isOwn ? [publishAction(page)] + blogActions(page) : []) + historyActions(page, view) + readOnlyActions(page) + checkActions(page) + saveAsTemplateActions(page) + markdownActions(page)
+        return actions.filter { !$0.isDestructive } + [connectAction(page)] + more + actions.filter(\.isDestructive)
     }
 
     private func renameActions(_ folder: MemoPage) -> [MenuAction] {
