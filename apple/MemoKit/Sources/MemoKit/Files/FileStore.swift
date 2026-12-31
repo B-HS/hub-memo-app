@@ -42,6 +42,13 @@ public struct NewFile: Sendable {
         case data(Data)
         /// It is copied, so that the original can go.
         case file(URL)
+
+        func read() throws -> Data {
+            switch self {
+            case .data(let data): data
+            case .file(let url): try Data(contentsOf: url, options: .mappedIfSafe)
+            }
+        }
     }
 
     public var content: Content
@@ -75,6 +82,8 @@ struct FileDelays: Sendable {
     @ObservationIgnored private var attempts: [String: Int] = [:]
     @ObservationIgnored private var sending: Task<Void, Never>?
     @ObservationIgnored private var failureCount = 0
+    /// Of the locked memos that are open.
+    @ObservationIgnored private var secrets: [String: FileSecret] = [:]
     @ObservationIgnored private let retryDelay = Delay()
     private let api: any FileAPI
     private let database: MemoDatabase
@@ -84,6 +93,7 @@ struct FileDelays: Sendable {
         self.api = api
         self.database = database
         self.delays = delays
+        dropOpened()
     }
 
     /// The file, which is read as long as somebody has it.
@@ -109,8 +119,8 @@ struct FileDelays: Sendable {
         do {
             if let (stored, url) = try await database.readFile(file.id) {
                 let refusal = refusals[file.id]
-                file.info = stored.info
-                file.url = url
+                file.info = secrets[file.id]?.info ?? stored.info
+                file.url = try await openStored(file.id, url)
                 file.refusal = refusal
                 if file.status != .sending { file.status = !stored.isWaiting ? .ready : refusal == nil ? .waiting : .refused }
                 return
@@ -125,7 +135,7 @@ struct FileDelays: Sendable {
 
     private func pull(_ file: OpenFile) async throws {
         let found = try await api.readFile(file.id)
-        file.info = found.info
+        file.info = secrets[file.id]?.info ?? found.info
         file.thumbnail = found.thumbnail
         guard found.status == "ready", let address = found.url else {
             file.status = found.status == nil ? .gone : .arriving
@@ -141,20 +151,31 @@ struct FileDelays: Sendable {
         file.readAt = Date()
         if found.info.isKept {
             let content = try await api.loadContent(address)
-            file.url = try await database.keep(StoredFile(id: file.id, info: found.info, isWaiting: false), .file(content), isMoved: true)
+            let url = try await database.keep(StoredFile(id: file.id, info: found.info, isWaiting: false), .file(content), isMoved: true)
+            file.url = try await openStored(file.id, url)
+        } else if secrets[file.id] != nil {
+            let content = try await api.loadContent(address)
+            defer { try? FileManager.default.removeItem(at: content) }
+            file.url = try await openStored(file.id, content)
         } else {
             file.url = (api as? HubClient)?.contentURL(address) ?? URL(string: address)
         }
         file.status = .ready
     }
 
-    /// Takes files of the user and returns their names for the text. They do not wait for the hub.
-    public func add(_ files: [NewFile], pageId: String? = nil) async throws -> [(id: String, info: FileInfo)] {
-        guard files.allSatisfy({ ($0.info.sizeBytes ?? 0) <= Self.maxBytes }) else { throw HubError(code: "DRIVE_FILE_TOO_LARGE", status: 413) }
+    /// Takes files of the user and returns their names for the text. They do not wait for the hub. For a locked memo `lock` encrypts them first.
+    func add(_ files: [NewFile], pageId: String? = nil, lock: FileSecret.Lock? = nil) async throws -> [(id: String, info: FileInfo)] {
+        guard files.allSatisfy({ ($0.info.sizeBytes ?? 0) <= (lock == nil ? Self.maxBytes : FileSecret.maxBytes) }) else { throw HubError(code: "DRIVE_FILE_TOO_LARGE", status: 413) }
         var added: [(id: String, info: FileInfo)] = []
         for file in files {
             let id = UUID().uuidString.lowercased()
-            _ = try await database.keep(StoredFile(id: id, info: file.info, pageId: pageId, isWaiting: true), file.content)
+            if let lock {
+                let (content, info) = try await FileSecret.seal(file.content.read(), lock)
+                secrets[id] = FileSecret(lock, file.info)
+                _ = try await database.keep(StoredFile(id: id, info: info, pageId: pageId, isWaiting: true), .data(content))
+            } else {
+                _ = try await database.keep(StoredFile(id: id, info: file.info, pageId: pageId, isWaiting: true), file.content)
+            }
             added.append((id, file.info))
         }
         await count()
@@ -177,10 +198,72 @@ struct FileDelays: Sendable {
 
     /// The content itself, for a download or to go on with a drawing.
     public func readContent(_ id: String) async throws -> URL {
-        if let stored = try await database.readFile(id) { return stored.url }
+        if let stored = try await database.readFile(id) { return try await openStored(id, stored.url) }
         let found = try await api.readFile(id)
         guard let address = found.url else { throw HubError(code: "NOT_FOUND", status: 404) }
-        return try await api.loadContent(address)
+        return try await openStored(id, try await api.loadContent(address))
+    }
+
+    // MARK: - Locked memos
+
+    /// Where the contents of locked memos are while somebody looks at them.
+    private var openedFolder: URL { database.folder.appending(path: "opened", directoryHint: .isDirectory) }
+
+    private func dropOpened() { try? FileManager.default.removeItem(at: openedFolder) }
+
+    /// A content that can be shown: the file as it is, or an opened copy of one that belongs to a locked memo.
+    private func openStored(_ id: String, _ url: URL) async throws -> URL {
+        guard let secret = secrets[id] else { return url }
+        let opened = openedFolder.appending(path: StoredFile(id: id, info: secret.info, isWaiting: false).fileName)
+        if !FileManager.default.fileExists(atPath: opened.path) { try await secret.open(url, to: opened) }
+        guard secrets[id] != nil else {
+            try? FileManager.default.removeItem(at: opened)
+            throw VaultCrypto.Failure.unreadable
+        }
+        return opened
+    }
+
+    /// Lets the files of a locked memo be shown while the memo is open.
+    func add(_ added: [String: FileSecret]) {
+        let unknown = added.keys.filter { secrets[$0] == nil }
+        secrets.merge(added) { $1 }
+        for file in unknown.compactMap({ opened[$0]?.file }) { Task { await reload(file) } }
+    }
+
+    /// Forgets how the files of locked memos are opened, and what was shown of them.
+    func dropSecrets() {
+        for file in secrets.keys.compactMap({ opened[$0]?.file }) { (file.status, file.info, file.thumbnail, file.url) = (.loading, nil, nil, nil) }
+        secrets = [:]
+        dropOpened()
+    }
+
+    private func readInfo(_ id: String) async throws -> FileInfo {
+        if let stored = try await database.readFile(id) { return stored.file.info }
+        return try await api.readFile(id).info
+    }
+
+    private func send(_ content: Data, _ info: FileInfo) async throws -> String {
+        let id = UUID().uuidString.lowercased()
+        let url = FileManager.default.temporaryDirectory.appending(path: "sent-\(id)")
+        try content.write(to: url, options: .atomic)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try await api.sendFile(StoredFile(id: id, info: info, isWaiting: false), content: url) { _ in }
+        return id
+    }
+
+    /// Sends a file once more, encrypted and under a new id.
+    func sendLocked(_ id: String, _ lock: FileSecret.Lock) async throws -> (id: String, info: FileInfo) {
+        let info = try await readInfo(id)
+        let content = try Data(contentsOf: try await readContent(id), options: .mappedIfSafe)
+        guard content.count <= FileSecret.maxBytes else { throw HubError(code: BodyStore.tooLargeCode, status: 413) }
+        let sealed = try await FileSecret.seal(content, lock)
+        return (try await send(sealed.content, sealed.info), info)
+    }
+
+    /// The other way round, for a memo whose lock goes away.
+    func sendOpened(_ id: String) async throws -> String {
+        guard let info = secrets[id]?.info else { throw HubError(code: "NOT_FOUND", status: 404) }
+        return try await send(Data(contentsOf: try await readContent(id), options: .mappedIfSafe), info)
     }
 
     private func count() async {
