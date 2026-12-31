@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// The version of `contract/memo/schema.json` of the hub that this engine knows.
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 4;
 const ROOT: &str = "body";
 const LOCAL: &str = "local";
 

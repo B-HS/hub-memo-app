@@ -5,7 +5,7 @@ import Testing
 @testable import MemoKit
 
 @MainActor @Suite struct MemoStoreTests {
-    let hub = FakeHub()
+    let hub = MemoryHub()
 
     private func open(_ folder: URL = makeFolder()) -> MemoStore { MemoStore(userId: "me", api: hub, folder: folder, delays: .fast) }
 

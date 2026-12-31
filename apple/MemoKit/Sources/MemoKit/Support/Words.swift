@@ -44,10 +44,14 @@ public struct Words: Sendable {
         uniqueKeysWithValues: Language.allCases.map { ($0, load($0)) }
     )
 
+    private static func read(_ name: String) -> JSON {
+        guard let url = Bundle.module.url(forResource: name, withExtension: "json"), let data = try? Data(contentsOf: url) else { return .null }
+        return (try? JSONDecoder().decode(JSON.self, from: data)) ?? .null
+    }
+
+    /// The texts of the web app, and below `app` those that only the app needs.
     private static func load(_ language: Language) -> [String: String] {
-        guard let url = Bundle.module.url(forResource: language.rawValue, withExtension: "json"),
-            let data = try? Data(contentsOf: url), let root = try? JSONDecoder().decode(JSON.self, from: data)
-        else { return [:] }
+        let root = read(language.rawValue)
         var texts: [String: String] = [:]
         func collect(_ value: JSON, _ path: String) {
             switch value {
@@ -58,6 +62,7 @@ public struct Words: Sendable {
         }
         collect(root["memo"], "")
         collect(root["ui"], "ui")
+        collect(read("app-\(language.rawValue)"), "app")
         return texts
     }
 

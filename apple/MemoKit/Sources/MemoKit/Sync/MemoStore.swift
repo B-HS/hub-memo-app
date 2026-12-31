@@ -84,6 +84,13 @@ public struct MemoStoreDelays: Sendable {
         self.init(userId: userId, api: hub, folder: folder)
     }
 
+    #if DEBUG
+        /// Memos that no server has.
+        public convenience init(userId: String, sample: MemoryHub, folder: URL) {
+            self.init(userId: userId, api: sample, folder: folder)
+        }
+    #endif
+
     init(userId: String, api: any MemoAPI, folder: URL, delays: MemoStoreDelays = MemoStoreDelays()) {
         self.userId = userId
         self.api = api

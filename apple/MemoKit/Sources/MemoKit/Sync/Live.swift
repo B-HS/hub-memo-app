@@ -131,6 +131,7 @@ extension HubClient {
         return AsyncThrowingStream { continuation in
             var request = URLRequest(url: address)
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            request.setValue(Self.origin, forHTTPHeaderField: "Origin")
             let connection = URLSession(configuration: configuration, delegate: EventConnection(continuation), delegateQueue: nil)
             let task = connection.dataTask(with: request)
             continuation.onTermination = { _ in task.cancel() }

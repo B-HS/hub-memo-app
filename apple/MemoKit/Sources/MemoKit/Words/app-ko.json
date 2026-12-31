@@ -1,0 +1,13 @@
+{
+    "back": "뒤로",
+    "forward": "앞으로",
+    "newWindow": "새 창",
+    "login": {
+        "account": "GitHub, Google 계정",
+        "github": "GitHub로 계속하기",
+        "google": "Google로 계속하기",
+        "failed": "로그인하지 못했습니다",
+        "networkFailed": "서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.",
+        "tryAgainLater": "잠시 뒤 다시 시도해 주세요."
+    }
+}

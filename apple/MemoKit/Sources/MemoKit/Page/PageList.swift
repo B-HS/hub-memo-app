@@ -50,6 +50,11 @@ public struct PageSection: Identifiable, Hashable, Sendable {
     public var key: SectionKey
     public var pages: [MemoPage]
     public var id: SectionKey { key }
+
+    public init(key: SectionKey, pages: [MemoPage]) {
+        self.key = key
+        self.pages = pages
+    }
 }
 
 public struct ListOrder: Hashable, Sendable {

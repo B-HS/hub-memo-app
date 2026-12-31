@@ -1,0 +1,13 @@
+{
+    "back": "戻る",
+    "forward": "進む",
+    "newWindow": "新規ウインドウ",
+    "login": {
+        "account": "GitHub, Googleアカウント",
+        "github": "GitHubで続ける",
+        "google": "Googleで続ける",
+        "failed": "ログインできませんでした",
+        "networkFailed": "サーバーに接続できませんでした。ネットワーク接続を確認してください。",
+        "tryAgainLater": "しばらくしてからもう一度お試しください。"
+    }
+}
