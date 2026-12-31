@@ -74,7 +74,10 @@ private struct SessionView: View {
     var body: some View {
         FloatingHost { MemoShell() }
             .environment(navigator)
-            .onAppear { if let dialog = Sample.dialog { navigator.dialog = dialog } }
+            .onAppear {
+                if let dialog = Sample.dialog { navigator.dialog = dialog }
+                if let peek = Sample.peek { navigator.peek = peek }
+            }
             .focusedSceneValue(navigator)
             .onOpenURL { address in
                 hasBegun = true

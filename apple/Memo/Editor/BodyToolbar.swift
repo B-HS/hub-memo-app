@@ -107,6 +107,10 @@ struct BodyToolbar: View {
                     }
                 }
                 LinkButton(editor: editor, line: .leading, width: 40)
+                ForEach([InsertKind.file, .drawing], id: \.self) { kind in
+                    BarIconButton(words("blockName.\(kind.rawValue)"), kind.icon, line: .leading, width: 40) { editor.root.insertRequest = kind }
+                        .disabled(!editor.isEditable)
+                }
             }
             .frame(height: BarHeight.section - 1)
             Hairline()

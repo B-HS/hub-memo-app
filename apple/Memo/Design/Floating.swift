@@ -15,6 +15,8 @@ struct FloatingItem: Identifiable {
         case choices(anchor: CGRect)
         /// Stands over everything, in the middle.
         case dialog
+        /// Takes the whole screen of a phone.
+        case screen
         /// Comes up from the lower edge of a phone.
         case drawer
         /// Only tells something and takes no press.
@@ -65,7 +67,7 @@ extension FloatingItem {
     var isBox: Bool {
         switch kind {
         case .box, .hint, .choices: true
-        case .dialog, .drawer: false
+        case .dialog, .screen, .drawer: false
         }
     }
 }
@@ -140,6 +142,8 @@ private struct FloatingLayer: View {
                         .offset(y: isShown ? 0 : 4)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .screen:
+                item.content.accessibilityAddTraits(.isModal).frame(maxWidth: .infinity, maxHeight: .infinity).opacity(isShown ? 1 : 0)
             case .drawer:
                 ZStack(alignment: .bottom) {
                     Rectangle().fill(.shade).ignoresSafeArea().onTapGesture(perform: onDismiss).accessibilityHidden(true)

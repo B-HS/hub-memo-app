@@ -5,6 +5,8 @@ import SwiftUI
 struct BodyPane: View {
     let view: ListView
     let pageId: String?
+    /// Whether it stands beside or over the screen that is open.
+    var isBeside = false
     @State private var memoBody: MemoBody?
     @State private var editor: BodyEditor?
     @State private var isFinding = Sample.words != nil
@@ -57,7 +59,7 @@ struct BodyPane: View {
     }
 
     @ViewBuilder private var lead: some View {
-        if !width.hasList { BarIconButton(words("backToList"), .chevronLeft, line: .trailing) { navigator.goUp(to: .list(view)) } }
+        if !width.hasList, !isBeside { BarIconButton(words("backToList"), .chevronLeft, line: .trailing) { navigator.goUp(to: .list(view)) } }
     }
 
     private var nothing: some View {
@@ -93,7 +95,7 @@ struct BodyPane: View {
             PageBar {
                 lead
             } content: {
-                PageTrail(page: page, view: view)
+                PageTrail(page: page, view: view, isBeside: isBeside)
             } end: {
                 bar(page, isTrashed: isTrashed)
             }
@@ -126,7 +128,9 @@ struct BodyPane: View {
             BarMenu(words("more"), .ellipsis) { MenuRows(actions: commands.trashActions(page).filter { $0.id != "restore" }) }
             BarButton(words("restore"), icon: .archiveRestore) { commands.restore(page) }
         } else {
-            if page.kind == .page, !page.isLocked, page.isEditable, width != .phone {
+            if isBeside {
+                BarIconButton(words("database.openWhole"), .maximize2) { navigator.open(page.route()) }
+            } else if page.kind == .page, !page.isLocked, page.isEditable, width != .phone {
                 BarIconButton(words("history"), .history) {
                     navigator.open(.page(PagePlace(pageId: page.id, view: view, history: .list)))
                 }
@@ -142,6 +146,7 @@ struct BodyPane: View {
                         + actions(page))
             }
             .box(isPresented: $isLookOpen, alignsEnd: true) { PageLookForm(pageId: page.id, isEditable: page.isEditable && !page.isReadOnly) }
+            if isBeside { BarIconButton(words("close"), .x) { navigator.peek = nil } }
         }
     }
 
@@ -352,6 +357,7 @@ private struct PageTrail: View {
 
     let page: MemoPage
     let view: ListView
+    let isBeside: Bool
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.words) private var words
@@ -359,13 +365,14 @@ private struct PageTrail: View {
     var body: some View {
         let pages = store.pages
         HStack(spacing: 6) {
-            if page.trashedAt != nil {
+            if isBeside {
+            } else if page.trashedAt != nil {
                 crumb(words("trash"), .list(.pages(.trash)))
             } else {
                 ForEach(pages.wayUp(from: page.parentId).reversed()) { place in crumb(words.name(of: place), place.route(in: view)) }
             }
             Text(verbatim: words.name(of: page)).text(.xs, .semibold).foregroundStyle(.ink).lineLimit(1).layoutPriority(1).accessibilityAddTraits(.isHeader)
-            siblings
+            if !isBeside { siblings }
         }
     }
 

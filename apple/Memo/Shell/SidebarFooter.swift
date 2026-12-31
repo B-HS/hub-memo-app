@@ -20,7 +20,9 @@ struct SidebarFooter: View {
             cell { languageMenu }
             accountMenu.frame(maxWidth: isCollapsed ? nil : .infinity)
         }
-        .frame(height: isCollapsed ? nil : BarHeight.bar)
+        // Where the pictures above it are.
+        .frame(width: isCollapsed ? 47 : nil, height: isCollapsed ? nil : BarHeight.bar)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .dialog(isPresented: $isAsking) {
             ConfirmDialog(
                 title: words("signOutLosesTitle"), description: words("signOutLosesDescription", ["count": .count(store.waitingCount)]),

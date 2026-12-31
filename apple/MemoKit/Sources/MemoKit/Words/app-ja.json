@@ -3,6 +3,7 @@
     "forward": "進む",
     "settings": "設定…",
     "printFailed": "印刷する内容を作れませんでした。もう一度お試しください。",
+    "openInWindow": "新しいウィンドウで開く",
     "newWindow": "新規ウインドウ",
     "login": {
         "account": "GitHub, Googleアカウント",

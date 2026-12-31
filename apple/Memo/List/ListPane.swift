@@ -256,7 +256,9 @@ struct ListPane: View {
         }
     }
 
-    private func menuActions(_ page: MemoPage) -> [MenuAction] { isAside || view == .templates ? swipeActions(page) : commands.rowMenuActions(page) }
+    private func menuActions(_ page: MemoPage) -> [MenuAction] {
+        isAside || view == .templates ? swipeActions(page) : commands.openActions(page) + commands.rowMenuActions(page)
+    }
 
     /// A row that is chosen takes the others along.
     private func movedIds(_ page: MemoPage, _ sections: [PageSection]) -> [String] {

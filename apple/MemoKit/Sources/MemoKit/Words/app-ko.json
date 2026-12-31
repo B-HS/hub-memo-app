@@ -3,6 +3,7 @@
     "forward": "앞으로",
     "settings": "설정…",
     "printFailed": "인쇄할 내용을 만들지 못했습니다. 다시 시도하세요.",
+    "openInWindow": "새 창에서 열기",
     "newWindow": "새 창",
     "login": {
         "account": "GitHub, Google 계정",

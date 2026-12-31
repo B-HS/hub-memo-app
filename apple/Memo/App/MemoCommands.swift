@@ -7,6 +7,8 @@ struct MemoCommands {
     let navigator: Navigator
     let toasts: Toasts
     let words: Words
+    /// Opens a screen in a window of its own, where the device can have several.
+    let openWindow: ((MemoRoute) -> Void)?
 
     var store: MemoStore { session.store }
     private var pages: PageMap { store.pages }
@@ -246,8 +248,13 @@ struct MemoCommands {
     @Environment(Navigator.self) private var navigator
     @Environment(Toasts.self) private var toasts
     @Environment(\.words) private var words
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var hasWindows
 
-    var wrappedValue: MemoCommands { MemoCommands(session: session, navigator: navigator, toasts: toasts, words: words) }
+    var wrappedValue: MemoCommands {
+        MemoCommands(
+            session: session, navigator: navigator, toasts: toasts, words: words, openWindow: hasWindows ? { openWindow(id: "memo", value: $0) } : nil)
+    }
 }
 
 extension Words {

@@ -11,6 +11,13 @@ enum Sample {
         /// `-open <address>` names the first screen.
         static let route = isAsked ? UserDefaults.standard.string(forKey: "open").flatMap(MemoRoute.init(address:)) : nil
 
+        /// `-beside trip` and `-over trip` open a memo beside or over the first screen.
+        static var peek: Peek? {
+            guard isAsked else { return nil }
+            let defaults = UserDefaults.standard
+            return defaults.string(forKey: "beside").map { Peek(pageId: $0, place: .side) } ?? defaults.string(forKey: "over").map { Peek(pageId: $0, place: .middle) }
+        }
+
         /// `-dialog search` opens the search over the first screen.
         static var dialog: DialogRequest? {
             guard isAsked, let name = UserDefaults.standard.string(forKey: "dialog") else { return nil }
@@ -345,6 +352,7 @@ enum Sample {
         static let isAsked = false
         static let route: MemoRoute? = nil
         static let dialog: DialogRequest? = nil
+        static let peek: Peek? = nil
         static let words: String? = nil
         static let showsAuthors = false
         static let showsLook = false

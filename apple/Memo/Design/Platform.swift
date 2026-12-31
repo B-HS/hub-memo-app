@@ -1,3 +1,4 @@
+import MemoCore
 import SwiftUI
 
 #if os(macOS)

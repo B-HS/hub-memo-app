@@ -32,6 +32,12 @@ struct MemoShell: View {
     static let listWidth = 320.0
 
     @State private var width = ShellWidth.wide
+    @State private var hasSidePane = false
+    @AppStorage(DeviceKey.isSidebarCollapsed) private var isWideCollapsed = false
+    /// A window without room for the whole sidebar starts with the narrow one. What the user chose for wide windows is kept.
+    @State private var isTightCollapsed = true
+    /// Whether the list can stay when something stands beside the memo.
+    @State private var hasRoomForAll = false
     @Commands private var commands
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -41,7 +47,10 @@ struct MemoShell: View {
         content
             .environment(\.shellWidth, width)
             .onGeometryChange(for: ShellWidth.self) { ShellWidth($0.size.width) } action: { width = $0 }
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 1280 } action: { hasRoomForAll = $0 }
+            .onGeometryChange(for: Bool.self) { $0.size.width >= Peek.minWidth } action: { hasSidePane = $0 }
             .foregroundStyle(.ink)
+            .modifier(PeekDialogs(page: hasPeekBeside ? nil : peeked, width: width))
             .modifier(MemoDialogs())
             .focusedSceneValue(\.memoCommands, commands)
             .navigationTitle(title)
@@ -64,6 +73,13 @@ struct MemoShell: View {
         return SettingsPlace(section: section)
     }
 
+    private var peeked: MemoPage? {
+        guard let peek = navigator.peek, peek.pageId != pageId, let page = store.pages[peek.pageId], page.kind == .page else { return nil }
+        return page
+    }
+
+    private var hasPeekBeside: Bool { navigator.peek?.place == .side && hasSidePane }
+
     private var pageId: String? {
         guard case .page(let place) = navigator.route else { return nil }
         return place.pageId
@@ -82,20 +98,22 @@ struct MemoShell: View {
             PhoneShell(view: view, pageId: pageId, history: history, settings: settings)
         } else {
             HStack(spacing: 0) {
-                SidebarColumn(isTight: width != .wide)
+                let isCollapsed = width == .wide ? $isWideCollapsed : $isTightCollapsed
+                SidebarColumn(isCollapsed: isCollapsed)
                 VStack(spacing: 0) {
-                    HeaderBar()
-                    if navigator.route.isWholeScreen {
-                        WholeScreen(route: navigator.route)
-                    } else {
-                        HStack(spacing: 0) {
-                            if width.hasList || !hasBody {
+                    HeaderBar(isCollapsed: isCollapsed)
+                    HStack(spacing: 0) {
+                        if navigator.route.isWholeScreen {
+                            WholeScreen(route: navigator.route)
+                        } else {
+                            if width.hasList && !(hasPeekBeside && peeked != nil && !hasRoomForAll) || !hasBody {
                                 ListColumn(view: view, selectedId: pageId, history: history, settings: settings)
                                     .frame(width: width.hasList ? Self.listWidth : nil)
                                 if width.hasList { Hairline(isVertical: true) }
                             }
                             if width.hasList || hasBody { BodyColumn(view: view, pageId: pageId, history: history, settings: settings) }
                         }
+                        if hasPeekBeside, let peeked { PeekColumn(page: peeked) }
                     }
                 }
             }
@@ -274,6 +292,7 @@ extension Words {
 
 /// The bar over the list and the memo, with what works over all memos at its end.
 private struct HeaderBar: View {
+    @Binding var isCollapsed: Bool
     @Environment(Navigator.self) private var navigator
     @Environment(\.words) private var words
 
@@ -288,6 +307,7 @@ private struct HeaderBar: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
+                if isCollapsed, !SidebarColumn.canHoldToggle { SidebarToggle(isCollapsed: $isCollapsed).padding(.horizontal, 4) }
                 BarIconButton(words("app.back"), .chevronLeft, line: .none) { navigator.goBack() }.disabled(navigator.past.isEmpty)
                 BarIconButton(words("app.forward"), .chevronRight, line: .none) { navigator.goForward() }.disabled(navigator.future.isEmpty)
                 Hairline(isVertical: true)
@@ -312,61 +332,14 @@ extension View {
     }
 }
 
-/// The sidebar beside the columns. The user chooses how wide it is, or that only its pictures show.
-private struct SidebarColumn: View {
-    private static let widths = 200.0...420.0
-    private static let standardWidth = 256.0
-    private static let railWidth = 48.0
-    #if os(macOS)
-        /// Where the buttons of the window are.
-        private static let windowButtons = 72.0
-    #else
-        private static let windowButtons = 0.0
-    #endif
-
-    /// Starts narrow. What the user chose for wide windows is kept.
-    let isTight: Bool
-    @AppStorage(DeviceKey.sidebarWidth) private var storedWidth = Self.standardWidth
-    @AppStorage(DeviceKey.isSidebarCollapsed) private var isWideCollapsed = false
-    @State private var isTightCollapsed = true
-    @State private var dragStart: Double?
+/// The button that leaves only the pictures of the sidebar.
+private struct SidebarToggle: View {
+    @Binding var isCollapsed: Bool
     @Environment(\.words) private var words
 
-    private var isCollapsed: Bool { isTight ? isTightCollapsed : isWideCollapsed }
-
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    if !isCollapsed || Self.windowButtons == 0 { toggle }
-                    if !isCollapsed {
-                        Text(verbatim: words.brand.uppercased()).text(.xs, .semibold, .mono).foregroundStyle(.ink).lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                }
-                .padding(.horizontal, 8)
-                .padding(.leading, isCollapsed ? 0 : Self.windowButtons)
-                .frame(maxWidth: .infinity, minHeight: BarHeight.bar - 1, maxHeight: BarHeight.bar - 1)
-                .windowDrag()
-                Hairline()
-                if isCollapsed, Self.windowButtons > 0 {
-                    toggle.frame(height: BarHeight.bar - 1)
-                    Hairline()
-                }
-                ThinScroll { SidebarNav(isCollapsed: isCollapsed) }
-                Hairline()
-                SidebarFooter(isCollapsed: isCollapsed)
-            }
-            .frame(width: (isCollapsed ? max(Self.railWidth, Self.windowButtons) : storedWidth) - 1)
-            Hairline(isVertical: true).overlay { if !isCollapsed { handle } }
-        }
-        .background { Rectangle().fill(.sidebar).ignoresSafeArea() }
-        .animation(dragStart == nil ? .easeOut(duration: 0.18) : nil, value: isCollapsed)
-    }
-
-    private var toggle: some View {
         Button {
-            if isTight { isTightCollapsed.toggle() } else { isWideCollapsed.toggle() }
+            isCollapsed.toggle()
         } label: {
             Hovering { isHovered in
                 Icon(isCollapsed ? .panelLeftOpen : .panelLeftClose)
@@ -380,6 +353,57 @@ private struct SidebarColumn: View {
         .keyboardShortcut("b", modifiers: .command)
         .help(words(isCollapsed ? "menuExpand" : "menuCollapse"))
         .accessibilityLabel(words(isCollapsed ? "menuExpand" : "menuCollapse"))
+    }
+}
+
+/// The sidebar beside the columns. The user chooses how wide it is, or that only its pictures show.
+private struct SidebarColumn: View {
+    private static let widths = 200.0...420.0
+    private static let standardWidth = 256.0
+    private static let railWidth = 48.0
+    #if os(macOS)
+        /// Where the buttons of the window are.
+        private static let windowButtons = 72.0
+    #else
+        private static let windowButtons = 0.0
+    #endif
+    /// The buttons of the window leave no room for another one over the narrow sidebar.
+    static let canHoldToggle = windowButtons == 0
+
+    @Binding var isCollapsed: Bool
+    @AppStorage(DeviceKey.sidebarWidth) private var storedWidth = Self.standardWidth
+    @State private var dragStart: Double?
+    @Environment(\.words) private var words
+
+    private var shownWidth: Double { (isCollapsed ? max(Self.railWidth, Self.windowButtons) : storedWidth) - 1 }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    if !isCollapsed || Self.canHoldToggle { SidebarToggle(isCollapsed: $isCollapsed) }
+                    Text(verbatim: words.brand.uppercased()).text(.xs, .semibold, .mono).foregroundStyle(.ink).lineLimit(1).fixedSize()
+                        .accessibilityHidden(isCollapsed)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 8)
+                .padding(.leading, Self.windowButtons)
+                .frame(width: storedWidth - 1, height: BarHeight.bar - 1)
+                .frame(width: shownWidth, alignment: .leading)
+                .clipped()
+                .windowDrag()
+                Hairline()
+                ThinScroll {
+                    SidebarNav(isCollapsed: isCollapsed).frame(width: storedWidth - 1).frame(width: shownWidth, alignment: .leading).clipped()
+                }
+                Hairline()
+                SidebarFooter(isCollapsed: isCollapsed)
+            }
+            .frame(width: shownWidth)
+            Hairline(isVertical: true).overlay { if !isCollapsed { handle } }
+        }
+        .background { Rectangle().fill(.sidebar).ignoresSafeArea() }
+        .animation(dragStart == nil ? .easeOut(duration: 0.18) : nil, value: isCollapsed)
     }
 
     private var handle: some View {

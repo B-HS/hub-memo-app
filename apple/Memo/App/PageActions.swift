@@ -61,6 +61,16 @@ extension MemoCommands {
         return [MenuAction("duplicate", words("copy.start"), .copyPlus) { Task { await duplicate(page) } }]
     }
 
+    /// Other ways to open a memo than in the place of the one that is open.
+    func openActions(_ page: MemoPage) -> [MenuAction] {
+        var actions = [
+            MenuAction("open-side", words("peek.side"), .panelRight) { navigator.peek = Peek(pageId: page.id, place: .side) },
+            MenuAction("open-middle", words("peek.middle"), .appWindow) { navigator.peek = Peek(pageId: page.id, place: .middle) },
+        ]
+        if let openWindow { actions.append(MenuAction("open-window", words("app.openInWindow"), .squareArrowOutUpRight) { openWindow(page.route()) }) }
+        return actions
+    }
+
     func rowMenuActions(_ page: MemoPage) -> [MenuAction] {
         let actions = memoActions(page)
         return actions.filter { !$0.isDestructive } + copyActions(page) + (store.pages.canLeavePlace(page) ? [archiveAction(page)] : []) + [keepAction(page)]
