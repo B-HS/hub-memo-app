@@ -11,6 +11,7 @@ enum DeviceKey {
     static let recentPages = "memo-recent-pages"
     static let keptPages = "memo-kept-pages"
     static let lastAddress = "memo-last-address"
+    static let foldedRows = "memo-folded-rows"
     static let foldedHeadings = "memo-folded-headings"
     static let markerColor = "memo-marker-color"
     static let pageLooks = "memo-page-looks"

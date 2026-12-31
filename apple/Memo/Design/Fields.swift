@@ -33,6 +33,8 @@ struct TextBox: View {
     var isSecret = false
     var hasError = false
     var onSubmit: () -> Void = {}
+    /// Runs when the user goes on to something else.
+    var onLeave: () -> Void = {}
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -44,6 +46,7 @@ struct TextBox: View {
                 .foregroundStyle(.ink)
                 .focused($isFocused)
                 .onSubmit(onSubmit)
+                .onChange(of: isFocused) { if !isFocused { onLeave() } }
                 .accessibilityLabel(label)
         }
         .padding(.horizontal, 10)
@@ -66,6 +69,8 @@ struct TextArea: View {
     var placeholder = ""
     var lines = 5
     var hasError = false
+    /// Runs when the user goes on to something else.
+    var onLeave: () -> Void = {}
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -75,6 +80,7 @@ struct TextArea: View {
             .foregroundStyle(.ink)
             .lineLimit(lines...max(lines, 12))
             .focused($isFocused)
+            .onChange(of: isFocused) { if !isFocused { onLeave() } }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(hasError ? Tone.destructive : isFocused ? .ring : .field) }

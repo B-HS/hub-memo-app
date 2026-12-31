@@ -161,3 +161,36 @@ struct EmptyBox<Action: View>: View {
         .frame(maxWidth: .infinity, minHeight: 176)
     }
 }
+
+/// Asks for several things at once and stays until they are saved.
+struct SubmitDialog<Content: View>: View {
+    let title: String
+    var description: String?
+    let submitLabel: String
+    var width = 448.0
+    var canSubmit = true
+    /// Returns whether it worked, and with that whether the dialog goes.
+    let onSubmit: () async -> Bool
+    @ViewBuilder let content: () -> Content
+    @State private var isBusy = false
+    @Environment(\.dismissFloating) private var dismiss
+    @Environment(\.words) private var words
+
+    var body: some View {
+        DialogFrame(title, description: description, width: width) {
+            BoundedScroll(440) { content().frame(maxWidth: .infinity, alignment: .leading) }.allowsHitTesting(!isBusy)
+        } footer: {
+            BoxButton(words("cancel"), look: .outline, action: dismiss)
+            BoxButton(submitLabel, isBusy: isBusy, action: submit).disabled(!canSubmit)
+        }
+    }
+
+    private func submit() {
+        guard canSubmit, !isBusy else { return }
+        isBusy = true
+        Task {
+            if await onSubmit() { dismiss() }
+            isBusy = false
+        }
+    }
+}

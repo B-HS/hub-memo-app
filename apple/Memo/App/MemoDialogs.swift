@@ -23,6 +23,7 @@ private struct DialogView: View {
     let request: DialogRequest
     @Commands private var commands
     @FileCommands private var fileCommands
+    @DatabaseTools private var tools
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
@@ -32,6 +33,7 @@ private struct DialogView: View {
     private static let maxTitle = 1000
     private static let maxVersionName = 100
     private static let maxFileName = 255
+    private static let maxViewName = 100
 
     var body: some View {
         switch request {
@@ -99,6 +101,37 @@ private struct DialogView: View {
                 title: words("versionRemove"),
                 description: words("versionRemoveDescription", ["name": .text(version.name ?? Moment.whole(version.createdAt))]), confirmLabel: words("remove")
             ) { Task { if await commands.removeVersion(version.id, of: pageId) { navigator.replace(next) } } }
+        case .convertFolder(let folder):
+            ConfirmDialog(
+                title: words("database.convertTitle", ["name": .text(words.name(of: folder))]),
+                description: words("database.convertDescription", ["count": .count(store.pages.list(.folder(folder.id)).count)]),
+                confirmLabel: words("database.convertSubmit"), isDestructive: false
+            ) { Task { if await tools.convertFolder(folder.id) { navigator.open(.page(folder.id)) } } }
+        case .renameView(let view, let name):
+            PromptDialog(
+                title: words("database.viewRename"), label: words("database.viewName"), text: name, confirmLabel: words("renameSubmit"), maxLength: Self.maxViewName,
+                isEmptyAllowed: true
+            ) { next in if next != name { tools.changeView(view, ["name": .string(next)]) } }
+        case .sources(let databaseId): SourcesDialog(databaseId: databaseId)
+        case .templates(let sourceId, let viewId): TemplatesDialog(sourceId: sourceId, viewId: viewId)
+        case .viewColors(let viewId):
+            if let view = store.views[viewId], let source = view.sourceId.flatMap({ store.sources[$0] }) {
+                ViewColorsDialog(view: view, properties: session.seen.reader(for: source.id).see(source).shownProperties)
+            }
+        case .chartStyle(let viewId): if let view = store.views[viewId] { ChartStyleDialog(view: view) }
+        case .addWidget(let viewId): if let view = store.views[viewId] { AddWidgetDialog(dashboard: view, store: store) }
+        case .property(let sourceId, let propertyId, let viewId):
+            if let source = store.sources[sourceId] { PropertyDialog(source: source, property: source.property(propertyId), viewId: viewId, sources: store.sources) }
+        case .pageLayout(let sourceId): if let source = store.sources[sourceId] { PageLayoutDialog(source: source) }
+        case .rowLinks(let sourceId): if let source = store.sources[sourceId] { RowLinksDialog(source: source) }
+        case .importCsv(let sourceId): if let source = store.sources[sourceId] { CsvDialog(source: source) }
+        case .newSprint(let sourceId):
+            if let parts = store.sources[sourceId]?.sprintParts(in: store.sources) { NewSprintDialog(parts: parts, run: SprintRun(store.pages, parts), name: words("database.sprints")) }
+        case .finishSprint(let sourceId):
+            if let source = store.sources[sourceId], let parts = source.sprintParts(in: store.sources) {
+                let run = SprintRun(store.pages, parts)
+                if let sprint = run.current { FinishSprintDialog(source: source, parts: parts, run: run, sprint: sprint) }
+            }
         }
     }
 

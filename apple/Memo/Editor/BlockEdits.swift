@@ -192,6 +192,17 @@ extension BodyEditor {
         return !text.lines[unit.lines].contains { ["syncedBlock", "childPage"].contains($0.kind) }
     }
 
+    /// The table or the item of a list that a database can be made of, with the heading right above it as its name.
+    func convertible(_ unit: BodyUnit) -> (blockId: String, title: String)? {
+        guard part == nil, text.lines.indices.contains(unit.lines.lowerBound) else { return nil }
+        let line = text.lines[unit.lines.lowerBound]
+        guard let blockId = line.item?.key ?? (line.kind == "table" ? line.key : nil) else { return nil }
+        var start = unit.lines.lowerBound
+        if let outer = line.path.first?.key { while start > 0, text.lines[start - 1].path.first?.key == outer { start -= 1 } }
+        guard start > 0, text.lines[start - 1].kind == "heading", text.lines[start - 1].path.isEmpty else { return (blockId, "") }
+        return (blockId, text.lines[start - 1].runs.reduce(into: "") { title, run in if run.atom == nil { title += run.text } })
+    }
+
     func share(_ unit: BodyUnit) {
         let own = keys(of: unit)
         let blocks = JSON(stored: core.blocks(from: own.from, to: own.to, depth: UInt32(unit.depth)))
