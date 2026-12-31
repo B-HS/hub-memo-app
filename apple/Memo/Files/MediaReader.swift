@@ -1,6 +1,7 @@
 import AVFoundation
 import ImageIO
 import MemoKit
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// Finds out what a file of the user is before it goes into a memo.

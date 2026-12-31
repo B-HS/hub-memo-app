@@ -149,19 +149,23 @@ private struct CropDialog: View {
                 .gesture(drag(size) { $0.moved($1, $2) })
                 .accessibilityElement()
                 .accessibilityLabel(words("pictureCropArea"))
-            ForEach(Crop.Handle.allCases.filter { shape == .free || $0.rawValue.count > 1 }, id: \.self) { handle in
-                let sides = handle.rawValue
-                let x = sides.contains("w") ? frame.minX : sides.contains("e") ? frame.maxX : frame.midX
-                let y = sides.contains("n") ? frame.minY : sides.contains("s") ? frame.maxY : frame.midY
-                Rectangle().fill(.paper).overlay { Rectangle().strokeBorder(.signal) }.frame(width: 12, height: 12)
-                    .frame(width: 32, height: 32)
-                    .contentShape(.rect)
-                    .offset(x: x - 16, y: y - 16)
-                    .gesture(drag(size) { $0.resized(handle, $1, $2, ratio: shape.ratio, in: ratio) })
-                    .accessibilityElement()
-                    .accessibilityLabel(words("pictureHandles.\(sides)"))
-            }
+            ForEach(handles, id: \.self) { handle in grip(handle, frame, size) }
         }
+    }
+
+    private var handles: [Crop.Handle] { Crop.Handle.allCases.filter { shape == .free || $0.rawValue.count > 1 } }
+
+    private func grip(_ handle: Crop.Handle, _ frame: CGRect, _ size: CGSize) -> some View {
+        let sides = handle.rawValue
+        let x = sides.contains("w") ? frame.minX : sides.contains("e") ? frame.maxX : frame.midX
+        let y = sides.contains("n") ? frame.minY : sides.contains("s") ? frame.maxY : frame.midY
+        return Rectangle().fill(.background).overlay { Rectangle().strokeBorder(.signal) }.frame(width: 12, height: 12)
+            .frame(width: 32, height: 32)
+            .contentShape(.rect)
+            .offset(x: x - 16, y: y - 16)
+            .gesture(drag(size) { $0.resized(handle, $1, $2, ratio: shape.ratio, in: ratio) })
+            .accessibilityElement()
+            .accessibilityLabel(words("pictureHandles.\(sides)"))
     }
 
     private func drag(_ size: CGSize, _ change: @escaping (Crop, Double, Double) -> Crop) -> some Gesture {

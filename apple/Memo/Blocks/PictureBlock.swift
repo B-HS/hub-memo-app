@@ -112,7 +112,7 @@ struct PictureBlock: View {
                     }
             }
             FileNote(file: file)
-            CaptionField(model: model, isOffered: kind != .drawing)
+            if kind != .drawing { CaptionField(model: model) }
         }
         .frame(maxWidth: .infinity, alignment: align.frame)
         .coordinateSpace(.named("figure"))
@@ -249,7 +249,7 @@ struct FileMenu: View {
         } label: { isOpen in
             Hovering { isHovered in
                 Icon(.ellipsis, size: 14).foregroundStyle(.ink).frame(width: 28, height: 28)
-                    .background(isHovered || isOpen ? Tone.muted : look == .outline ? .paper : .clear)
+                    .background(isHovered || isOpen ? Tone.muted : look == .outline ? .background : .clear)
                     .overlay { if look == .outline { Rectangle().strokeBorder(.field) } }
                     .contentShape(.rect)
             }
@@ -311,51 +311,6 @@ extension HubClient {
     }
 }
 
-/// The line below a picture.
-private struct CaptionField: View {
-    let model: BlockModel
-    /// A drawing has none.
-    let isOffered: Bool
-    @State private var text = ""
-    @FocusState private var isFocused: Bool
-    @Environment(\.words) private var words
-
-    var body: some View {
-        let caption = model.attributes["caption"].string ?? ""
-        if model.isCaptionOpen, model.isEditable, isOffered {
-            TextField("", text: $text, prompt: Text(verbatim: words("fileCaption")).foregroundStyle(.mutedInk)).textFieldStyle(.plain)
-                .text(.xxs, lineHeight: 16).foregroundStyle(.mutedInk)
-                .focused($isFocused)
-                .accessibilityLabel(words("fileCaption"))
-                .onAppear {
-                    text = caption
-                    isFocused = true
-                }
-                .onSubmit {
-                    keep(caption)
-                    model.leave()
-                }
-                .onChange(of: isFocused) { _, isFocused in if !isFocused { keep(caption) } }
-        } else if !caption.isEmpty {
-            if model.isEditable, isOffered {
-                Button { model.isCaptionOpen = true } label: { line(caption) }.buttonStyle(.plain)
-                    .accessibilityLabel(words("fileCaptionNamed", ["caption": .text(caption)]))
-            } else {
-                line(caption)
-            }
-        }
-    }
-
-    private func line(_ caption: String) -> some View { Text(verbatim: caption).text(.xxs, lineHeight: 16).foregroundStyle(.mutedInk) }
-
-    private func keep(_ caption: String) {
-        guard model.isCaptionOpen else { return }
-        model.isCaptionOpen = false
-        let next = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if next != caption { model.set(["caption": next.isEmpty ? .null : .string(next)]) }
-    }
-}
-
 /// A picture over the whole window. Two fingers or a double press make it larger.
 struct PictureViewer: View {
     let url: URL
@@ -396,7 +351,7 @@ struct PictureViewer: View {
                 .accessibilityLabel(name)
                 .accessibilityAddTraits(.isImage)
         }
-        .background(.paper)
+        .background(.background)
         .overlay { Rectangle().strokeBorder(.border) }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

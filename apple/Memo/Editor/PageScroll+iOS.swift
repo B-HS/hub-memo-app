@@ -300,7 +300,6 @@
         func takeFocus() { becomeFirstResponder() }
         func leaveFocus() { resignFirstResponder() }
     }
-#endif
 
     extension MemoTextView: UIDropInteractionDelegate {
         func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
@@ -317,3 +316,4 @@
             editor.root.takeFiles?(editor, PastedFiles(session.items.map(\.itemProvider)))
         }
     }
+#endif
