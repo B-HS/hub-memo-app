@@ -1,0 +1,42 @@
+# macOS 와 iOS 앱
+
+## 정한 것
+
+| 항목 | 결정 | 근거 |
+| --- | --- | --- |
+| 만드는 방법 | Swift 네이티브. macOS 와 iOS 만 | 사용자 결정 2026-12-31. Tauri 2 와 Android 를 대신한다 |
+| 모양 | 웹의 Sharpening 디자인과 같게 | 사용자 결정 2026-12-31 |
+| 배포 | iPhone 은 Ad Hoc, Mac 은 Developer ID | 사용자 결정 2026-12-31. App Store 와 TestFlight 를 쓰지 않는다 |
+| 위치와 날씨 | 관리자 계정만. WeatherKit, Core Location, MapKit | 사용자 결정 2026-12-31 |
+| 가장 낮은 버전 | iOS 18, macOS 15 | TextKit 2 와 `@Observable` 을 우회 없이 쓴다 |
+
+## 구조
+
+| 층 | 언어 | 맡은 일 |
+| --- | --- | --- |
+| `core/` | Rust | 본문(Yjs 문서)을 줄의 목록으로 읽고, 줄 단위의 편집을 문서에 쓴다. 웹의 편집기와 같은 문서를 만든다 |
+| `apple/MemoKit` | Swift, Foundation 만 | 기기의 저장소(SQLite), hub 와 맞추기, 주소, 권한, 정렬, 화면의 글. Linux 에서도 빌드하고 시험한다 |
+| `apple/Memo` | SwiftUI, TextKit 2 | 화면 |
+
+- 본문은 `yrs` 로 다룬다. 웹이 Yjs 를 쓰므로 여러 기기가 같은 글을 동시에 고쳐도 합쳐진다.
+- Rust 와 Swift 사이는 UniFFI 가 만든 코드가 잇는다. 만든 코드와 `MemoCoreFFI.xcframework` 는 커밋하지 않고 `apple/scripts/` 로 만든다.
+- 기기에서 고친 것은 먼저 저장소에 들어가고 그다음 hub 로 간다. 인터넷이 없으면 저장소에 남았다가 이어지면 간다.
+- 화면의 글은 웹의 `messages/*/memo.json` 을 그대로 옮긴 `Words/*.json` 이고, 앱에만 있는 글은 `Words/app-*.json` 에 둔다.
+- 아이콘은 `apple/scripts/icons.txt` 에 이름을 더하고 `node apple/scripts/icons.mjs <lucide-react 폴더>` 로 만든다.
+
+## 편집기
+
+- 글자는 시스템의 텍스트 뷰(NSTextView, UITextView)가 먼저 받는다. 한글 조합, 자동 완성, 받아쓰기가 다른 앱과 똑같이 된다. 조합이 끝난 글자만 `core` 로 간다.
+- 줄이 바뀌는 일(엔터, 백스페이스로 합치기, 목록, 제목)은 `core` 가 먼저 하고 화면은 그 결과를 보여 준다.
+- 줄마다 `LineFragment` 하나가 상자, 목록 표시, 체크 상자를 그린다. 보이는 줄만 그린다.
+- 웹과 다른 점: 고른 범위가 표나 단의 안과 밖에 걸칠 수 없다. 긴 코드 줄은 옆으로 넘기지 않고 줄을 바꾼다.
+
+## 견본
+
+개발용 빌드에 `-sample YES` 을 주면 메모리에만 있는 hub 로 견본 메모를 연다. CI 는 이것으로 화면 사진을 찍는다(`apple/scripts/pictures.sh`). 배포용 빌드에는 들어가지 않는다.
+
+## CI
+
+- macOS 러너는 Linux 의 열 배쯤 비싸다. PR 에서는 두 플랫폼의 빌드와 Mac 의 시험만 하고, `ci/` 로 시작하는 브랜치에 올리면 시뮬레이터의 시험과 화면 사진까지 한다.
+- 사진은 `Print the pictures` 의 기록에 base64 로 남는다.
+- `MemoKit` 의 시험은 Linux 에서 한다. Apple 의 SDK 는 Mac 밖에서 쓸 수 없으므로 화면 코드는 Mac 러너에서만 빌드한다.
