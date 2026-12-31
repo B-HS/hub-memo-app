@@ -51,6 +51,15 @@ struct MemoCommands {
     /// The hub replaces the whole style, so what does not change goes along.
     func changeStyle(_ page: MemoPage, _ changes: [String: JSON]) { update(page, ["style": (page.style?.raw ?? [:]).merging(changes)]) }
 
+    func setCover(_ page: MemoPage, _ cover: PageCover?) { update(page, ["cover": cover?.json ?? .null]) }
+
+    /// `verification` is left out when it stays as it is.
+    func setCheck(_ page: MemoPage, ownerId: String?, verification: JSON?) {
+        var changes: [String: JSON] = ["ownerId": .optional(ownerId)]
+        if let verification { changes["verification"] = verification }
+        update(page, changes)
+    }
+
     func pin(_ chosen: [MemoPage], _ isPinned: Bool) {
         store.change(chosen.map { .updatePage(id: $0.id, changes: ["isPinned": .bool(isPinned)]) })
     }
@@ -105,6 +114,82 @@ struct MemoCommands {
     func changeSettings(_ changes: [String: JSON]) {
         Task {
             do { try await store.changeSettings(changes) } catch { toasts.fail(words("settingsFailed")) }
+        }
+    }
+
+    // MARK: - What only the hub can do
+
+    /// Copies a page with its text and what is below it.
+    func duplicate(_ page: MemoPage) async {
+        do {
+            try await store.sendEverything()
+            let id = try await session.hub.duplicatePage(page.id)
+            await store.sync()
+            toasts.offer(words("copy.done"), words("copy.open")) { if let copy = store.pages[id] { navigator.open(copy.route()) } }
+        } catch {
+            let isFull = (error as? HubError)?.code == "MEMO_LIMIT_REACHED"
+            toasts.fail(words(store.connection != .online ? "copy.needsConnection" : isFull ? "copy.tooMany" : "copy.failed"))
+        }
+    }
+
+    private func failTemplate(_ key: String) { toasts.fail(words(store.connection == .online ? key : "template.needsConnection")) }
+
+    /// The memo stays as it is, and a copy of it becomes the template.
+    func saveAsTemplate(_ page: MemoPage) async {
+        do {
+            try await store.sendEverything()
+            let id = try await session.hub.duplicatePage(page.id)
+            await store.sync()
+            store.change(.updatePage(id: id, changes: ["isTemplate": true]))
+            toasts.offer(words("template.saved"), words("template.open")) { navigator.open(.page(id, in: .pages(.templates))) }
+        } catch {
+            failTemplate("template.failed")
+        }
+    }
+
+    /// Opens the new memo. Without a folder it goes to the default one.
+    func createMemo(from template: MemoPage, in folderId: String? = nil, view: ListView = .all) async {
+        do {
+            try await store.sendEverything()
+            let parentId = folderId ?? pages.notesFolder?.id
+            let id = try await session.hub.createPage(from: template, in: parentId, at: parentId.map(pages.lastPosition))
+            await store.sync()
+            navigator.open(.page(id, in: view))
+        } catch {
+            failTemplate("template.useFailed")
+        }
+    }
+
+    func openNewTemplate() {
+        let place = pages.notesFolder.map { NewPage.Place(parentId: $0.id, position: pages.lastPosition(in: $0.id)) }
+        let page = NewPage(place: place, title: "", isTemplate: true)
+        store.change(.createPage(page))
+        navigator.open(.page(page.id, in: .pages(.templates)))
+    }
+
+    func turnBack(_ template: MemoPage) { update(template, ["isTemplate": false]) }
+
+    private func readMarkdown(_ page: MemoPage) async throws -> String {
+        try await store.sendEverything()
+        return "# \(name(page))\n\n\(try await session.hub.readMarkdown(of: page.id))"
+    }
+
+    func copyMarkdown(_ page: MemoPage) async {
+        do {
+            Clipboard.copy(try await readMarkdown(page))
+            toasts.show(Toast(text: words("markdownCopied"), kind: .success))
+        } catch {
+            toasts.fail(words("markdownFailed"))
+        }
+    }
+
+    func saveMarkdown(_ page: MemoPage) async {
+        do {
+            let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).md")
+            try Data(try await readMarkdown(page).utf8).write(to: file)
+            try FileSaver.save(file, "\(name(page)).md")
+        } catch {
+            toasts.fail(words("markdownFailed"))
         }
     }
 

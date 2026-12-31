@@ -8,9 +8,53 @@ struct PageLayout: Equatable {
     var isWide = false
     /// Below 768 points the edges are nearer.
     var isNarrow = false
+    /// What is behind the text, and how large the text is.
+    var paper = PagePaper.none
+    var scale = 1.0
 
     var top: Double { isNarrow ? 24 : 32 }
+
+    /// How far the lines of the paper are from each other. Without lines there is nothing.
+    var paperStep: Double? {
+        switch paper {
+        case .none: nil
+        case .lines, .grid: 24 * scale
+        case .wideLines, .wideGrid: 48 * scale
+        }
+    }
+
+    var hasColumns: Bool { paper == .grid || paper == .wideGrid }
     func inner(of width: Double) -> Double { max(0, (isWide ? width : min(width, Self.maxWidth)) - (isNarrow ? 32 : 64)) }
+}
+
+/// What scrolls along with a text: the picture over it, its name and what stands below it.
+struct PageParts {
+    var cover: AnyView?
+    var head = AnyView(EmptyView())
+    var foot: AnyView?
+
+    /// The picture goes from edge to edge, and the rest is as wide as the text.
+    func top(_ layout: PageLayout, inner: Double, onHeight: @escaping (Double) -> Void) -> AnyView {
+        AnyView(
+            VStack(spacing: 0) {
+                cover
+                head.frame(width: inner).padding(.top, layout.top)
+            }
+            .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: Double.self) { $0.size.height } action: { onHeight($0) })
+    }
+
+    func bottom(inner: Double, onHeight: @escaping (Double) -> Void) -> AnyView {
+        AnyView(
+            Group { foot }.frame(width: inner).fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: Double.self) { $0.size.height } action: { onHeight($0) })
+    }
+
+    func with(_ values: EnvironmentValues) -> PageParts {
+        func dress(_ view: AnyView) -> AnyView { AnyView(view.environment(\.self, values)) }
+        return PageParts(cover: cover.map(dress), head: dress(head), foot: foot.map(dress))
+    }
 }
 
 /// Lets the thumb scroll a page. `scroll` takes how far from the top the page goes.

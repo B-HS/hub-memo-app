@@ -29,7 +29,7 @@ struct BlockView: View {
         case "table": TableBlock(model: model)
         case "columnList": ColumnsBlock(model: model)
         case "tabList": TabsBlock(model: model)
-        case "tableOfContents": ContentsBlock(model: model)
+        case "tableOfContents": ContentsBlock(editor: model.editor)
         case "breadcrumb": BreadcrumbBlock(model: model)
         case "childPage", "pageLink": PageBlock(model: model)
         case "bookmark": BookmarkBlock(model: model)

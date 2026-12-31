@@ -55,9 +55,15 @@ extension MemoCommands {
         return actions + goingActions(page)
     }
 
+    /// Only where a page can be made beside the original.
+    private func copyActions(_ page: MemoPage) -> [MenuAction] {
+        guard !page.isLocked, store.pages.canLeavePlace(page), !page.isNotesFolder else { return [] }
+        return [MenuAction("duplicate", words("copy.start"), .copyPlus) { Task { await duplicate(page) } }]
+    }
+
     func rowMenuActions(_ page: MemoPage) -> [MenuAction] {
         let actions = memoActions(page)
-        return actions.filter { !$0.isDestructive } + (store.pages.canLeavePlace(page) ? [archiveAction(page)] : []) + [keepAction(page)]
+        return actions.filter { !$0.isDestructive } + copyActions(page) + (store.pages.canLeavePlace(page) ? [archiveAction(page)] : []) + [keepAction(page)]
             + idActions(page) + actions.filter(\.isDestructive)
     }
 
@@ -70,15 +76,55 @@ extension MemoCommands {
         ]
     }
 
+    func templateActions(_ template: MemoPage) -> [MenuAction] {
+        [
+            MenuAction("use-template", words("template.use"), .squarePen) { Task { await createMemo(from: template) } },
+            MenuAction("turn-back", words("template.turnBack"), .fileText) { turnBack(template) },
+        ] + goingActions(template)
+    }
+
+    private func historyActions(_ page: MemoPage, _ view: ListView) -> [MenuAction] {
+        guard page.isEditable else { return [] }
+        return [
+            MenuAction("history", words("history"), .history) { navigator.open(.page(PagePlace(pageId: page.id, view: view, history: .list))) },
+            MenuAction("keep-version", words("versionKeep"), .bookmark) { navigator.dialog = .keepVersion(pageId: page.id) },
+        ]
+    }
+
+    private func checkActions(_ page: MemoPage) -> [MenuAction] {
+        guard page.isEditable, !page.isTemplate else { return [] }
+        return [MenuAction("check", words("check.title"), .badgeCheck) { navigator.dialog = .pageCheck(page) }]
+    }
+
+    /// The hub copies the text, so one that it cannot read is no template.
+    private func saveAsTemplateActions(_ page: MemoPage) -> [MenuAction] {
+        guard page.isOwn, page.isMemo, !page.isTemplate, !page.isLocked else { return [] }
+        return [MenuAction("save-template", words("template.save"), .layoutTemplate) { Task { await saveAsTemplate(page) } }]
+    }
+
+    private func markdownActions(_ page: MemoPage) -> [MenuAction] {
+        [
+            MenuAction("copy-markdown", words("markdownCopy"), .copy) { Task { await copyMarkdown(page) } },
+            MenuAction("download-markdown", words("markdownDownload"), .download) { Task { await saveMarkdown(page) } },
+        ]
+    }
+
     /// Everything that can be done with the memo that is open.
-    func bodyActions(_ page: MemoPage) -> [MenuAction] {
+    func bodyActions(_ page: MemoPage, in view: ListView) -> [MenuAction] {
+        if page.isMemoTemplate { return templateActions(page) }
         let actions = rowMenuActions(page)
-        return actions.filter { !$0.isDestructive } + readOnlyActions(page) + actions.filter(\.isDestructive)
+        // The hub knows neither the text nor versions of a locked memo.
+        let more = page.isLocked
+            ? [] : historyActions(page, view) + readOnlyActions(page) + checkActions(page) + saveAsTemplateActions(page) + markdownActions(page)
+        return actions.filter { !$0.isDestructive } + more + actions.filter(\.isDestructive)
     }
 
     private func renameActions(_ folder: MemoPage) -> [MenuAction] {
         guard folder.isEditable else { return [] }
-        return [MenuAction("rename", words("rename"), .pencilLine) { navigator.dialog = .renameFolder(folder) }]
+        return [
+            MenuAction("rename", words("rename"), .pencilLine) { navigator.dialog = .renameFolder(folder) },
+            MenuAction("icon", words("icon.choose"), .smile) { navigator.dialog = .pageIcon(folder) },
+        ]
     }
 
     /// Does what the mouse does by dragging, for a finger and the keyboard.
@@ -98,7 +144,7 @@ extension MemoCommands {
         actions += [favoriteAction(folder), keepAction(folder)]
         guard !folder.isNotesFolder else { return actions }
         let canLeave = store.pages.canLeavePlace(folder)
-        return actions + renameActions(folder) + (canLeave ? [moveAction(folder)] : []) + orderActions(folder)
+        return actions + renameActions(folder) + (canLeave ? [moveAction(folder)] : []) + orderActions(folder) + copyActions(folder)
             + (canLeave ? [archiveAction(folder)] : []) + idActions(folder) + goingActions(folder)
     }
 
@@ -107,7 +153,7 @@ extension MemoCommands {
         let lock = MenuAction("lock", words(database.isReadOnly ? "database.unlock" : "database.lock"), database.isReadOnly ? .lockOpen : .lock) {
             toggleReadOnly(database)
         }
-        return [favoriteAction(database)] + renameActions(database) + (canLeave ? [moveAction(database)] : []) + orderActions(database)
+        return [favoriteAction(database)] + renameActions(database) + (canLeave ? [moveAction(database)] : []) + orderActions(database) + copyActions(database)
             + (database.isEditable ? [lock] : []) + [keepAction(database)] + idActions(database) + (canLeave ? [archiveAction(database)] : [])
             + goingActions(database)
     }

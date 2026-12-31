@@ -392,3 +392,8 @@ extension MemoPage {
     /// The day that a sorted list goes by. A list of titles still shows when they were edited.
     public func time(for field: SortField) -> String { field == .createdAt ? createdAt : updatedAt }
 }
+
+extension MemoPage {
+    /// Whether the day until which a memo was checked has passed. That day itself still counts.
+    public func isCheckOver(on today: String) -> Bool { verification?.until.map { $0.prefix(10) < today } ?? false }
+}

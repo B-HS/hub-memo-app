@@ -11,12 +11,22 @@ enum Sample {
         static let route = isAsked ? UserDefaults.standard.string(forKey: "open").flatMap(MemoRoute.init(address:)) : nil
 
         /// `-dialog search` opens the search over the first screen.
-        static let dialog: DialogRequest? = isAsked && UserDefaults.standard.string(forKey: "dialog") == "search" ? .search : nil
+        static var dialog: DialogRequest? {
+            guard isAsked, let name = UserDefaults.standard.string(forKey: "dialog") else { return nil }
+            switch name {
+            case "search": return .search
+            case "icon": return pages.first { $0.0.id == "book" }.map { .pageIcon($0.0) }
+            default: return nil
+            }
+        }
         /// `-find <words>` opens the search in the memo.
         static let words = isAsked ? UserDefaults.standard.string(forKey: "find") : nil
 
         /// `-authors YES` colors an earlier version by who has written it.
         static let showsAuthors = isAsked && UserDefaults.standard.bool(forKey: "authors")
+
+        /// `-look YES` opens what a memo can look like.
+        static let showsLook = isAsked && UserDefaults.standard.bool(forKey: "look")
 
         static func makeModel() -> AppModel {
             let defaults = UserDefaults(suiteName: "sample") ?? .standard
@@ -105,7 +115,13 @@ enum Sample {
                 (page("trip", "제주 여행", in: "home", at: "V", hour: 5) { $0.favoritePosition = "V" }, makeBody([("paragraph", "비행기는 금요일 오전 9시 20분."), ("taskList!", "숙소 예약"), ("taskList", "렌터카 예약"), ("taskList", "우산 챙기기")])),
                 (page("groceries", "장보기", in: "home", at: "k", daysAgo: 1), makeBody([("taskList", "우유"), ("taskList", "달걀 한 판"), ("taskList!", "대파")])),
                 (page("coffee", "원두 기록", in: "home", at: "s", daysAgo: 2), makeBody([("paragraph", "에티오피아 예가체프, 15g에 물 240g. 2분 40초. 산미가 또렷하고 끝이 깔끔하다.")])),
-                (page("book", "책에서 옮긴 문장", in: "read", at: "V", daysAgo: 4), makeBody([("quote", "천천히 읽을수록 오래 남는다.")])),
+                (page("book", "책에서 옮긴 문장", in: "read", at: "V", daysAgo: 4) {
+                    $0.icon = .emoji("📖")
+                    $0.cover = .file(id: "photo", offset: 0.6)
+                    $0.style = PageStyle(raw: ["font": "serif", "paper": "lines"])
+                    $0.ownerId = "sample"
+                    $0.verification = PageVerification(until: Day.adding(20, to: Day.today), by: "sample", at: nil)
+                }, makeBody([("heading2", "1장"), ("quote", "천천히 읽을수록 오래 남는다."), ("paragraph", "이 문장 때문에 아침마다 열 쪽씩만 읽기로 했다."), ("heading2", "2장"), ("quote", "좋은 질문은 오래 들고 다녀도 무겁지 않다.")])),
                 (page("ideas", "앱에 넣고 싶은 것", at: "z", daysAgo: 9), makeBody([("orderedList", "위젯에서 바로 체크하기"), ("orderedList", "사진 속 글자 찾기")])),
                 (page("run", "달리기 계획", in: "home", at: "x", daysAgo: 34), makeBody([("paragraph", "주 3회, 한 번에 5km.")])),
             ]
@@ -280,6 +296,7 @@ enum Sample {
         static let dialog: DialogRequest? = nil
         static let words: String? = nil
         static let showsAuthors = false
+        static let showsLook = false
         static func makeModel() -> AppModel { AppModel() }
         static func act(on editor: BodyEditor) async {}
     #endif

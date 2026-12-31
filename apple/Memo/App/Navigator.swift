@@ -13,6 +13,8 @@ enum DialogRequest {
     case removeForGood(MemoPage)
     case renameTag(String)
     case removeTag(String)
+    case pageIcon(MemoPage)
+    case pageCheck(MemoPage)
     case keepVersion(pageId: String)
     case renameVersion(MemoVersion, pageId: String)
     /// `next` is where to go once it is removed.

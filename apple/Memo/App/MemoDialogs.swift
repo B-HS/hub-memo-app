@@ -69,6 +69,8 @@ private struct DialogView: View {
             ) { purge { try await session.hub.removeForGood(page.id) } }
         case .renameTag(let name): RenameTagDialog(name: name)
         case .removeTag(let name): RemoveTagDialog(name: name)
+        case .pageIcon(let page): PageIconDialog(page: page)
+        case .pageCheck(let page): PageCheckDialog(page: page)
         case .keepVersion(let pageId):
             PromptDialog(
                 title: words("versionKeep"), description: words("versionKeepDescription"), label: words("versionName"),

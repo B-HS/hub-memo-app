@@ -5,7 +5,7 @@
     /// Scrolls the head of a memo and its text together. Only the part of the text that can be seen is drawn.
     struct PageScroll: UIViewRepresentable {
         let editor: BodyEditor
-        let head: AnyView
+        let parts: PageParts
         let layout: PageLayout
         let shortcuts: ShortcutSet
         let label: String
@@ -25,7 +25,10 @@
 
         func updateUIView(_ text: MemoTextView, context: Context) {
             text.layoutRules = layout
-            text.setHead(AnyView(head.environment(\.self, context.environment)))
+            text.setParts(parts.with(context.environment))
+            let isDark = context.environment.colorScheme == .dark
+            text.overrideUserInterfaceStyle = isDark ? .dark : .light
+            text.backgroundColor = layout.paper(isDark: isDark)
             text.isEditable = editor.isEditable
             text.shortcuts = shortcuts
             text.accessibilityLabel = label
@@ -57,14 +60,30 @@
         }
     }
 
+    extension PageLayout {
+        /// The lines of the paper, which are at the lower and the right edge of each square.
+        fileprivate func paper(isDark: Bool) -> UIColor {
+            guard let step = paperStep else { return .clear }
+            let line = Tone.ink.faded(0.09).platform.resolvedColor(with: UITraitCollection(userInterfaceStyle: isDark ? .dark : .light))
+            let square = UIGraphicsImageRenderer(size: CGSize(width: step, height: step)).image { _ in
+                line.setFill()
+                UIRectFillUsingBlendMode(CGRect(x: 0, y: step - 1, width: step, height: 1), .normal)
+                if hasColumns { UIRectFillUsingBlendMode(CGRect(x: step - 1, y: 0, width: 1, height: step), .normal) }
+            }
+            return UIColor(patternImage: square)
+        }
+    }
+
     final class MemoTextView: UITextView {
         private let editor: BodyEditor
         private let content = NSTextContentStorage()
         private let lines = LineProvider()
         let slots: BlockSlots
         private let head = UIHostingController(rootView: AnyView(EmptyView()))
-        private var headView = AnyView(EmptyView())
+        private let foot = UIHostingController(rootView: AnyView(EmptyView()))
+        private var parts = PageParts()
         private var headHeight = 0.0
+        private var footHeight = 0.0
         private var lastInner = 0.0
         var layoutRules = PageLayout() { didSet { if layoutRules != oldValue { setNeedsLayout() } } }
         var shortcuts = ShortcutSet.notes
@@ -94,9 +113,12 @@
             allowsEditingTextAttributes = false
             tintColor = Tone.ink.platform
             if editor.part == nil {
-                head.view.backgroundColor = .clear
-                head.sizingOptions = []
-                addSubview(head.view)
+                for host in [head, foot] {
+                    host.view.backgroundColor = .clear
+                    host.sizingOptions = []
+                    host.safeAreaRegions = []
+                    addSubview(host.view)
+                }
             }
 
             let press = UITapGestureRecognizer(target: self, action: #selector(pressMarker))
@@ -122,15 +144,19 @@
 
         private var inner: Double { layoutRules.inner(of: bounds.width) }
 
-        func setHead(_ view: AnyView) {
-            headView = view
-            head.rootView = AnyView(
-                view.frame(width: inner).fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: Double.self) { $0.size.height } action: { [weak self] height in
-                        guard let self, headHeight != height else { return }
-                        headHeight = height
-                        setNeedsLayout()
-                    })
+        func setParts(_ parts: PageParts) {
+            self.parts = parts
+            head.rootView = parts.top(layoutRules, inner: inner) { [weak self] height in
+                guard let self, headHeight != height else { return }
+                headHeight = height
+                setNeedsLayout()
+            }
+            foot.view.isHidden = parts.foot == nil
+            foot.rootView = parts.bottom(inner: inner) { [weak self] height in
+                guard let self, footHeight != height else { return }
+                footHeight = height
+                setNeedsLayout()
+            }
         }
 
         override func layoutSubviews() {
@@ -141,13 +167,15 @@
             }
             if lastInner != inner {
                 lastInner = inner
-                setHead(headView)
+                setParts(parts)
             }
             let side = (bounds.width - inner) / 2
-            let inset = UIEdgeInsets(top: layoutRules.top + headHeight + 16, left: side, bottom: layoutRules.top, right: side)
+            let below = layoutRules.top + (parts.foot == nil ? 0 : footHeight + 16)
+            let inset = UIEdgeInsets(top: headHeight + 16, left: side, bottom: below, right: side)
             if textContainerInset != inset { textContainerInset = inset }
-            head.view.frame = CGRect(x: side, y: layoutRules.top, width: inner, height: headHeight)
+            head.view.frame = CGRect(x: 0, y: 0, width: bounds.width, height: headHeight)
             super.layoutSubviews()
+            if parts.foot != nil { foot.view.frame = CGRect(x: side, y: contentSize.height - below + 16, width: inner, height: footHeight) }
             onScroll(ThumbMetrics(offset: contentOffset.y, visible: bounds.height, content: contentSize.height))
             placeBlocks()
         }

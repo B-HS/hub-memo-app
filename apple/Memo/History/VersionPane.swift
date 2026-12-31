@@ -148,7 +148,7 @@ struct VersionPane: View {
         }
     }
 
-    private func text(_ body: Body, key: String, @ViewBuilder head: @escaping () -> some View) -> some View {
+    private func text(_ body: MemoCore.Body, key: String, @ViewBuilder head: @escaping () -> some View) -> some View {
         ViewedText(core: body, page: page, label: words("versionLabel")) { VStack(alignment: .leading, spacing: 16, content: head) }.id("\(versionId) \(key)")
     }
 
@@ -210,7 +210,7 @@ private struct AuthorList: View {
 
 /// A text that is only read, such as an earlier state of a memo, with something above it. Nothing in it is folded.
 struct ViewedText<Head: View>: View {
-    let core: Body
+    let core: MemoCore.Body
     let page: MemoPage
     let label: String
     @ViewBuilder let head: () -> Head
@@ -223,7 +223,9 @@ struct ViewedText<Head: View>: View {
     var body: some View {
         ZStack {
             if let editor {
-                PageText(editor: editor, layout: PageLayout(isWide: false, isNarrow: width == .phone), shortcuts: store.settings.shortcuts, label: label, head: head)
+                PageText(
+                    editor: editor, layout: PageLayout(isNarrow: width == .phone), shortcuts: store.settings.shortcuts, label: label,
+                    parts: PageParts(head: AnyView(head())))
                     .background { InlineHost(editor: editor) }
             }
         }
@@ -237,7 +239,7 @@ struct ViewedText<Head: View>: View {
         .onChange(of: ArtRoom.shared.arrivals) { editor?.refreshFormulas() }
     }
 
-    private var styler: LineStyler { LineStyler.of(page, store: store, words: words, isDark: scheme == .dark) }
+    private var styler: LineStyler { LineStyler.of(page, scale: 1, store: store, words: words, isDark: scheme == .dark) }
 
     private func open() {
         guard editor == nil else { return }

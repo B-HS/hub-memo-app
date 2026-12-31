@@ -102,6 +102,7 @@ import SwiftUI
     private(set) var openFolders: Set<String>
     private(set) var recentPages: [String]
     private(set) var keptPages: Set<String>
+    let looks: DeviceLooks
     let defaults: UserDefaults
 
     init(account: Account, hub: HubClient, store: MemoStore, defaults: UserDefaults) {
@@ -109,6 +110,7 @@ import SwiftUI
         self.hub = hub
         self.defaults = defaults
         self.store = store
+        looks = DeviceLooks(defaults)
         openFolders = Set(defaults.stringArray(forKey: DeviceKey.openFolders) ?? [])
         recentPages = defaults.stringArray(forKey: DeviceKey.recentPages) ?? []
         keptPages = Set(defaults.stringArray(forKey: DeviceKey.keptPages) ?? [])

@@ -204,13 +204,14 @@ struct CalloutIcon: View {
 
 /// The headings of the memo as they are now. A press leads to one.
 struct ContentsBlock: View {
-    let model: BlockModel
+    private static let levels = 1...3
+
+    let editor: BodyEditor?
     @Environment(\.words) private var words
 
     var body: some View {
-        let root = model.editor?.root
-        let _ = root?.changeCount
-        let headings = root?.text.lines.filter { $0.isHeading && $0.level <= 3 && !$0.shown.trimmingCharacters(in: .whitespaces).isEmpty } ?? []
+        let root = editor?.root
+        let headings = root.map(Self.headings) ?? []
         if headings.isEmpty {
             Text(verbatim: words("layout.contentsEmpty")).text(.xs, lineHeight: 20).foregroundStyle(.mutedInk).padding(.vertical, 2)
         } else {
@@ -229,6 +230,57 @@ struct ContentsBlock: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(words("blockName.tableOfContents"))
         }
+    }
+}
+
+extension ContentsBlock {
+    static func headings(of editor: BodyEditor) -> [BodyLine] {
+        _ = editor.changeCount
+        return editor.text.lines.filter { $0.isHeading && levels.contains($0.level) && !$0.shown.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+}
+
+/// The headings of a memo beside its text, which stay on the screen. Where there is no room for them they are behind a button.
+struct PageContents: View {
+    private static let minHeadings = 2
+    private static let wideWidth = 1056.0
+
+    let editor: BodyEditor
+    @State private var width = 0.0
+    @State private var isOpen = false
+    @Environment(\.shellWidth) private var shellWidth
+    @Environment(\.words) private var words
+
+    var body: some View {
+        if ContentsBlock.headings(of: editor).count >= Self.minHeadings {
+            ZStack(alignment: .topTrailing) {
+                Color.clear.allowsHitTesting(false).onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+                if width >= Self.wideWidth { list } else if width > 0 { button }
+            }
+        }
+    }
+
+    private var list: some View {
+        HStack(spacing: 0) {
+            Hairline(isVertical: true)
+            ScrollView { ContentsBlock(editor: editor).padding(.leading, 12) }.scrollIndicators(.hidden)
+        }
+        .frame(width: 192)
+        .frame(maxHeight: 480)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.top, 32)
+        .padding(.trailing, 24)
+    }
+
+    private var button: some View {
+        IconButton(words("look.contents"), .tableOfContents, size: .sm, look: .outline) { isOpen.toggle() }
+            .background(.card, in: .rect(cornerRadius: 2))
+            .box(isPresented: $isOpen, alignsEnd: true) {
+                ThinScroll { ContentsBlock(editor: editor).padding(12).frame(maxWidth: .infinity, alignment: .leading) }.frame(width: 256)
+                    .frame(maxHeight: 320).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, 12)
+            .padding(.trailing, 12)
     }
 }
 

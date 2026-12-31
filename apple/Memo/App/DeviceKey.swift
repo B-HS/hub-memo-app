@@ -13,6 +13,8 @@ enum DeviceKey {
     static let lastAddress = "memo-last-address"
     static let foldedHeadings = "memo-folded-headings"
     static let markerColor = "memo-marker-color"
+    static let pageLooks = "memo-page-looks"
+    static let textScale = "memo-text-size"
     static let exchangeRates = "memo-exchange-rates"
 }
 

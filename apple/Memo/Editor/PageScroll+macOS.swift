@@ -5,7 +5,7 @@
     /// Scrolls the head of a memo and its text together. Only the part of the text that can be seen is drawn.
     struct PageScroll: NSViewRepresentable {
         let editor: BodyEditor
-        let head: AnyView
+        let parts: PageParts
         let layout: PageLayout
         let shortcuts: ShortcutSet
         let label: String
@@ -37,7 +37,8 @@
         func updateNSView(_ scroll: NSScrollView, context: Context) {
             guard let page = scroll.documentView as? PageView else { return }
             page.layoutRules = layout
-            page.setHead(AnyView(head.environment(\.self, context.environment)))
+            page.setParts(parts.with(context.environment))
+            scroll.appearance = NSAppearance(named: context.environment.colorScheme == .dark ? .darkAqua : .aqua)
             page.text.isEditable = editor.isEditable
             page.text.shortcuts = shortcuts
             page.text.setAccessibilityLabel(label)
@@ -71,12 +72,20 @@
 
     final class PageView: NSView {
         let text: MemoTextView
-        var layoutRules = PageLayout() { didSet { if layoutRules != oldValue { needsLayout = true } } }
+        var layoutRules = PageLayout() {
+            didSet {
+                guard layoutRules != oldValue else { return }
+                needsLayout = true
+                needsDisplay = true
+            }
+        }
         var onScroll: (ThumbMetrics) -> Void = { _ in }
         private let editor: BodyEditor
         private let head = NSHostingView(rootView: AnyView(EmptyView()))
-        private var headView = AnyView(EmptyView())
+        private let foot = NSHostingView(rootView: AnyView(EmptyView()))
+        private var parts = PageParts()
         private var headHeight = 0.0
+        private var footHeight = 0.0
         private let handle: BlockHandleState
         private let handleView: NSHostingView<AnyView>
         private let dropLine = NSView()
@@ -90,6 +99,7 @@
             super.init(frame: .zero)
             addSubview(head)
             addSubview(text)
+            addSubview(foot)
             addSubview(handleView)
             addSubview(dropLine)
             handleView.isHidden = true
@@ -169,15 +179,28 @@
             }
         }
 
-        func setHead(_ view: AnyView) {
-            headView = view
-            head.rootView = AnyView(
-                view.frame(width: inner).fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: Double.self) { $0.size.height } action: { [weak self] height in
-                        guard let self, headHeight != height else { return }
-                        headHeight = height
-                        arrange()
-                    })
+        func setParts(_ parts: PageParts) {
+            self.parts = parts
+            head.rootView = parts.top(layoutRules, inner: inner) { [weak self] height in
+                guard let self, headHeight != height else { return }
+                headHeight = height
+                arrange()
+            }
+            foot.isHidden = parts.foot == nil
+            foot.rootView = parts.bottom(inner: inner) { [weak self] height in
+                guard let self, footHeight != height else { return }
+                footHeight = height
+                arrange()
+            }
+        }
+
+        /// The lines of the paper, which are at the lower and the right edge of each square.
+        override func draw(_ dirty: NSRect) {
+            guard let step = layoutRules.paperStep else { return }
+            Tone.ink.faded(0.09).platform.setFill()
+            for index in Int(dirty.minY / step)...Int(dirty.maxY / step) { NSRect(x: dirty.minX, y: Double(index + 1) * step - 1, width: dirty.width, height: 1).fill(using: .sourceOver) }
+            guard layoutRules.hasColumns else { return }
+            for index in Int(dirty.minX / step)...Int(dirty.maxX / step) { NSRect(x: Double(index + 1) * step - 1, y: dirty.minY, width: 1, height: dirty.height).fill(using: .sourceOver) }
         }
 
         private var clipSize: CGSize { enclosingScrollView?.contentView.bounds.size ?? .zero }
@@ -194,14 +217,19 @@
             guard inner > 0 else { return }
             if lastInner != inner {
                 lastInner = inner
-                setHead(headView)
+                setParts(parts)
             }
             let left = (clipSize.width - inner) / 2
-            head.frame = CGRect(x: left, y: layoutRules.top, width: inner, height: headHeight)
-            let top = layoutRules.top + headHeight + 16
+            head.frame = CGRect(x: 0, y: 0, width: clipSize.width, height: headHeight)
+            let top = headHeight + 16
             if text.frame.origin != CGPoint(x: left, y: top) { text.setFrameOrigin(CGPoint(x: left, y: top)) }
             if text.frame.width != inner { text.setFrameSize(CGSize(width: inner, height: text.frame.height)) }
-            let height = max(clipSize.height, text.frame.maxY + layoutRules.top)
+            var bottom = text.frame.maxY
+            if parts.foot != nil {
+                foot.frame = CGRect(x: left, y: bottom + 16, width: inner, height: footHeight)
+                bottom = foot.frame.maxY
+            }
+            let height = max(clipSize.height, bottom + layoutRules.top)
             if frame.size != CGSize(width: clipSize.width, height: height) { setFrameSize(CGSize(width: clipSize.width, height: height)) }
             tellMetrics()
         }
@@ -214,7 +242,8 @@
 
         /// A press below the text goes on writing at its end.
         override func mouseDown(with event: NSEvent) {
-            guard convert(event.locationInWindow, from: nil).y > text.frame.maxY, editor.isEditable else { return super.mouseDown(with: event) }
+            let point = convert(event.locationInWindow, from: nil)
+            guard point.y > text.frame.maxY, parts.foot == nil || !foot.frame.contains(point), editor.isEditable else { return super.mouseDown(with: event) }
             editor.focusEnd()
         }
     }
