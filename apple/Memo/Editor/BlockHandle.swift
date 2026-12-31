@@ -33,6 +33,7 @@
     /// Moves, copies or removes the block under the pointer. It can be dragged, and a press opens its menu.
     struct BlockHandle: View {
         @Bindable var state: BlockHandleState
+        @DatabaseTools private var tools
         @Environment(Toasts.self) private var toasts
         @Environment(\.words) private var words
 
@@ -104,6 +105,11 @@
                         toasts.show(Toast(text: words("blockLink.copied"), kind: .success))
                     }))
                 if editor.canShare(unit) { actions.append(MenuAction("share", words("synced.make"), .repeat2, action: act { editor.share(unit) })) }
+                if let found = editor.convertible(unit) {
+                    let pageId = editor.body.pageId
+                    actions.append(
+                        MenuAction("convert", words("database.convertBlock"), .database, action: act { Task { await tools.convertBlock(found.blockId, of: pageId, named: found.title) } }))
+                }
             }
             return actions + [MenuAction("remove", words("remove"), .trash2, isDestructive: true, action: act { editor.removeGroup(group) })]
         }

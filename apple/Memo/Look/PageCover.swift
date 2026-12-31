@@ -29,10 +29,12 @@ extension PageCover {
     var isShown: Bool { if case .address = self { false } else { true } }
 }
 
-/// The part of a picture that stands over a memo.
-private struct CoverPicture: View {
+/// A picture that fills its frame. `offset` says which part of it shows.
+struct CoverPicture: View {
     let file: OpenFile
     let offset: Double
+    /// Shows all of it instead, with room beside it.
+    var isFitted = false
     @State private var picture: CGImage?
 
     var body: some View {
@@ -40,7 +42,8 @@ private struct CoverPicture: View {
             Rectangle().fill(.muted.faded(0.3))
             if let picture {
                 let size = CGSize(width: picture.width, height: picture.height)
-                let scale = max(room.size.width / size.width, room.size.height / size.height)
+                let scales = [room.size.width / size.width, room.size.height / size.height]
+                let scale = isFitted ? min(scales[0], scales[1]) : max(scales[0], scales[1])
                 Image(decorative: picture, scale: 1).resizable().interpolation(.high)
                     .frame(width: size.width * scale, height: size.height * scale)
                     .offset(x: (room.size.width - size.width * scale) / 2, y: (room.size.height - size.height * scale) * offset)

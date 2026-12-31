@@ -1,3 +1,4 @@
+import MemoKit
 import SwiftUI
 
 /// A row of a list with a name, and with more words below it where there are any.
@@ -67,11 +68,15 @@ struct ChoiceBadge: View {
     /// For a choice that is on without being chosen, as a tag that is shut out.
     var isExcluded = false
     var label: String?
+    var color: OptionColor?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(verbatim: text)
+            HStack(spacing: 6) {
+                if let color { Rectangle().fill(color.paint).frame(width: 8, height: 8) }
+                Text(verbatim: text)
+            }
                 .text(.xxs, .medium)
                 .strikethrough(isExcluded)
                 .lineLimit(1)

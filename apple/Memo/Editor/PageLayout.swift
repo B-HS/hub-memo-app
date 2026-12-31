@@ -4,8 +4,12 @@ import SwiftUI
 /// How wide a memo is, and how much space is around it.
 struct PageLayout: Equatable {
     static let maxWidth = 768.0
+    /// How wide something is that stands beside the text.
+    static let sideWidth = 288.0
 
     var isWide = false
+    /// Whether something goes beside the text where there is room for it.
+    var hasSide = false
     /// Below 768 points the edges are nearer.
     var isNarrow = false
     /// What is behind the text, and how large the text is.
@@ -24,36 +28,60 @@ struct PageLayout: Equatable {
     }
 
     var hasColumns: Bool { paper == .grid || paper == .wideGrid }
-    func inner(of width: Double) -> Double { max(0, (isWide ? width : min(width, Self.maxWidth)) - (isNarrow ? 32 : 64)) }
+
+    func showsSide(in width: Double) -> Bool { hasSide && width >= 1000 }
+
+    /// How wide the text is with what stands beside it, up to the edges.
+    private func whole(of width: Double) -> Double { isWide ? width : min(width, showsSide(in: width) ? 1024 : Self.maxWidth) }
+
+    func inner(of width: Double) -> Double { max(0, whole(of: width) - (showsSide(in: width) ? Self.sideWidth + 96 : isNarrow ? 32 : 64)) }
+
+    /// Where the text begins.
+    func left(of width: Double) -> Double { (width - whole(of: width)) / 2 + (isNarrow ? 16 : 32) }
+
+    func sideFrame(in width: Double, below cover: Double, height: Double) -> CGRect {
+        CGRect(x: left(of: width) + inner(of: width) + 32, y: cover + top, width: Self.sideWidth, height: height)
+    }
 }
 
 /// What scrolls along with a text: the picture over it, its name and what stands below it.
 struct PageParts {
     var cover: AnyView?
     var head = AnyView(EmptyView())
+    /// Stands beside the text where the layout has room for it, and otherwise below the head.
+    var side: AnyView?
     var foot: AnyView?
 
     /// The picture goes from edge to edge, and the rest is as wide as the text.
-    func top(_ layout: PageLayout, inner: Double, onHeight: @escaping (Double) -> Void) -> AnyView {
+    func top(_ layout: PageLayout, width: Double, onCover: @escaping (Double) -> Void, onHeight: @escaping (Double) -> Void) -> AnyView {
         AnyView(
-            VStack(spacing: 0) {
-                cover
-                head.frame(width: inner).padding(.top, layout.top)
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(spacing: 0) { cover }.frame(width: width).onGeometryChange(for: Double.self) { $0.size.height } action: { onCover($0) }
+                VStack(spacing: 16) {
+                    head
+                    if !layout.showsSide(in: width) { side }
+                }
+                .frame(width: layout.inner(of: width))
+                .padding(.top, layout.top)
+                .padding(.leading, layout.left(of: width))
             }
-            .frame(maxWidth: .infinity)
+            .frame(width: width, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: Double.self) { $0.size.height } action: { onHeight($0) })
     }
 
-    func bottom(inner: Double, onHeight: @escaping (Double) -> Void) -> AnyView {
+    func bottom(inner: Double, onHeight: @escaping (Double) -> Void) -> AnyView { Self.measured(foot, inner, onHeight) }
+    func beside(onHeight: @escaping (Double) -> Void) -> AnyView { Self.measured(side, PageLayout.sideWidth, onHeight) }
+
+    private static func measured(_ view: AnyView?, _ width: Double, _ onHeight: @escaping (Double) -> Void) -> AnyView {
         AnyView(
-            Group { foot }.frame(width: inner).fixedSize(horizontal: false, vertical: true)
+            Group { view }.frame(width: width).fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: Double.self) { $0.size.height } action: { onHeight($0) })
     }
 
     func with(_ values: EnvironmentValues) -> PageParts {
         func dress(_ view: AnyView) -> AnyView { AnyView(view.environment(\.self, values)) }
-        return PageParts(cover: cover.map(dress), head: dress(head), foot: foot.map(dress))
+        return PageParts(cover: cover.map(dress), head: dress(head), side: side.map(dress), foot: foot.map(dress))
     }
 }
 

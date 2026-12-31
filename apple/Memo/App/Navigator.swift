@@ -24,6 +24,20 @@ enum DialogRequest {
     case renameVersion(MemoVersion, pageId: String)
     /// `next` is where to go once it is removed.
     case removeVersion(MemoVersion, pageId: String, next: MemoRoute)
+    case convertFolder(MemoPage)
+    /// Without a property it makes a new one, which the view shows from the beginning.
+    case property(sourceId: String, String?, viewId: String?)
+    case renameView(MemoView, name: String)
+    case viewColors(viewId: String)
+    case chartStyle(viewId: String)
+    case pageLayout(sourceId: String)
+    case rowLinks(sourceId: String)
+    case templates(sourceId: String, viewId: String)
+    case sources(databaseId: String)
+    case importCsv(sourceId: String)
+    case newSprint(sourceId: String)
+    case finishSprint(sourceId: String)
+    case addWidget(dashboardId: String)
 }
 
 /// What a smart folder begins with.

@@ -373,6 +373,8 @@ extension MemoPage {
 
     public func allows(_ needed: MemoRole) -> Bool { role >= needed }
     public var isEditable: Bool { allows(.editor) }
+    /// Whether the user can fill in rows, also without changing how a database is made.
+    public var isFillable: Bool { allows(.contentEditor) }
     /// Whether the user may put pages into this one and take them out.
     public var takesPages: Bool { isEditable || (isDatabase && allows(.contentEditor)) }
     /// Whether others can be let into a page. Those that only the owner can read, and those that show other pages, are not for them.
