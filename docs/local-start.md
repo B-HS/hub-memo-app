@@ -64,7 +64,7 @@ apple/scripts/local.sh mac -sample YES
 | `feat/apple-sharing`(PR 5)의 마지막 두 커밋 | 발표와 내보내기의 늦게 온 글, Word 파일 읽기 | 사진 `mac-present`, `mac-export` |
 | 사이드바 머리 | MEMO 제목을 빼고 접는 단추를 오른쪽 끝 칸에. 접으면 창 단추 옆의 막대에 선다 | 사진 `mac-light`, `mac-rail` |
 | `Memo/Lock/` | 메모 잠그기, 열기, 비밀번호 바꾸기, 저절로 닫기, Touch ID와 Face ID | 사진 `mac-lock`, `mac-settings-lock` |
-| `Memo/Alerts/` | 리마인더 알림과 알람, 알림 설정, 푸시 받기 | 사진 `mac-settings-alerts` |
+| `Memo/Alerts/` | 리마인더 알림과 알람, 알림 설정, 푸시 받기. 글이 없는 소식의 문구 일곱 개(`push.short.*`)도 세 언어로 있다 | 사진 `mac-settings-alerts` |
 | `MemoWidgets/`, `Memo/Alerts/WidgetFeed.swift`, `Shared/` | 위젯, 제어 센터 단추 | 시뮬레이터 홈 화면 |
 | `Memo/Intents/` | 단축어, Siri, Spotlight | 단축어 앱 |
 | `MemoShare/`, `Memo/App/HandoffBox.swift` | 공유 시트 | Safari에서 공유 |
@@ -90,7 +90,7 @@ apple/scripts/local.sh mac -sample YES
 - **공유 시트는 먼저 기기에 적는다.** 파일이 없으면 바로 hub로 보내고, 있으면 앱을 열 때 메모가 된다.
 - **배포는 iPhone Ad Hoc, Mac Developer ID.** App Store와 TestFlight는 쓰지 않는다.
 
-hub와의 약속은 프로젝트 파일 `memo-app-native/`에 있다: `hub-contract.md`(쓴 곳, 날씨), `origin.md`, `push.md`(푸시. b-hub 쪽은 따로 만들고 있으니 여기서 만들지 않는다), `app-builds.md`(설치 파일 올리기), `trend-quote.md`.
+hub와의 약속은 프로젝트 파일 `memo-app-native/`에 있다: `hub-contract.md`(쓴 곳, 날씨), `origin.md`, `push.md`(푸시. b-hub PR 80), `app-builds.md`(설치 파일 올리기), `trend-quote.md`.
 
 ## 남은 일
 
@@ -99,7 +99,7 @@ hub와의 약속은 프로젝트 파일 `memo-app-native/`에 있다: `hub-contr
 1. 첫 빌드의 오류 고치기, 앱 안의 시험 통과시키기, 바뀐 화면의 사진 보기.
 2. 새 기능을 실제로 써 보며 고치기: 녹음과 받아쓰기, 문서 스캔, 메뉴 막대와 단축키, 쓴 곳과 날씨. 확인할 것은 [PROCESS.md](./PROCESS.md)의 묶음 5에 있다.
 3. 서명과 배포를 진짜 열쇠로 한 번 돌리기([release-app.md](./release-app.md)).
-4. hub의 푸시(b-hub)는 다른 곳에서 만들고 있으니 여기서 만들지 않는다. 앱을 받는 웹 화면은 gumyo.net PR 138, 기획 문서는 b-hub PR 81에 있다.
+4. hub의 푸시는 b-hub PR 80에 있으니 여기서 만들지 않는다. Xcode에서 바로 넣은 앱에 푸시가 오려면 열쇠의 환경에 Sandbox도 들어 있어야 한다. 앱을 받는 웹 화면은 gumyo.net PR 138, 기획 문서는 b-hub PR 81에 있다.
 5. 실제 기기에서 직접 써 보기: 로그인, 한글 입력, 끌어 옮기기, 잠금, 알림이 제시간에 오는지, 위젯.
 
 ## PR 순서

@@ -17,6 +17,14 @@
 "push.automation" = "자동화 %1$@: %2$@";
 "push.automationFailed" = "자동화가 멈췄습니다: %1$@";
 "push.other" = "새 소식이 있습니다";
+/* For news without a text. */
+"push.short.mention" = "%1$@님이 불렀습니다";
+"push.short.comment" = "%1$@님이 댓글을 달았습니다";
+"push.short.reply" = "%1$@님이 답글을 달았습니다";
+"push.short.assigned" = "%1$@님이 맡겼습니다";
+"push.short.reaction" = "%1$@님이 %3$@ 반응을 남겼습니다";
+"push.short.suggestion" = "%1$@님이 고칠 것을 제안했습니다";
+"push.short.automation" = "자동화 %1$@";
 "push.kind.reminder" = "리마인더";
 "push.kind.mention" = "나를 부른 댓글";
 "push.kind.comment" = "새 댓글";

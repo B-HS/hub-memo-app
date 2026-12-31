@@ -17,6 +17,14 @@
 "push.automation" = "Automation %1$@: %2$@";
 "push.automationFailed" = "An automation failed: %1$@";
 "push.other" = "Something is new";
+/* For news without a text. */
+"push.short.mention" = "%1$@ mentioned you";
+"push.short.comment" = "%1$@ left a comment";
+"push.short.reply" = "%1$@ replied";
+"push.short.assigned" = "%1$@ assigned something to you";
+"push.short.reaction" = "%1$@ reacted with %3$@";
+"push.short.suggestion" = "%1$@ suggested a change";
+"push.short.automation" = "Automation %1$@";
 "push.kind.reminder" = "Reminder";
 "push.kind.mention" = "You were mentioned";
 "push.kind.comment" = "New comment";

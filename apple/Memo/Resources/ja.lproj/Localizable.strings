@@ -17,6 +17,14 @@
 "push.automation" = "オートメーション %1$@: %2$@";
 "push.automationFailed" = "オートメーションが失敗しました: %1$@";
 "push.other" = "新しいお知らせがあります";
+/* For news without a text. */
+"push.short.mention" = "%1$@さんが呼びました";
+"push.short.comment" = "%1$@さんがコメントしました";
+"push.short.reply" = "%1$@さんが返信しました";
+"push.short.assigned" = "%1$@さんが割り当てました";
+"push.short.reaction" = "%1$@さんが%3$@でリアクションしました";
+"push.short.suggestion" = "%1$@さんが修正を提案しました";
+"push.short.automation" = "オートメーション %1$@";
 "push.kind.reminder" = "リマインダー";
 "push.kind.mention" = "あなたへのメンション";
 "push.kind.comment" = "新しいコメント";
