@@ -1,0 +1,340 @@
+import MemoKit
+import SwiftUI
+
+/// The memo that is open, or a word on why there is none.
+struct BodyPane: View {
+    let view: ListView
+    let pageId: String?
+    @State private var memoBody: MemoBody?
+    @State private var editor: BodyEditor?
+    @Commands private var commands
+    @Environment(MemoSession.self) private var session
+    @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.shellWidth) private var width
+    @Environment(\.words) private var words
+
+    private var page: MemoPage? { pageId.flatMap { store.pages[$0] } }
+
+    var body: some View {
+        Group {
+            if let page { memo(page) } else { nothing }
+        }
+        .task(id: pageId) {
+            guard let pageId else { return }
+            session.noteOpening(of: pageId)
+            memoBody = store.openBody(pageId)
+        }
+        .onDisappear {
+            editor?.close()
+            if let memoBody { store.closeBody(memoBody) }
+        }
+    }
+
+    @ViewBuilder private var lead: some View {
+        if !width.hasList { BarIconButton(words("backToList"), .chevronLeft, line: .trailing) { navigator.goUp(to: .list(view)) } }
+    }
+
+    private var nothing: some View {
+        MemoPane {
+            lead
+        } trail: {
+        } end: {
+        } status: {
+            PaneStatus(text: nil)
+        } actions: {
+        } content: {
+            VStack(spacing: 0) {
+                if pageId == nil {
+                    EmptyBox(words("notChosenTitle"), description: words("notChosenDescription"), icon: .fileText)
+                } else if store.status == .loading || store.status == .ready && !store.isComplete {
+                    RowSkeleton()
+                } else {
+                    EmptyBox(words("memoUnknownTitle"), description: words("memoUnknownDescription"), icon: .fileText)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    // MARK: - The memo
+
+    private func memo(_ page: MemoPage) -> some View {
+        let isTrashed = page.trashedAt != nil
+        let canEdit = !isTrashed && !page.isReadOnly && page.isEditable && !page.isLocked
+        let isWriting = width == .phone && editor?.isFocused == true
+
+        return VStack(spacing: 0) {
+            PageBar {
+                lead
+            } content: {
+                PageTrail(page: page, view: view)
+            } end: {
+                bar(page, isTrashed: isTrashed)
+            }
+            if canEdit, width != .phone, let editor { BodyToolbar(editor: editor) }
+            content(page, canEdit: canEdit)
+            if isWriting, let editor { BodyKeyboardBar(editor: editor) } else { foot(page) }
+        }
+        .background(Tone.background)
+        .onChange(of: memoBody?.status, initial: true) { prepare(page) }
+        .onChange(of: canEdit, initial: true) { editor?.isEditable = canEdit }
+        .onChange(of: page.style, initial: true) { prepare(page) }
+    }
+
+    @ViewBuilder private func bar(_ page: MemoPage, isTrashed: Bool) -> some View {
+        if isTrashed {
+            BarMenu(words("more"), .ellipsis) { MenuRows(actions: commands.trashActions(page).filter { $0.id != "restore" }) }
+            BarButton(words("restore"), icon: .archiveRestore) { commands.restore(page) }
+        } else {
+            let isFavorite = page.favoritePosition != nil
+            BarIconButton(words(isFavorite ? "favoriteRemove" : "favoriteAdd"), isFavorite ? .starFilled : .star) {
+                commands.toggleFavorite(page)
+            }
+            BarMenu(words("more"), .ellipsis) { MenuRows(actions: commands.bodyActions(page)) }
+        }
+    }
+
+    private func foot(_ page: MemoPage) -> some View {
+        VStack(spacing: 0) {
+            Hairline()
+            HStack(spacing: 12) {
+                if let editor { BodyCount(editor: editor) }
+                SaveStatus(page: page)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: BarHeight.bar - 1)
+        }
+        .background { Rectangle().fill(.card).ignoresSafeArea(edges: .bottom) }
+    }
+
+    private func styler(_ page: MemoPage) -> LineStyler {
+        LineStyler(
+            font: page.style?.font ?? .standard, scale: page.style?.isSmall == true ? 0.875 : 1, placeholder: words("bodyPlaceholder"),
+            noticeText: words("blockUnsupported")
+        ) { [store, words] id in store.pages[id].map { words.name(of: $0) } }
+    }
+
+    private func prepare(_ page: MemoPage) {
+        guard let memoBody, memoBody.status == .ready else {
+            editor?.close()
+            editor = nil
+            return
+        }
+        if let editor, editor.body === memoBody { editor.styler = styler(page) } else {
+            editor?.close()
+            let next = BodyEditor(body: memoBody, styler: styler(page))
+            next.isEditable = page.trashedAt == nil && !page.isReadOnly && page.isEditable && !page.isLocked
+            editor = next
+        }
+    }
+
+    @ViewBuilder private func content(_ page: MemoPage, canEdit: Bool) -> some View {
+        let layout = PageLayout(isWide: page.style?.isWide ?? false, isNarrow: width == .phone)
+        if let editor {
+            PageText(editor: editor, layout: layout, shortcuts: store.settings.shortcuts, label: words("bodyLabel")) { head(page, canEdit: canEdit) }
+                .id(ObjectIdentifier(editor))
+        } else {
+            ThinScroll {
+                VStack(alignment: .leading, spacing: 16) {
+                    head(page, canEdit: canEdit)
+                    missing(page)
+                }
+                .padding(.vertical, layout.top)
+                .padding(.horizontal, layout.isNarrow ? 16 : 32)
+                .frame(maxWidth: layout.isWide ? .infinity : PageLayout.maxWidth)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    /// Stands where the text would be.
+    @ViewBuilder private func missing(_ page: MemoPage) -> some View {
+        switch memoBody?.status {
+        case .missing:
+            EmptyBox(words("bodyMissingTitle"), description: words("bodyMissingDescription")) {
+                BoxButton(words("retry"), icon: .rotateCw, look: .outline) { Task { await store.sync() } }
+            }
+        case .outdated: notice(words("bodyOutdated"))
+        case .locked: notice(words("lock.preview"))
+        default: RowSkeleton(count: 4)
+        }
+    }
+
+    private func notice(_ text: String) -> some View {
+        Text(verbatim: text).text(.xs, lineHeight: 18).foregroundStyle(.mutedInk).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .overlay { Rectangle().strokeBorder(.border) }
+    }
+
+    @ViewBuilder private func head(_ page: MemoPage, canEdit: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let icon = page.icon { PageIconView(icon: icon, size: 36).frame(width: 48, height: 48).padding(.leading, -6) }
+            if canEdit {
+                TitleField(title: page.title, isNew: page.seq == 0 && page.title.isEmpty, isNarrow: width == .phone) { commands.rename(page, $0) } onEnter: {
+                    editor?.start(store.settings.firstLine)
+                }
+                .id(page.id)
+            } else {
+                Text(verbatim: words.name(of: page)).text(width == .phone ? .xl : .xxl, .semibold).foregroundStyle(.ink).accessibilityAddTraits(.isHeader)
+            }
+            if page.isReadOnly, page.trashedAt == nil, !page.isLocked, page.kind == .page {
+                HStack(spacing: 12) {
+                    line(words("readOnly.notice"))
+                    if page.isEditable {
+                        Button { commands.toggleReadOnly(page) } label: { Text(verbatim: words("readOnly.take")).text(.xxs, .medium).foregroundStyle(.ink).underline() }
+                            .buttonStyle(.plain)
+                    }
+                }
+            }
+            if page.archivedAt != nil, page.trashedAt == nil { line(words("archiveNotice")) }
+            if page.trashedAt != nil { line(words("trashNotice")) }
+            if let memoBody, let refusal = memoBody.refusal { RefusalNotice(pageId: page.id, isTooLarge: refusal == "MEMO_DOCUMENT_TOO_LARGE") }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func line(_ text: String) -> some View { Text(verbatim: text).text(.xxs).foregroundStyle(.mutedInk) }
+}
+
+/// The head and the text of a memo, with the thin thumb beside them.
+private struct PageText<Head: View>: View {
+    let editor: BodyEditor
+    let layout: PageLayout
+    let shortcuts: ShortcutSet
+    let label: String
+    @ViewBuilder let head: () -> Head
+    @State private var metrics = ThumbMetrics()
+    @State private var scroller = PageScroller()
+
+    var body: some View {
+        PageScroll(editor: editor, head: AnyView(head()), layout: layout, shortcuts: shortcuts, label: label, metrics: $metrics, scroller: scroller)
+            .overlay(alignment: .topTrailing) { ScrollThumb(metrics: metrics) { scroller.scroll($0) } }
+    }
+}
+
+/// The way from the top to a memo, with the other memos of its folder behind its name.
+private struct PageTrail: View {
+    private static let shownCount = 60
+
+    let page: MemoPage
+    let view: ListView
+    @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.words) private var words
+
+    var body: some View {
+        let pages = store.pages
+        HStack(spacing: 6) {
+            if page.trashedAt != nil {
+                crumb(words("trash"), .list(.pages(.trash)))
+            } else {
+                ForEach(pages.wayUp(from: page.parentId).reversed()) { place in crumb(words.name(of: place), place.route(in: view)) }
+            }
+            Text(verbatim: words.name(of: page)).text(.xs, .semibold).foregroundStyle(.ink).lineLimit(1).layoutPriority(1).accessibilityAddTraits(.isHeader)
+            siblings
+        }
+    }
+
+    private func crumb(_ name: String, _ route: MemoRoute) -> some View {
+        HStack(spacing: 6) {
+            Button { navigator.open(route) } label: { Text(verbatim: name).text(.xs).foregroundStyle(.mutedInk).lineLimit(1) }.buttonStyle(.plain)
+            Icon(.chevronRight, size: 14).foregroundStyle(.mutedInk)
+        }
+    }
+
+    @ViewBuilder private var siblings: some View {
+        let pages = store.pages
+        let siblings = pages.siblings(of: page).sorted(by: ListOrder(folder: pages.folder(of: page), settings: store.settings).sort) { words.name(of: $0) }
+        if siblings.count > 1, let index = siblings.firstIndex(where: { $0.id == page.id }) {
+            let start = max(0, min(index - Self.shownCount / 2, siblings.count - Self.shownCount))
+            BoxMenu(alignsEnd: false, width: 256) {
+                MenuHeading(words("siblings"))
+                MenuRows(
+                    actions: siblings.dropFirst(start).prefix(Self.shownCount).map { sibling in
+                        MenuAction(sibling.id, words.name(of: sibling), isOn: sibling.id == page.id) { navigator.open(sibling.route(in: view)) }
+                    })
+            } label: { _ in
+                Icon(.chevronsUpDown, size: 14).foregroundStyle(.mutedInk).frame(width: 28).frame(maxHeight: .infinity).contentShape(.rect)
+            }
+            .accessibilityLabel(words("siblings"))
+        }
+    }
+}
+
+/// Says where the last edit is while the hub does not have it, and otherwise when the memo was edited. A press shows when it was made.
+private struct SaveStatus: View {
+    let page: MemoPage
+    @State private var isMade = false
+    @Environment(MemoStore.self) private var store
+    @Environment(\.words) private var words
+
+    var body: some View {
+        if let text {
+            Text(verbatim: text).text(.xxs).foregroundStyle(.mutedInk).lineLimit(1)
+        } else {
+            Button { isMade.toggle() } label: {
+                HStack(spacing: 6) {
+                    Text(verbatim: words(isMade ? "made" : "lastEdited")).text(.xxs).foregroundStyle(.mutedInk)
+                    MemoTime(moment: isMade ? page.createdAt : page.updatedAt, isWhole: isMade)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help(words("timeSwitch"))
+        }
+    }
+
+    private var text: String? {
+        switch store.connection {
+        case .offline: words("savedOffline")
+        case .unavailable: words("savedWithoutServer")
+        case .online: store.isSlow && store.waitingCount > 0 ? words("saving") : nil
+        }
+    }
+}
+
+/// How many letters the text has.
+private struct BodyCount: View {
+    let editor: BodyEditor
+    @Environment(\.words) private var words
+
+    var body: some View {
+        let _ = editor.changeCount
+        let count = editor.text.lines.reduce(0) { sum, line in sum + line.runs.reduce(0) { $0 + ($1.atom == nil ? $1.text.count : 0) } }
+        HStack(spacing: 0) {
+            Text(verbatim: "\(words("characters")) ").text(.xxs).foregroundStyle(.mutedInk)
+            Text(count, format: .number).text(.xxs, .regular, .mono).monospacedDigit().foregroundStyle(count == 0 ? .mutedInk : .ink)
+            Text(verbatim: words("charactersUnit")).text(.xxs).foregroundStyle(.mutedInk)
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The hub does not take the changes of a text. They wait on this device until the user tries again or gives them up.
+private struct RefusalNotice: View {
+    let pageId: String
+    let isTooLarge: Bool
+    @Environment(MemoStore.self) private var store
+    @Environment(Toasts.self) private var toasts
+    @Environment(\.words) private var words
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: words(isTooLarge ? "bodyRefusedLarge" : "bodyRefused")).text(.xs, lineHeight: 18).foregroundStyle(.ink)
+            HStack(spacing: 8) {
+                BoxButton(words("retry"), look: .outline, size: .sm) { Task { await store.retryBody(pageId) } }
+                BoxButton(words("bodyDiscard"), look: .ghost, size: .sm) {
+                    Task {
+                        try? await store.discardBody(pageId)
+                        toasts.show(words("bodyDiscarded"))
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay { Rectangle().strokeBorder(.border) }
+    }
+}

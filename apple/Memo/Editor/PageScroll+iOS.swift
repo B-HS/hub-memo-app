@@ -1,0 +1,206 @@
+#if os(iOS)
+    import MemoKit
+    import SwiftUI
+
+    /// Scrolls the head of a memo and its text together. Only the part of the text that can be seen is drawn.
+    struct PageScroll: UIViewRepresentable {
+        let editor: BodyEditor
+        let head: AnyView
+        let layout: PageLayout
+        let shortcuts: ShortcutSet
+        let label: String
+        @Binding var metrics: ThumbMetrics
+        let scroller: PageScroller
+
+        func makeUIView(context: Context) -> MemoTextView {
+            let text = MemoTextView(editor: editor)
+            text.onScroll = { metrics in
+                Task { self.metrics = metrics }
+            }
+            scroller.scroll = { [weak text] place in text?.setContentOffset(CGPoint(x: 0, y: place), animated: false) }
+            editor.view = text
+            editor.showEverything()
+            return text
+        }
+
+        func updateUIView(_ text: MemoTextView, context: Context) {
+            text.layoutRules = layout
+            text.setHead(AnyView(head.environment(\.self, context.environment)))
+            text.isEditable = editor.isEditable
+            text.shortcuts = shortcuts
+            text.accessibilityLabel = label
+        }
+    }
+
+    final class MemoTextView: UITextView {
+        private let editor: BodyEditor
+        private let content = NSTextContentStorage()
+        private let lines = LineProvider()
+        private let head = UIHostingController(rootView: AnyView(EmptyView()))
+        private var headView = AnyView(EmptyView())
+        private var headHeight = 0.0
+        private var lastInner = 0.0
+        var layoutRules = PageLayout() { didSet { if layoutRules != oldValue { setNeedsLayout() } } }
+        var shortcuts = ShortcutSet.notes
+        var onScroll: (ThumbMetrics) -> Void = { _ in }
+
+        init(editor: BodyEditor) {
+            self.editor = editor
+            let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+            container.widthTracksTextView = true
+            container.lineFragmentPadding = 0
+            let layout = NSTextLayoutManager()
+            layout.textContainer = container
+            content.addTextLayoutManager(layout)
+            super.init(frame: .zero, textContainer: container)
+            layout.delegate = lines
+            delegate = self
+
+            backgroundColor = .clear
+            alwaysBounceVertical = true
+            showsVerticalScrollIndicator = false
+            keyboardDismissMode = .interactive
+            smartQuotesType = .no
+            smartDashesType = .no
+            smartInsertDeleteType = .no
+            allowsEditingTextAttributes = false
+            tintColor = Tone.ink.platform
+            head.view.backgroundColor = .clear
+            head.sizingOptions = []
+            addSubview(head.view)
+
+            let press = UITapGestureRecognizer(target: self, action: #selector(pressMarker))
+            press.delegate = self
+            addGestureRecognizer(press)
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:)") }
+
+        // MARK: - Layout
+
+        private var inner: Double { layoutRules.inner(of: bounds.width) }
+
+        func setHead(_ view: AnyView) {
+            headView = view
+            head.rootView = AnyView(
+                view.frame(width: inner).fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: Double.self) { $0.size.height } action: { [weak self] height in
+                        guard let self, headHeight != height else { return }
+                        headHeight = height
+                        setNeedsLayout()
+                    })
+        }
+
+        override func layoutSubviews() {
+            if lastInner != inner {
+                lastInner = inner
+                setHead(headView)
+            }
+            let side = (bounds.width - inner) / 2
+            let inset = UIEdgeInsets(top: layoutRules.top + headHeight + 16, left: side, bottom: layoutRules.top, right: side)
+            if textContainerInset != inset { textContainerInset = inset }
+            head.view.frame = CGRect(x: side, y: layoutRules.top, width: inner, height: headHeight)
+            super.layoutSubviews()
+            onScroll(ThumbMetrics(offset: contentOffset.y, visible: bounds.height, content: contentSize.height))
+        }
+
+        // MARK: - Typing
+
+        override func insertText(_ text: String) { if editor.shouldChange(selectedRange, text) { super.insertText(text) } }
+
+        override func replace(_ range: UITextRange, withText text: String) {
+            let place = NSRange(
+                location: offset(from: beginningOfDocument, to: range.start), length: offset(from: range.start, to: range.end))
+            if editor.shouldChange(place, text) { super.replace(range, withText: text) }
+        }
+
+        override func deleteBackward() { if !editor.removeBackward() { super.deleteBackward() } }
+
+        override var keyCommands: [UIKeyCommand]? {
+            let keys = EditorKey.all(shortcuts).map { key in
+                var flags: UIKeyModifierFlags = []
+                if key.modifiers.contains(.command) { flags.insert(.command) }
+                if key.modifiers.contains(.shift) { flags.insert(.shift) }
+                if key.modifiers.contains(.option) { flags.insert(.alternate) }
+                return UIKeyCommand(input: key.key, modifierFlags: flags, action: #selector(runKey))
+            }
+            let own = [
+                UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(runKey)),
+                UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(runKey)),
+                UIKeyCommand(input: "\r", modifierFlags: .shift, action: #selector(runKey)),
+            ]
+            for command in own { command.wantsPriorityOverSystemBehavior = true }
+            return editor.isEditable ? keys + own : []
+        }
+
+        @objc private func runKey(_ command: UIKeyCommand) {
+            let flags = command.modifierFlags
+            if command.input == "\r", flags == .shift { return editor.breakSoftly() }
+            if command.input == "\t" {
+                if editor.state.isInItem || flags == .shift { return editor.indent(isDeeper: flags != .shift) }
+                return editor.insert("\t")
+            }
+            var modifiers: EventModifiers = []
+            if flags.contains(.command) { modifiers.insert(.command) }
+            if flags.contains(.shift) { modifiers.insert(.shift) }
+            if flags.contains(.alternate) { modifiers.insert(.option) }
+            EditorKey.all(shortcuts).first { $0.key == command.input && $0.modifiers == modifiers }?.run(editor)
+        }
+
+        // MARK: - The clipboard and undoing
+
+        override func copy(_ sender: Any?) { Clipboard.copy(editor.chosenText) }
+
+        override func cut(_ sender: Any?) {
+            copy(sender)
+            editor.cut()
+        }
+
+        override func paste(_ sender: Any?) { if let text = UIPasteboard.general.string { editor.insert(text) } }
+        override var undoManager: UndoManager? { editor.undoManager }
+
+        // MARK: - Presses
+
+        @objc private func pressMarker(_ recognizer: UITapGestureRecognizer) {
+            guard let (start, x) = lines.line(at: place(of: recognizer.location(in: self)), in: self) else { return }
+            if editor.press(at: x, line: editor.text.index(at: start)) { UISelectionFeedbackGenerator().selectionChanged() }
+        }
+
+        private func place(of point: CGPoint) -> CGPoint { CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top) }
+    }
+
+    extension MemoTextView: UIGestureRecognizerDelegate {
+        /// Takes a press only where something can be pressed, so that every other one moves the caret.
+        override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard recognizer.delegate === self, recognizer is UITapGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
+            guard let (start, x) = lines.line(at: place(of: recognizer.location(in: self)), in: self) else { return false }
+            return editor.isMarker(at: x, line: editor.text.index(at: start))
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    extension MemoTextView: UITextViewDelegate {
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool { editor.shouldChange(range, text) }
+        func textViewDidChange(_ textView: UITextView) { editor.didChange() }
+        func textViewDidChangeSelection(_ textView: UITextView) { editor.didChoose() }
+        func textViewDidBeginEditing(_ textView: UITextView) { editor.isFocused = true }
+        func textViewDidEndEditing(_ textView: UITextView) { editor.isFocused = false }
+    }
+
+    extension MemoTextView: EditorView {
+        var letters: NSTextStorage { content.textStorage ?? textStorage }
+
+        var chosen: NSRange {
+            get { selectedRange }
+            set { if newValue != selectedRange { selectedRange = newValue } }
+        }
+
+        var isComposing: Bool { markedTextRange != nil }
+        func change(_ work: () -> Void) { content.performEditingTransaction(work) }
+        func setTyping(_ attributes: [NSAttributedString.Key: Any]) { typingAttributes = attributes }
+        func showCaret() { scrollRangeToVisible(selectedRange) }
+        func takeFocus() { becomeFirstResponder() }
+        func leaveFocus() { resignFirstResponder() }
+    }
+#endif

@@ -1,0 +1,148 @@
+import MemoCore
+import MemoKit
+import SwiftUI
+
+/// Memos that belong to nobody, for pictures and tests of the app. They are only in builds for development, behind the argument `-sample YES`.
+enum Sample {
+    #if DEBUG
+        static let isAsked = UserDefaults.standard.bool(forKey: "sample")
+
+        /// `-open <address>` names the first screen.
+        static let route = isAsked ? UserDefaults.standard.string(forKey: "open").flatMap(MemoRoute.init(address:)) : nil
+
+        /// `-dialog search` opens the search over the first screen.
+        static let dialog: DialogRequest? = isAsked && UserDefaults.standard.string(forKey: "dialog") == "search" ? .search : nil
+
+        static func makeModel() -> AppModel {
+            let defaults = UserDefaults(suiteName: "sample") ?? .standard
+            defaults.removePersistentDomain(forName: "sample")
+            for key in [DeviceKey.theme, DeviceKey.language] { defaults.set(UserDefaults.standard.string(forKey: key), forKey: key) }
+            defaults.set(["work", "home"], forKey: DeviceKey.openFolders)
+            return AppModel(session: makeSession(defaults), defaults: defaults)
+        }
+
+        static func makeSession(_ defaults: UserDefaults) -> MemoSession {
+            let hub = MemoryHub()
+            let account = Account(id: "sample", name: "김메모", email: "memo@example.com", role: "admin")
+            let folder = FileManager.default.temporaryDirectory.appending(path: "sample-\(UUID().uuidString)")
+            let session = MemoSession(
+                account: account, hub: HubClient(session: HubClient.makeSession()), store: MemoStore(userId: account.id, sample: hub, folder: folder),
+                defaults: defaults)
+            Task {
+                for (page, body) in pages {
+                    if let body { await hub.put(page, body) } else { await hub.put(page) }
+                }
+                await session.store.start()
+            }
+            return session
+        }
+
+        #if os(macOS)
+            /// `-picture <file>` writes what the window shows into a file and quits. `-size 1280x820` gives the window a size.
+            static func takePicture() async {
+                guard isAsked, let path = UserDefaults.standard.string(forKey: "picture") else { return }
+                try? await Task.sleep(for: .seconds(2))
+                guard let window = NSApplication.shared.windows.first(where: \.isVisible) else { exit(1) }
+                let size = UserDefaults.standard.string(forKey: "size")?.split(separator: "x").compactMap { Double($0) } ?? []
+                if size.count == 2 { window.setFrame(CGRect(x: 0, y: 0, width: size[0], height: size[1]), display: true) }
+                try? await Task.sleep(for: .seconds(2))
+                guard let view = window.contentView?.superview, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
+                view.cacheDisplay(in: view.bounds, to: picture)
+                try? picture.representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
+                exit(0)
+            }
+        #endif
+
+        // MARK: - The memos
+
+        private static func moment(daysAgo: Double, hour: Double = 0) -> String {
+            Date.now.addingTimeInterval(-(daysAgo * 24 + hour) * 3600).formatted(.iso8601.year().month().day().time(includingFractionalSeconds: true))
+        }
+
+        private static func page(
+            _ id: String, _ title: String, _ kind: PageKind = .page, in parentId: String? = nil, at position: String, daysAgo: Double = 0, hour: Double = 0,
+            symbol: String? = nil, color: OptionColor? = nil, change: (inout MemoPage) -> Void = { _ in }
+        ) -> MemoPage {
+            var page = MemoPage(id: id, kind: kind, parentId: parentId, position: position, title: title, createdAt: moment(daysAgo: daysAgo + 3))
+            page.updatedAt = moment(daysAgo: daysAgo, hour: hour)
+            page.icon = symbol.map { .symbol(name: $0, color: color) }
+            change(&page)
+            return page
+        }
+
+        private static var pages: [(MemoPage, Body?)] {
+            [
+                (page("work", "회사", .folder, at: "V", symbol: "briefcase", color: .blue), nil),
+                (page("meetings", "회의", .folder, in: "work", at: "V"), nil),
+                (page("home", "집", .folder, at: "k", symbol: "house", color: .orange), nil),
+                (page("read", "읽을거리", .folder, at: "s", symbol: "book", color: .green), nil),
+                (page("release", "가을 업데이트 준비", in: "work", at: "V", hour: 0.4) { $0.isPinned = true }, release),
+                (page("weekly", "주간 회의", in: "meetings", at: "V", hour: 2), makeBody([("heading2", "오늘 정한 것"), ("bulletList", "검색 결과를 두 줄로 보여 준다"), ("bulletList", "다음 회의는 목요일 오후 3시")])),
+                (page("trip", "제주 여행", in: "home", at: "V", hour: 5) { $0.favoritePosition = "V" }, makeBody([("paragraph", "비행기는 금요일 오전 9시 20분."), ("taskList!", "숙소 예약"), ("taskList", "렌터카 예약"), ("taskList", "우산 챙기기")])),
+                (page("groceries", "장보기", in: "home", at: "k", daysAgo: 1), makeBody([("taskList", "우유"), ("taskList", "달걀 한 판"), ("taskList!", "대파")])),
+                (page("coffee", "원두 기록", in: "home", at: "s", daysAgo: 2), makeBody([("paragraph", "에티오피아 예가체프, 15g에 물 240g. 2분 40초. 산미가 또렷하고 끝이 깔끔하다.")])),
+                (page("book", "책에서 옮긴 문장", in: "read", at: "V", daysAgo: 4), makeBody([("quote", "천천히 읽을수록 오래 남는다.")])),
+                (page("ideas", "앱에 넣고 싶은 것", at: "z", daysAgo: 9), makeBody([("orderedList", "위젯에서 바로 체크하기"), ("orderedList", "사진 속 글자 찾기")])),
+                (page("run", "달리기 계획", in: "home", at: "x", daysAgo: 34), makeBody([("paragraph", "주 3회, 한 번에 5km.")])),
+            ]
+        }
+
+        private static var release: Body {
+            let body = makeBody([
+                ("paragraph", "10월 둘째 주에 내보낸다. 남은 일은 아래에 모으고, 정한 것은 회의 메모에 적는다."),
+                ("heading2", "남은 일"),
+                ("taskList!", "아이콘 새로 그리기"),
+                ("taskList!", "번역 확인"),
+                ("taskList", "느린 화면 세 곳 고치기"),
+                ("taskList", "공지 글 쓰기"),
+                ("heading2", "순서"),
+                ("orderedList", "시험 서버에 올린다"),
+                ("orderedList", "이틀 동안 직접 써 본다"),
+                ("orderedList", "문제가 없으면 운영에 올린다"),
+                ("quote", "작게 자주 내보내면 되돌리기도 쉽다."),
+                ("heading3", "배포 명령"),
+                ("codeBlock", "git switch main\ngit pull\n./deploy.sh production"),
+                ("paragraph", "자세한 순서는 배포 문서에 있다."),
+            ])
+            let lines = body.lines()
+            mark(body, lines[0].key, "10월 둘째 주", "bold")
+            mark(body, lines[0].key, "남은 일은 아래에", "highlight", ["color": "yellow"])
+            mark(body, lines[lines.count - 1].key, "배포 문서", "link", ["href": "https://example.com/deploy"])
+            return body
+        }
+
+        private static func mark(_ body: Body, _ key: String, _ words: String, _ kind: String, _ attributes: JSON = [:]) {
+            guard let line = body.lines().first(where: { $0.key == key }), let range = line.shown.range(of: words) else { return }
+            let start = line.shown.utf16.distance(from: line.shown.startIndex, to: range.lowerBound)
+            _ = body.setMark(
+                from: BodyPoint(key: key, at: UInt32(start)), to: BodyPoint(key: key, at: UInt32(start + words.utf16.count)), kind: kind,
+                attributes: attributes.text)
+        }
+
+        /// Makes a text of lines with a kind each. A task that ends with `!` is done.
+        static func makeBody(_ lines: [(kind: String, text: String)]) -> Body {
+            guard let body = try? Body.open(updates: []) else { preconditionFailure("an empty text always opens") }
+            for (index, line) in lines.enumerated() {
+                if index > 0 { _ = body.appendParagraph() }
+                guard let key = body.lines().last?.key else { continue }
+                if line.kind == "codeBlock" { _ = body.setKind(from: key, to: key, kind: "codeBlock", attributes: "{}") }
+                _ = body.insertText(point: BodyPoint(key: key, at: 0), text: line.text, marks: [])
+                switch line.kind {
+                case "paragraph", "codeBlock": break
+                case "quote": _ = body.wrap(from: key, to: key, kind: "blockquote")
+                case let kind where kind.hasPrefix("heading"):
+                    _ = body.setKind(from: key, to: key, kind: "heading", attributes: "{\"level\":\(kind.dropFirst(7))}")
+                case let kind:
+                    _ = body.setList(from: key, to: key, list: kind.replacingOccurrences(of: "!", with: ""))
+                    if kind.hasSuffix("!"), let item = body.lines().last?.item { _ = body.setAttributes(key: item.key, attributes: "{\"checked\":true}") }
+                }
+            }
+            return body
+        }
+    #else
+        static let isAsked = false
+        static let route: MemoRoute? = nil
+        static let dialog: DialogRequest? = nil
+        static func makeModel() -> AppModel { AppModel() }
+    #endif
+}
