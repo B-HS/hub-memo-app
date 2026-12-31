@@ -122,7 +122,7 @@ private struct DialogView: View {
                 isEmptyAllowed: true
             ) { next in if next != name { tools.changeView(view, ["name": .string(next)]) } }
         case .sources(let databaseId): SourcesDialog(databaseId: databaseId)
-        case .templates(let sourceId, let viewId): TemplatesDialog(sourceId: sourceId, viewId: viewId)
+        case .templates(let sourceId, let viewId): TemplatesDialog(sourceId: sourceId, viewId: viewId).withPeople(of: store.sources[sourceId].flatMap { store.pages[$0.databaseId] })
         case .templateRepeat(let template, let sourceId, let viewId):
             TemplateRepeatDialog(template: template).onDisappear { if navigator.dialog == nil { navigator.dialog = .templates(sourceId: sourceId, viewId: viewId) } }
         case .viewColors(let viewId):
@@ -191,7 +191,7 @@ private struct DialogView: View {
         case .finishSprint(let sourceId):
             if let source = store.sources[sourceId], let parts = source.sprintParts(in: store.sources) {
                 let run = SprintRun(store.pages, parts)
-                if let sprint = run.current { FinishSprintDialog(source: source, parts: parts, run: run, sprint: sprint) }
+                if let sprint = run.current { FinishSprintDialog(source: source, parts: parts, run: run, sprint: sprint).withPeople(of: store.pages[source.databaseId]) }
             }
         }
     }

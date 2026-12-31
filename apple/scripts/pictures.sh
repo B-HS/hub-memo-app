@@ -4,7 +4,7 @@ set -eu
 export TZ=Asia/Seoul SIMCTL_CHILD_TZ=Asia/Seoul
 kind=$1 app=$2 out=$3
 # Only the pictures whose name has this in it.
-only=${PICTURES:-present|import|export|calendar$|event|mac-talk$}
+only=${PICTURES:-"present|import|export|mac-(talk|share|publish|inbox|ask|automation|calendar|calendar-memo|ai)$|phone-(talk|ask|calendar)$|iphone-(talk|ask|calendar)$"}
 mkdir -p "$out"
 
 take() {

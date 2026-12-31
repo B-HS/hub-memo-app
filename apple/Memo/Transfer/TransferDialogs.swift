@@ -270,9 +270,10 @@ struct ExportDialog: View {
             }
             if !isDone { BoxButton(words("transfer.exportSubmit"), size: .sm, isBusy: work?.isBusy == true, action: start).disabled(count == 0) }
         }
-        .onAppear {
+        .onAppear { work = ExportWork(hub: session.hub) }
+        .onChange(of: session.store.pages.count, initial: true) {
+            guard case .idle = status else { return }
             plan = ExportPlan(session.store.pages, Array(session.store.sources.values), root: root, name: words.name)
-            work = ExportWork(hub: session.hub)
         }
         .onDisappear { if work?.isBusy == true { work?.stop() } }
     }

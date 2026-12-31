@@ -9,6 +9,9 @@ struct Presentation: View {
     @State private var slides: [MemoCore.Body] = []
     @State private var index = 0
     @State private var isFull = false
+    /// Counts the times that somebody else has changed the text meanwhile.
+    @State private var round = 0
+    @State private var listener = UUID()
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.words) private var words
@@ -17,7 +20,7 @@ struct Presentation: View {
         VStack(spacing: 0) {
             ZStack {
                 if slides.indices.contains(index) {
-                    SlideText(core: slides[index], page: page, title: index == 0 ? words.name(of: page) : nil, label: place).id(index)
+                    SlideText(core: slides[index], page: page, title: index == 0 ? words.name(of: page) : nil, label: place).id([round, index])
                 } else if text?.status == .ready || text == nil {
                     Color.clear
                 } else {
@@ -32,12 +35,26 @@ struct Presentation: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(words("present.title", ["name": .text(words.name(of: page))]))
         .accessibilityAddTraits(.isModal)
-        .onAppear { text = store.openBody(page.id) }
-        .onChange(of: text?.status == .ready, initial: true) { _, isReady in if isReady, slides.isEmpty { slides = (try? text?.core.slides()) ?? [] } }
+        .onAppear {
+            let text = store.openBody(page.id)
+            text.listen(listener) { _ in readSlides() }
+            self.text = text
+        }
+        .onChange(of: text?.status == .ready, initial: true) { readSlides() }
         .onDisappear {
-            if let text { store.closeBody(text) }
+            if let text {
+                text.stopListening(listener)
+                store.closeBody(text)
+            }
             setFull(false)
         }
+    }
+
+    private func readSlides() {
+        guard text?.status == .ready, let next = try? text?.core.slides() else { return }
+        slides = next
+        index = min(index, max(0, next.count - 1))
+        round += 1
     }
 
     private var place: String { words("present.place", ["count": .count(slides.count), "index": .count(index + 1)]) }

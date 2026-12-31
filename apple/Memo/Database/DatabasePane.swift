@@ -68,6 +68,7 @@ struct DatabasePane: View {
         }
         .background(Tone.background)
         .refreshing(shown?.stored)
+        .withPeople(of: database)
         .onChange(of: view?.id) {
             state.chosenIds = []
             state.filterOpening = nil
