@@ -82,6 +82,7 @@ struct BodyPane: View {
         .onChange(of: page.style, initial: true) { prepare(page) }
         .onChange(of: store.settings) { prepare(page) }
         .background {
+            if let editor { InlineHost(editor: editor).id(ObjectIdentifier(editor)) }
             if canEdit, let editor {
                 CursorMenu(editor: editor.active, page: page).id(ObjectIdentifier(editor.active))
                 InsertHost(editor: editor, page: page).id(ObjectIdentifier(editor))
@@ -118,8 +119,10 @@ struct BodyPane: View {
 
     private func styler(_ page: MemoPage) -> LineStyler {
         LineStyler(
-            font: page.style?.font ?? .standard, scale: page.style?.isSmall == true ? 0.875 : 1, placeholder: words("bodyPlaceholder")
-        ) { [store, words] id in store.pages[id].map { words.name(of: $0) } }
+            font: page.style?.font ?? .standard, scale: page.style?.isSmall == true ? 0.875 : 1, placeholder: words("bodyPlaceholder"),
+            names: InlineNames(language: words.language, missingPage: words("memoUnknownTitle"), missingDate: words("dateUnknown")) { [store, words] id in
+                store.pages[id].map { words.name(of: $0) }
+            })
     }
 
     private func prepare(_ page: MemoPage) {

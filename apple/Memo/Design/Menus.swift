@@ -12,6 +12,8 @@ struct MenuAction: Identifiable {
     var isApart = false
     /// Shows whether something is on. A menu with one of them leaves room for the mark in all rows.
     var isOn: Bool?
+    /// Leaves open what the menu was opened from, such as a form.
+    var isOfField = false
     let action: () -> Void
 
     init(
@@ -33,10 +35,11 @@ struct MenuAction: Identifiable {
 struct MenuRow: View {
     let action: MenuAction
     @Environment(Floating.self) private var floating
+    @Environment(\.dismissFloating) private var dismiss
 
     var body: some View {
         Button {
-            floating.dismissBoxes()
+            if action.isOfField { dismiss() } else { floating.dismissBoxes() }
             action.action()
         } label: {
             Hovering { isHovered in

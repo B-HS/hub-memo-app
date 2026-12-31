@@ -220,7 +220,7 @@ import Testing
         for _ in 0..<200 where body.status != .ready { try await Task.sleep(for: .milliseconds(10)) }
         try #require(body.status == .ready)
 
-        editor = BodyEditor(body: body, styler: LineStyler(font: .standard, scale: 1, placeholder: "") { _ in nil })
+        editor = BodyEditor(body: body, styler: LineStyler())
         let frame = CGRect(x: 0, y: 0, width: 700, height: 900)
         #if os(macOS)
             self.page = PageView(editor: editor)

@@ -9,5 +9,7 @@
         "failed": "로그인하지 못했습니다",
         "networkFailed": "서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.",
         "tryAgainLater": "잠시 뒤 다시 시도해 주세요."
-    }
+    },
+    "previousMonth": "이전 달",
+    "nextMonth": "다음 달"
 }

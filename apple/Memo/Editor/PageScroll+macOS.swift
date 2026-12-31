@@ -392,7 +392,17 @@
             {
                 return press()
             }
+            if event.clickCount == 1, let place = letter(at: point), editor.press(at: place, isStrong: event.modifierFlags.contains(.command)) { return }
             super.mouseDown(with: event)
+        }
+
+        /// The letter whose shape is under a point.
+        private func letter(at point: CGPoint) -> Int? {
+            guard let window else { return nil }
+            let place = window.convertPoint(toScreen: convert(point, to: nil))
+            let index = characterIndex(for: place)
+            guard index != NSNotFound, index < letters.length else { return nil }
+            return firstRect(forCharacterRange: NSRange(location: index, length: 1), actualRange: nil).insetBy(dx: -1, dy: -2).contains(place) ? index : nil
         }
 
         override func mouseMoved(with event: NSEvent) {

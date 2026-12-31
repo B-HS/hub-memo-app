@@ -5,6 +5,11 @@ public struct BodyUnit: Hashable, Sendable {
     public var lines: Range<Int>
     /// How many things the block lies in.
     public var depth: Int
+
+    public init(lines: Range<Int>, depth: Int) {
+        self.lines = lines
+        self.depth = depth
+    }
 }
 
 extension BodyText {

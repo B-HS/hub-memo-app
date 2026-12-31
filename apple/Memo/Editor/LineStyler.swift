@@ -50,8 +50,7 @@ struct LineStyler {
     var isCell = false
     var isHeaderCell = false
     var states = LineStates()
-    /// Names a memo that the text points to.
-    var getPageName: (String) -> String? = { _ in nil }
+    var names = InlineNames()
 
     private var face: TextFace {
         switch font {
@@ -212,15 +211,31 @@ struct LineStyler {
         for run in line.runs {
             let attributes = attributes(of: run.marks, on: base, line)
             if let atom = run.atom, run.shown == BodyRun.object {
-                let label = InlineLabel(atom: JSON(stored: atom), getPageName: getPageName, scale: scale)
+                let label = InlineLabel(atom: JSON(stored: atom), names: names, scale: scale)
                 text.append(NSAttributedString(string: BodyRun.object, attributes: attributes.merging([.attachment: label]) { $1 }))
             } else {
                 text.append(NSAttributedString(string: run.shown, attributes: attributes))
             }
         }
         text.append(NSAttributedString(string: "\n", attributes: base))
-        if line.isCode { color(text, line) }
+        if line.isCode { color(text, line) } else if !line.isObject { markDetected(text, line) }
         return text
+    }
+
+    /// Dates and phone numbers can be pressed.
+    private func markDetected(_ text: NSMutableAttributedString, _ line: BodyLine) {
+        for part in Detected.find(in: line.shown, today: Day.today) {
+            var at = 0
+            let isPlain = line.runs.allSatisfy { run in
+                defer { at += run.length }
+                return !(at..<(at + run.length)).overlaps(part.range) || !run.marks.contains { ["link", "code"].contains($0.kind) }
+            }
+            guard isPlain else { continue }
+            let looks: [NSAttributedString.Key: Any] = [
+                .underlineStyle: NSUnderlineStyle([.single, .patternDot]).rawValue, .underlineColor: Tone.mutedInk.platform,
+            ]
+            text.addAttributes(looks, range: NSRange(part.range))
+        }
     }
 
     private func color(_ text: NSMutableAttributedString, _ line: BodyLine) {

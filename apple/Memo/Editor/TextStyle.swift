@@ -235,7 +235,8 @@ private struct StyleBox: View {
     }
 
     private var sizes: [Choice] {
-        let sizes: [String?] = TextStyle.sizes.prefix(2) + [nil] + TextStyle.sizes.dropFirst(2)
+        var sizes: [String?] = TextStyle.sizes
+        sizes.insert(nil, at: 2)
         return sizes.map { size in (size, .code(size.map { String($0.dropLast(2)) } ?? "14")) }
     }
 

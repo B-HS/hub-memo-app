@@ -8,29 +8,47 @@ nonisolated final class InlineLabel: NSTextAttachment {
     private let font: PlatformFont
     private let isBoxed: Bool
     private let isMissing: Bool
+    private var hasBell = false
 
-    init(atom: JSON, getPageName: (String) -> String?, scale: Double) {
+    init(atom: JSON, names: InlineNames, scale: Double) {
         self.atom = atom
         let values = atom["attrs"]
         switch atom["type"].string {
         case "tag": (label, isBoxed, isMissing) = ("#\(values["name"].string ?? "")", true, false)
         case "pageMention":
-            let name = values["pageId"].string.flatMap(getPageName)
-            (label, isBoxed, isMissing) = (name ?? "?", false, name == nil)
+            let name = values["pageId"].string.flatMap(names.getPageName)
+            (label, isBoxed, isMissing) = (name ?? names.missingPage, false, name == nil)
         case "dateMention":
-            let days = [values["from"].string, values["to"].string].compactMap { $0.map { Day.isDay($0) ? Moment.brief(day: $0) : Moment.whole($0) } }
-            (label, isBoxed, isMissing) = ("@\(days.joined(separator: " - "))", true, false)
+            let date = MemoDate(values)
+            (label, isBoxed, isMissing) = (date?.text(in: names.language) ?? names.missingDate, true, false)
+            hasBell = date?.reminder != nil
         default: (label, isBoxed, isMissing) = (values["latex"].string ?? "?", true, false)
         }
         font = TextFace.sans.platformFont((isBoxed ? 12 : 14) * scale)
         super.init(data: nil, ofType: nil)
     }
 
+    private static func drawBell(in rect: CGRect) {
+        #if os(macOS)
+            NSImage(named: "bell")?.tinted(Tone.ink.platform).draw(in: rect)
+        #else
+            UIImage(named: "bell")?.withTintColor(Tone.ink.platform, renderingMode: .alwaysOriginal).draw(in: rect)
+        #endif
+    }
+
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:)") }
 
     private var text: NSAttributedString {
-        NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: (isMissing ? Tone.mutedInk : .ink).platform])
+        var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: (isMissing ? Tone.mutedInk : .ink).platform]
+        if !isBoxed, !isMissing {
+            attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+            attributes[.underlineColor] = Tone.border.platform
+        }
+        return NSAttributedString(string: label, attributes: attributes)
     }
+
+    /// How wide the bell of a reminder is, with the space before it.
+    private var bellWidth: Double { hasBell ? 16 : 0 }
 
     private var padding: Double { isBoxed ? 4 : 0 }
 
@@ -40,19 +58,20 @@ nonisolated final class InlineLabel: NSTextAttachment {
     ) -> CGRect {
         let size = text.size()
         let height = isBoxed ? 18 : ceil(size.height)
-        return CGRect(x: 0, y: font.descender - (height - size.height) / 2, width: ceil(size.width) + 2 * padding, height: height)
+        return CGRect(x: 0, y: font.descender - (height - size.height) / 2, width: ceil(size.width) + 2 * padding + bellWidth, height: height)
     }
 
     override func image(
         for bounds: CGRect, attributes: [NSAttributedString.Key: Any], location: any NSTextLocation, textContainer: NSTextContainer?
     ) -> PlatformImage? {
         let text = text
-        let draw = { [isBoxed, padding] (rect: CGRect) in
+        let draw = { [isBoxed, padding, hasBell] (rect: CGRect) in
             if isBoxed {
                 Tone.muted.platform.setFill()
                 PlatformPath.rounded(rect, 2).fill()
             }
             text.draw(at: CGPoint(x: padding, y: (rect.height - text.size().height) / 2))
+            if hasBell { Self.drawBell(in: CGRect(x: rect.maxX - padding - 12, y: (rect.height - 12) / 2, width: 12, height: 12)) }
         }
         #if os(macOS)
             return NSImage(size: bounds.size, flipped: true) { rect in
@@ -65,6 +84,15 @@ nonisolated final class InlineLabel: NSTextAttachment {
     }
 }
 
+/// What the names between the letters are made with.
+nonisolated struct InlineNames {
+    var language = Language.preferred
+    var missingPage = "?"
+    var missingDate = "?"
+    /// Names a memo that the text points to.
+    var getPageName: (String) -> String? = { _ in nil }
+}
+
 nonisolated enum PlatformPath {
     #if os(macOS)
         static func rounded(_ rect: CGRect, _ radius: Double) -> NSBezierPath { NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius) }
@@ -72,3 +100,16 @@ nonisolated enum PlatformPath {
         static func rounded(_ rect: CGRect, _ radius: Double) -> UIBezierPath { UIBezierPath(roundedRect: rect, cornerRadius: radius) }
     #endif
 }
+
+#if os(macOS)
+    extension NSImage {
+        nonisolated func tinted(_ color: NSColor) -> NSImage {
+            NSImage(size: size, flipped: false) { rect in
+                self.draw(in: rect)
+                color.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
+        }
+    }
+#endif

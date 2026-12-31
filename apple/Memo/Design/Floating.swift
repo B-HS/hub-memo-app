@@ -209,7 +209,7 @@ private struct FloatingBox<Box: View>: ViewModifier {
     }
 }
 
-private struct BoxFrame<Content: View>: View {
+struct BoxFrame<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {

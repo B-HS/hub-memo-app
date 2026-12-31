@@ -68,6 +68,9 @@ protocol EditorView: AnyObject {
     private var isOpenToEdits = true
     /// Counts the changes of the text, for what reads all of it.
     private(set) var changeCount = 0
+    /// What was pressed between the letters, and where a link leads that was.
+    var pressed: (editor: BodyEditor, place: PressedInline)?
+    var openedAddress: String?
     /// What the user wants to put in that has to be chosen or made first.
     var insertRequest: InsertKind?
     /// The names of the blocks that go to another memo.

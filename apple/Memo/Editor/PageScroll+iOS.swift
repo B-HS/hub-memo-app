@@ -223,13 +223,20 @@
         // MARK: - Presses
 
         @objc private func pressMarker(_ recognizer: UITapGestureRecognizer) {
-            marker(at: recognizer.location(in: self))?()
+            let point = recognizer.location(in: self)
+            if let marker = marker(at: point) { marker() } else if let place = letter(at: point) { _ = editor.press(at: place, isStrong: false) }
             UISelectionFeedbackGenerator().selectionChanged()
         }
 
         private func marker(at point: CGPoint) -> (() -> Void)? {
             guard let (start, x) = lines.line(at: place(of: point), in: self) else { return nil }
             return editor.pressMarker(at: x, of: textContainer.size.width, line: editor.text.index(at: start))
+        }
+
+        /// The letter whose shape is under a point.
+        private func letter(at point: CGPoint) -> Int? {
+            guard let range = characterRange(at: point), !range.isEmpty, firstRect(for: range).insetBy(dx: -2, dy: -2).contains(point) else { return nil }
+            return offset(from: beginningOfDocument, to: range.start)
         }
 
         private func place(of point: CGPoint) -> CGPoint { CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top) }
@@ -239,7 +246,8 @@
         /// Takes a press only where something can be pressed, so that every other one moves the caret.
         override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard recognizer.delegate === self, recognizer is UITapGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
-            return marker(at: recognizer.location(in: self)) != nil
+            let point = recognizer.location(in: self)
+            return marker(at: point) != nil || letter(at: point).map(editor.isPressed) ?? false
         }
 
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { true }

@@ -9,5 +9,7 @@
         "failed": "ログインできませんでした",
         "networkFailed": "サーバーに接続できませんでした。ネットワーク接続を確認してください。",
         "tryAgainLater": "しばらくしてからもう一度お試しください。"
-    }
+    },
+    "previousMonth": "前の月",
+    "nextMonth": "次の月"
 }
