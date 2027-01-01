@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -49,3 +49,4 @@ for (const name of names) {
 const cases = names.map((name) => (toCase(name) === name ? `    case ${name}` : `    case ${toCase(name)} = "${name}"`))
 await mkdir(join(root, 'Design'), { recursive: true })
 await writeFile(join(root, 'Design/IconName.swift'), `/// The pictures of Lucide that the app has. \`apple/scripts/icons.mjs\` makes this file.\nnonisolated enum IconName: String, CaseIterable {\n${cases.join('\n')}\n}\n`)
+await cp(join(lucide, 'LICENSE'), join(root, 'Resources/lucide-license.txt'))

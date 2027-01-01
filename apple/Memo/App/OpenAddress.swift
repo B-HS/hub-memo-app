@@ -13,7 +13,7 @@ private struct MemoOpening: ViewModifier {
         content.environment(
             \.openURL,
             OpenURLAction { url in
-                guard let route = MemoRoute(address: url.absoluteString) else { return url.scheme == nil ? .handled : .systemAction }
+                guard let route = MemoRoute(address: url.absoluteString) else { return .leaving(to: url) }
                 navigator.open(route)
                 return .handled
             })

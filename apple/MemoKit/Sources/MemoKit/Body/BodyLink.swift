@@ -14,6 +14,9 @@ public enum BodyLink {
         [page, user, button].contains { address.hasPrefix($0) } || isSafe(address)
     }
 
+    /// Whether an address may leave the app. What others have written can point to another program of this device, which a press on it should not start.
+    public static func isOpened(_ url: URL) -> Bool { isSafe(url.absoluteString) }
+
     private static func isSafe(_ address: String) -> Bool {
         guard let url = URL(string: address), let scheme = url.scheme?.lowercased(), schemes.contains(scheme) else { return false }
         return !scheme.hasPrefix("http") || url.host?.isEmpty == false

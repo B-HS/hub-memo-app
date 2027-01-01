@@ -327,7 +327,7 @@ private struct SourceOpening: ViewModifier {
                     if let source = sources.first(where: { $0.number == number }), source.pageTitle != nil { open(source) }
                     return .handled
                 }
-                guard let route = MemoRoute(address: url.absoluteString) else { return url.scheme == nil ? .handled : .systemAction }
+                guard let route = MemoRoute(address: url.absoluteString) else { return .leaving(to: url) }
                 navigator.open(route)
                 return .handled
             })

@@ -157,7 +157,7 @@ private struct RowPropertyValue: View {
     var body: some View {
         HStack(spacing: 0) {
             content.frame(maxWidth: .infinity, minHeight: isLarge ? 44 : Platform.isTouched ? 44 : 32, alignment: .leading)
-            if case .url(let text)? = value, let url = URL(string: text.contains("://") ? text : "https://\(text)") {
+            if case .url? = value, let url = value?.address {
                 IconButton(words("database.openLink"), .externalLink, size: .sm) { openURL(url) }
             }
             if row.stored.isTemplate, isEditable, !isLocked, !TemplateFilling.choices(for: property.type).isEmpty { fillings }
