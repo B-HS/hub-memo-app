@@ -17,6 +17,7 @@ App Store와 TestFlight는 쓰지 않는다. iPhone은 Ad Hoc(등록한 기기�
 - `v1.1.0`처럼 `app-`이 없는 태그는 `memo` 명령의 릴리스이다. 앱은 만들지 않는다.
 - 빌드 번호는 Actions의 실행 번호에 100을 더한 값이다. hub는 이미 있는 것보다 큰 번호만 받는다. 그래서 태그로 한 번 올린 뒤에 Mac에서 직접 올리려면 그보다 큰 번호를 준다.
 - Actions에서 직접 실행하면(Run workflow) 서명까지만 해 보고 hub에 올리지 않는다. 열쇠를 넣거나 바꾼 뒤에 쓴다.
+- GitHub의 Mac은 `xcode-27`이고 Xcode는 27.3으로 고정했다. 앱을 만드는 Mac의 Xcode를 올리면 여기도 함께 올린다.
 - GitHub의 Mac은 1분이 Linux의 10분으로 계산된다. 저장소 변수 `MAC_RUNNER`에 직접 연결한 Mac의 라벨을 넣으면 그 Mac이 대신한다.
 
 Mac에서 직접 만들 때는 아래의 값을 환경변수로 두고 `apple/scripts/release.sh ios 12 --keep`을 실행한다. `--keep`은 hub에 올리지 않고 `build/release`에 둔다. 숫자는 빌드 번호이고, 버전은 프로젝트의 것을 쓰거나 `MEMO_VERSION`으로 준다.
