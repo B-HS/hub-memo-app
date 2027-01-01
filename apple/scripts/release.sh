@@ -23,11 +23,10 @@ trap clean EXIT
 
 key=$work/AuthKey_$ASC_KEY_ID.p8
 printf '%s\n' "$ASC_KEY" > "$key"
-sign="-allowProvisioningUpdates -authenticationKeyPath $key -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
 
 case $platform in
-    ios) destination='generic/platform=iOS' method=release-testing suffix=iOS inside=PlugIns ;;
-    macos) destination='generic/platform=macOS' method=developer-id suffix=macOS inside=Contents/PlugIns ;;
+    ios) destination='generic/platform=iOS' method=release-testing suffix=iOS inside=PlugIns harden= ;;
+    macos) destination='generic/platform=macOS' method=developer-id suffix=macOS inside=Contents/PlugIns harden='--options runtime' ;;
     *) echo "ios or macos"; exit 1 ;;
 esac
 
@@ -42,6 +41,9 @@ if [ "$platform" = macos ]; then
     security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$keychain" > /dev/null
     # shellcheck disable=SC2086
     security list-keychains -d user -s "$keychain" $before
+    # Xcode makes the profiles of a Developer ID only for the owner of the account, never for a key. So they are asked for here, before the long build.
+    serial=$(security find-certificate -c "Developer ID Application" -p "$keychain" | openssl x509 -noout -serial | cut -d= -f2)
+    node apple/scripts/profiles.mjs "$key" "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$serial" net.gumyo.memo net.gumyo.memo.widgets net.gumyo.memo.share > "$work/profiles"
 fi
 
 archive=build/Memo-$platform.xcarchive
@@ -54,9 +56,21 @@ xcodebuild archive -project apple/Memo.xcodeproj -scheme Memo -configuration Rel
 
 # The export reads from the signature what the app may do, so it gets one without a certificate first. A development certificate is not needed that way.
 app=$archive/Products/Applications/Memo.app
-for extension in "$app/$inside"/*.appex; do codesign -f -s - --entitlements "apple/Support/Extension-$suffix.entitlements" "$extension"; done
-codesign -f -s - --options runtime --entitlements "apple/Support/Memo-$suffix.entitlements" "$app"
+cp "apple/Support/Memo-$suffix.entitlements" "$work/app.entitlements"
+[ "$platform" = ios ] || /usr/libexec/PlistBuddy -c 'Set :com.apple.developer.aps-environment production' "$work/app.entitlements"
+# Apple looks through the extensions of a Mac app too, and turns down what has no hardened runtime.
+# shellcheck disable=SC2086
+for extension in "$app/$inside"/*.appex; do codesign -f -s - $harden --entitlements "apple/Support/Extension-$suffix.entitlements" "$extension"; done
+codesign -f -s - --options runtime --entitlements "$work/app.entitlements" "$app"
 
+if [ "$platform" = ios ]; then
+    style=automatic more=
+    sign="-allowProvisioningUpdates -authenticationKeyPath $key -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+else
+    style=manual sign=
+    more="<key>signingCertificate</key><string>Developer ID Application</string>
+    <key>provisioningProfiles</key><dict>$(sed 's|\(.*\) \(.*\)|<key>\1</key><string>\2</string>|' "$work/profiles")</dict>"
+fi
 cat > "$work/options.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -64,8 +78,9 @@ cat > "$work/options.plist" << PLIST
 <dict>
     <key>method</key><string>$method</string>
     <key>destination</key><string>export</string>
-    <key>signingStyle</key><string>automatic</string>
+    <key>signingStyle</key><string>$style</string>
     <key>teamID</key><string>$APPLE_TEAM_ID</string>
+    $more
 </dict>
 </plist>
 PLIST
