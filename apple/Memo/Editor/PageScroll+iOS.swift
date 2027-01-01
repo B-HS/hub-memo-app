@@ -32,7 +32,10 @@
             text.isEditable = editor.isEditable
             text.shortcuts = shortcuts
             text.accessibilityLabel = label
-            text.slots.surroundings.values = context.environment
+            text.floatingRoom = context.environment.floatingRoom
+            var values = context.environment
+            values.floatingRoom = 0
+            text.slots.surroundings.values = values
         }
     }
 
@@ -183,6 +186,9 @@
             }
         }
 
+        /// How much of the lower end something floats over.
+        var floatingRoom = 0.0 { didSet { if floatingRoom != oldValue { setNeedsLayout() } } }
+
         override func layoutSubviews() {
             if showsEverything {
                 super.layoutSubviews()
@@ -208,9 +214,9 @@
             if hasSide {
                 side.view.frame = layoutRules.sideFrame(in: bounds.width, below: coverHeight, height: sideHeight)
                 let missing = side.view.frame.maxY + layoutRules.top - contentSize.height
-                if contentInset.bottom != max(0, missing) { contentInset.bottom = max(0, missing) }
-            } else if contentInset.bottom != 0 {
-                contentInset.bottom = 0
+                if contentInset.bottom != max(floatingRoom, missing) { contentInset.bottom = max(floatingRoom, missing) }
+            } else if contentInset.bottom != floatingRoom {
+                contentInset.bottom = floatingRoom
             }
             onScroll(ThumbMetrics(offset: contentOffset.y, visible: bounds.height, content: contentSize.height, end: contentSize.height - below))
             placeBlocks()

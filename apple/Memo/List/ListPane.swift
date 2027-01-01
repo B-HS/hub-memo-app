@@ -10,15 +10,32 @@ struct MemoPane<Lead: View, Trail: View, End: View, Status: View, Actions: View,
     @ViewBuilder let status: () -> Status
     @ViewBuilder let actions: () -> Actions
     @ViewBuilder let content: () -> Content
+    @Environment(\.isPhoneScreen) private var isPhoneScreen
 
     var body: some View {
+        #if os(iOS)
+            if isPhoneScreen { screen } else { column }
+        #else
+            column
+        #endif
+    }
+
+    #if os(iOS)
+        private var screen: some View {
+            content().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .modifier(PhoneFrame(heading: { if let title { PhoneTitle(title) } else { HStack(spacing: 6, content: trail) } }, note: status, end: end, actions: actions))
+                .background { Rectangle().fill(Tone.background).ignoresSafeArea() }
+        }
+    #endif
+
+    private var column: some View {
         VStack(spacing: 0) {
             PageBar(title, lead: lead, content: trail, end: end)
             content().frame(maxWidth: .infinity, maxHeight: .infinity)
             VStack(spacing: 0) {
                 Hairline()
                 HStack(spacing: 0) {
-                    HStack(spacing: 12) { status() }.padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 12) { status() }.padding(.horizontal, Hand.side).frame(maxWidth: .infinity, alignment: .leading)
                     actions()
                 }
                 .frame(height: BarHeight.bar - 1)
@@ -58,7 +75,7 @@ struct RowSkeleton: View {
                     Rectangle().fill(.muted).frame(width: index.isMultiple(of: 2) ? 168 : 128, height: 10)
                     Rectangle().fill(.muted.faded(0.6)).frame(width: index.isMultiple(of: 3) ? 232 : 200, height: 8)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Hand.side)
                 .frame(maxWidth: .infinity, minHeight: BarHeight.row - 1, alignment: .leading)
                 Hairline()
             }
@@ -80,6 +97,7 @@ struct ListPane: View {
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.isPhoneScreen) private var isPhoneScreen
     @Environment(\.shellWidth) private var width
     @Environment(\.words) private var words
 
@@ -113,6 +131,9 @@ struct ListPane: View {
         } trail: {
         } end: {
             if choice.isChoosing {
+                if isPhoneScreen {
+                    BarIconButton(words("choice.all"), .listChecks, isActive: !shown.isEmpty && chosen.count == shown.count) { choice.start(chosen.count == shown.count ? [] : Set(shown.map(\.id))) }
+                }
                 BarButton(words("choice.finish")) { choice.finish() }
             } else if !isAside, !isUnknownFolder {
                 if folder?.isEditable ?? true { ListOrderMenu(folder: folder) }
@@ -120,8 +141,10 @@ struct ListPane: View {
             }
         } status: {
             if choice.isChoosing {
-                Checkbox(label: words("choice.all"), isOn: chosen.isEmpty ? false : chosen.count < shown.count ? nil : true) { isOn in
-                    choice.start(isOn ? Set(shown.map(\.id)) : [])
+                if !isPhoneScreen {
+                    Checkbox(label: words("choice.all"), isOn: chosen.isEmpty ? false : chosen.count < shown.count ? nil : true) { isOn in
+                        choice.start(isOn ? Set(shown.map(\.id)) : [])
+                    }
                 }
                 Text(verbatim: words("choice.chosen", ["count": .count(chosen.count)])).text(.xxs).monospacedDigit().foregroundStyle(.mutedInk)
             } else {
@@ -136,6 +159,7 @@ struct ListPane: View {
                 if let smart, smart.status != .ready { smartNotice(smart.status) } else { content(folder, memos, sections) }
             }
         }
+        .task(id: shown.isEmpty) { if Sample.isChoosing { choice.start(Set(shown.prefix(2).map(\.id))) } }
         .task(id: folder?.filter) { if let filter = folder?.filter { await session.smartLists.refresh(filter, in: store) } }
     }
 
@@ -164,7 +188,7 @@ struct ListPane: View {
             BarButton(words("template.create"), icon: .squarePen, look: .strong, line: .none, minWidth: width == .phone ? 112 : 80) { commands.openNewTemplate() }
         } else if !isAside, !isUnknownFolder, folder?.takesPages ?? true {
             let templates = folder?.isSmartFolder == true ? [] : store.pages.list(.templates)
-            if !templates.isEmpty {
+            if !templates.isEmpty, !isPhoneScreen {
                 BoxMenu(place: .above) {
                     MenuRows(
                         actions: templates.map { template in
@@ -178,11 +202,8 @@ struct ListPane: View {
                 .accessibilityLabel(words("template.choose"))
                 .help(words("template.choose"))
             }
-            BarButton(words("createMemo"), icon: .squarePen, look: .strong, line: .none, minWidth: width == .phone ? 112 : 80) {
-                if let folder, !folder.isSmartFolder { commands.openNewMemo(in: folder.id, view: .pages(view)) } else {
-                    commands.openNewMemo(view: folder == nil ? .pages(view) : .all)
-                }
-            }
+            let own = folder.flatMap { $0.isSmartFolder ? nil : $0 }
+            CreateButton(folderId: own?.id, view: own != nil || folder == nil ? .pages(view) : .all, takesTemplates: folder?.isSmartFolder != true)
         }
     }
 
@@ -204,7 +225,7 @@ struct ListPane: View {
                         Text(verbatim: words("trashExpired", ["count": .count(store.pages.expiredCount)]))
                             .text(.xxs, lineHeight: 16)
                             .foregroundStyle(.mutedInk)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, Hand.side)
                             .padding(.vertical, 10)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(.muted.faded(0.3))

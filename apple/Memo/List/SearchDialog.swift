@@ -53,6 +53,7 @@ struct SearchDialog: View {
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
     @Environment(\.dismissFloating) private var dismiss
+    @Environment(\.isPhoneSheet) private var isPhoneSheet
     @Environment(\.words) private var words
 
     var body: some View {
@@ -79,8 +80,8 @@ struct SearchDialog: View {
                     KeyLabel("ESC")
                 #endif
             }
-            .padding(.horizontal, 14)
-            .frame(height: 40)
+            .padding(.horizontal, Hand.side)
+            .frame(height: BarHeight.bar)
             Hairline()
             bar(parsed, request, count: memos.count)
             Hairline()
@@ -103,7 +104,7 @@ struct SearchDialog: View {
                     .padding(4)
                 }
             }
-            .frame(maxHeight: 480)
+            .frame(maxHeight: isPhoneSheet ? .infinity : 480)
             #if os(macOS)
                 Hairline()
                 HStack(spacing: 16) {
@@ -119,16 +120,16 @@ struct SearchDialog: View {
                 }
                 .text(.xxs)
                 .foregroundStyle(.mutedInk)
-                .padding(.horizontal, 14)
-                .frame(height: 36)
+                .padding(.horizontal, Hand.side)
+                .frame(height: BarHeight.section)
                 .background(.muted.faded(0.35))
             #endif
         }
-        .frame(maxWidth: 672)
-        .overlay { Rectangle().strokeBorder(.border) }
-        .background { Rectangle().fill(.popover).shadow(color: .black.opacity(0.24), radius: 16, y: 8) }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .padding(.top, 56)
+        .frame(maxWidth: isPhoneSheet ? .infinity : 672)
+        .overlay { if !isPhoneSheet { Rectangle().strokeBorder(.border) } }
+        .background { if !isPhoneSheet { Rectangle().fill(.popover).shadow(color: .black.opacity(0.24), radius: 16, y: 8) } }
+        .frame(idealHeight: isPhoneSheet ? PhoneSheetHeight.whole : nil, maxHeight: .infinity, alignment: .top)
+        .padding(.top, isPhoneSheet ? 0 : 56)
         .onAppear { isFocused = true }
         .onChange(of: text) { active = 0 }
         .onChange(of: order) { active = 0 }
@@ -255,7 +256,7 @@ struct SearchDialog: View {
                 CountText(count)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Hand.side)
         .frame(height: 32)
         .background(.muted.faded(0.2))
     }
@@ -309,7 +310,7 @@ struct SearchDialog: View {
                     if let text { Text(marked(text)).text(.xxs).foregroundStyle(.mutedInk).lineLimit(1) }
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Hand.side)
             .frame(height: BarHeight.row - 1)
             Hairline()
         }

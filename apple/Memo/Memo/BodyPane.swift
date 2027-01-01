@@ -28,6 +28,7 @@ struct BodyPane: View {
     @Environment(Toasts.self) private var toasts
     @Environment(\.self) private var surroundings
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.isPhoneScreen) private var isPhoneScreen
     @Environment(\.shellWidth) private var width
     @Environment(\.words) private var words
 
@@ -201,19 +202,24 @@ struct BodyPane: View {
         let isWriting = width == .phone && editor?.isWriting == true
 
         return VStack(spacing: 0) {
-            PageBar {
-                lead
-            } content: {
-                PageTrail(page: page, view: view, isBeside: isBeside)
-            } end: {
-                bar(page, isTrashed: isTrashed)
+            if !isPhoneScreen {
+                PageBar {
+                    lead
+                } content: {
+                    PageTrail(page: page, view: view, isBeside: isBeside)
+                } end: {
+                    bar(page, isTrashed: isTrashed)
+                }
             }
             if canEdit, width != .phone, let editor { BodyToolbar(editor: editor.active) }
             if isFinding, let editor { FindBar(editor: editor) { isFinding = false }.id(ObjectIdentifier(editor)) }
             content(page, canEdit: canEdit)
-            if isWriting, let editor { BodyKeyboardBar(editor: editor.active) } else { foot(page) }
+            if isWriting, let editor { BodyKeyboardBar(editor: editor.active) } else if !isPhoneScreen { foot(page) }
         }
-        .background(Tone.background)
+        .background { Rectangle().fill(Tone.background).ignoresSafeArea() }
+        #if os(iOS)
+            .modifier(MemoFrame(isOn: isPhoneScreen, heading: PhoneTitle(heading(page)), note: HStack(spacing: 8) { counts(page) }.environment(\.isBrief, true), end: phoneBar(page, isTrashed: isTrashed), actions: phoneActions(page, canEdit: canEdit, isWriting: isWriting)))
+        #endif
         .focusedSceneValue(\.find) { isFinding = true }
         .onChange(of: page.id) { isFinding = false }
         .onChange(of: memoBody?.status, initial: true) { prepare(page) }
@@ -303,15 +309,60 @@ struct BodyPane: View {
         }
     }
 
+    @ViewBuilder private func counts(_ page: MemoPage) -> some View {
+        if let editor { BodyCount(editor: editor) }
+        SaveStatus(page: page)
+    }
+
+    #if os(iOS)
+        /// Where the memo is, since its own name stands over the text.
+        private func heading(_ page: MemoPage) -> String {
+            if page.trashedAt != nil { return words("trash") }
+            return page.parentId.flatMap { store.pages[$0] }.map(words.name(of:)) ?? words.title(of: view, in: store.pages)
+        }
+
+        @ViewBuilder private func phoneBar(_ page: MemoPage, isTrashed: Bool) -> some View {
+            if isTrashed {
+                BarMenu(words("more"), .ellipsis) { MenuRows(actions: commands.trashActions(page).filter { $0.id != "restore" }) }
+            } else {
+                PeerFaces(peers: shownPeers)
+                if page.isLocked, store.vault.isOpen(page.encryption) { BarIconButton(words("lock.close"), .lockOpen) { Task { await store.closeVault() } } }
+                if page.isShareable {
+                    BarIconButton(words(page.isPublished ? "published" : "share.title"), page.isPublished ? .globe : .users) { navigator.dialog = .share(page, page.isPublished ? .web : .people) }
+                }
+                let isFavorite = page.favoritePosition != nil
+                BarMenu(words("more"), .ellipsis) {
+                    MenuRows(
+                        actions: [MenuAction("favorite", words(isFavorite ? "favoriteRemove" : "favoriteAdd"), isFavorite ? .starOff : .star) { commands.toggleFavorite(page) }]
+                            + (editor == nil ? [] : [MenuAction("find", words("find.open"), .textSearch) { isFinding = true }])
+                            + [MenuAction("look", words("look.title"), .palette) { isLookOpen = true }] + actions(page))
+                }
+                .box(isPresented: $isLookOpen, alignsEnd: true) { PageLookForm(pageId: page.id, isEditable: page.isEditable && !page.isReadOnly) }
+            }
+        }
+
+        /// What can be put into the memo or said about it. The bar over the keyboard takes its place while the user writes.
+        @ViewBuilder private func phoneActions(_ page: MemoPage, canEdit: Bool, isWriting: Bool) -> some View {
+            if page.trashedAt != nil { BarButton(words("restore"), icon: .archiveRestore, look: .strong) { commands.restore(page) } } else if !isWriting {
+                let openCount = hasTalk && page.hasComments ? session.threads(of: page.id).open.count : 0
+                let insert = { (kind: InsertKind, icon: IconName) in MenuAction(kind.rawValue, words("blockName.\(kind.rawValue)"), icon) { editor?.root.insertRequest = kind } }
+                let choices =
+                    (canEdit && editor != nil ? [insert(.recording, .mic), insert(.scan, .scanText), insert(.file, .paperclip), insert(.image, .camera)] : [])
+                    + (hasTalk && page.hasComments ? [MenuAction("talk", openCount == 0 ? words("comment.title") : "\(words("comment.title")) \(openCount)", .messageSquare) { talk.toggle() }] : [])
+                    + (page.isOwn && !page.isLocked ? [MenuAction("ask", words("ask"), .sparkles) { navigator.toggleSideAsk() }] : [])
+                if !choices.isEmpty { FloatingMenu(label: words("insertMenu"), icon: .plus, actions: choices) }
+            }
+        }
+    #endif
+
     private func foot(_ page: MemoPage) -> some View {
         VStack(spacing: 0) {
             Hairline()
             HStack(spacing: 12) {
-                if let editor { BodyCount(editor: editor) }
-                SaveStatus(page: page)
+                counts(page)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Hand.side)
             .frame(height: BarHeight.bar - 1)
         }
         .background { Rectangle().fill(.card).ignoresSafeArea(edges: .bottom) }
@@ -339,6 +390,11 @@ struct BodyPane: View {
             let next = BodyEditor(body: memoBody, styler: styler(page))
             next.isEditable = page.trashedAt == nil && !page.isReadOnly && page.isEditable && store.vault.isOpen(page.encryption)
             editor = next
+            if let kind = navigator.awaitedInsert, page.seq == 0 {
+                navigator.awaitedInsert = nil
+                // What asks for it stands on the screen only then.
+                Task { next.insertRequest = kind }
+            }
         }
     }
 
@@ -356,6 +412,8 @@ struct BodyPane: View {
                         foot: page.trashedAt == nil && page.seq > 0 ? AnyView(PageBacklinks(pageId: page.id).id(page.id)) : nil)
                 )
                 .overlay { if store.settings.showsContents { PageContents(editor: editor) } }
+                // The text goes on behind what floats at the lower end.
+                .ignoresSafeArea(isPhoneScreen && !editor.isWriting ? .container : [], edges: .bottom)
                 .id(ObjectIdentifier(editor))
             } else {
                 empty(page, layout, canEdit: canEdit)
@@ -570,11 +628,17 @@ private struct PageTrail: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether there is only room for the numbers.
+    @Entry fileprivate var isBrief = false
+}
+
 /// Says where the last edit is while the hub does not have it, and otherwise when the memo was edited. A press shows when it was made.
 private struct SaveStatus: View {
     let page: MemoPage
     @State private var isMade = false
     @Environment(MemoStore.self) private var store
+    @Environment(\.isBrief) private var isBrief
     @Environment(\.words) private var words
 
     var body: some View {
@@ -583,7 +647,7 @@ private struct SaveStatus: View {
         } else {
             Button { isMade.toggle() } label: {
                 HStack(spacing: 6) {
-                    Text(verbatim: words(isMade ? "made" : "lastEdited")).text(.xxs).foregroundStyle(.mutedInk)
+                    if !isBrief { Text(verbatim: words(isMade ? "made" : "lastEdited")).text(.xxs).foregroundStyle(.mutedInk) }
                     MemoTime(moment: isMade ? page.createdAt : page.updatedAt, isWhole: isMade)
                 }
                 .contentShape(.rect)
@@ -605,14 +669,15 @@ private struct SaveStatus: View {
 /// How many letters the text has.
 private struct BodyCount: View {
     let editor: BodyEditor
+    @Environment(\.isBrief) private var isBrief
     @Environment(\.words) private var words
 
     var body: some View {
         let _ = editor.changeCount
         let count = editor.text.lines.reduce(0) { sum, line in sum + line.runs.reduce(0) { $0 + ($1.atom == nil ? $1.text.count : 0) } }
         HStack(spacing: 0) {
-            Text(verbatim: "\(words("characters")) ").text(.xxs).foregroundStyle(.mutedInk)
-            Text(count, format: .number).text(.xxs, .regular, .mono).monospacedDigit().foregroundStyle(count == 0 ? .mutedInk : .ink)
+            if !isBrief { Text(verbatim: "\(words("characters")) ").text(.xxs).foregroundStyle(.mutedInk) }
+            Text(count, format: .number).text(.xxs, .regular, .mono).monospacedDigit().foregroundStyle(count == 0 || isBrief ? .mutedInk : .ink)
             Text(verbatim: words("charactersUnit")).text(.xxs).foregroundStyle(.mutedInk)
         }
         .lineLimit(1)
@@ -646,3 +711,18 @@ private struct RefusalNotice: View {
         .overlay { Rectangle().strokeBorder(.border) }
     }
 }
+
+#if os(iOS)
+    /// The bar of the system over a memo, for one that stands in the navigation of a phone.
+    private struct MemoFrame<Heading: View, Note: View, End: View, Actions: View>: ViewModifier {
+        let isOn: Bool
+        let heading: Heading
+        let note: Note
+        let end: End
+        let actions: Actions
+
+        func body(content: Content) -> some View {
+            if isOn { content.modifier(PhoneFrame(heading: { heading }, note: { note }, end: { end }, actions: { actions })) } else { content }
+        }
+    }
+#endif

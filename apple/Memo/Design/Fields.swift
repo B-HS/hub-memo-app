@@ -4,7 +4,7 @@ import SwiftUI
 struct Checkbox: View {
     let label: String
     let isOn: Bool?
-    var size: Double = 16
+    var size: Double = Platform.isPhone ? 22 : 16
     let onChange: (Bool) -> Void
 
     var body: some View {
@@ -50,7 +50,7 @@ struct TextBox: View {
                 .accessibilityLabel(label)
         }
         .padding(.horizontal, 10)
-        .frame(height: 32)
+        .frame(height: Hand.field)
         .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(hasError ? Tone.destructive : isFocused ? .ring : .field) }
         .contentShape(.rect)
         .onTapGesture { isFocused = true }
@@ -136,9 +136,9 @@ struct BoxSwitch: View {
                 .fill(isOn ? Tone.strong : .muted)
                 .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(isOn ? Tone.strong : .field) }
                 .overlay(alignment: isOn ? .trailing : .leading) {
-                    RoundedRectangle(cornerRadius: 1).fill(isOn ? Tone.onStrong : .mutedInk).frame(width: 14, height: 14).padding(3)
+                    RoundedRectangle(cornerRadius: 1).fill(isOn ? Tone.onStrong : .mutedInk).frame(width: Platform.isPhone ? 24 : 14, height: Platform.isPhone ? 24 : 14).padding(3)
                 }
-                .frame(width: 36, height: 20)
+                .frame(width: Platform.isPhone ? 54 : 36, height: Platform.isPhone ? 30 : 20)
                 .animation(.easeOut(duration: 0.15), value: isOn)
         }
         .buttonStyle(.plain)

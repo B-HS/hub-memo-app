@@ -41,7 +41,7 @@ struct LibraryPane: View {
         } status: {
             PaneStatus(text: words("countItem", ["count": .count(rows.count)]))
         } actions: {
-            BarButton(words("createMemo"), icon: .squarePen, look: .strong, line: .none, minWidth: width == .phone ? 112 : 80) { commands.openNewMemo() }
+            CreateButton()
         } content: {
             VStack(spacing: 0) {
                 tools
@@ -91,7 +91,7 @@ struct LibraryPane: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity)
-                .frame(height: 35)
+                .frame(height: BarHeight.section - 1)
             }
             Hairline()
         }
@@ -113,7 +113,7 @@ struct LibraryPane: View {
             }
             edited().frame(width: 96, alignment: .leading)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Hand.side)
     }
 
     private var head: some View {

@@ -170,7 +170,7 @@ struct DatabaseChart: View {
     private func shown(_ drawing: ChartDrawing, _ title: String, _ writer: ChartWriter, _ data: ChartData, _ grouping: ViewGrouping) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
-                Text(verbatim: title).text(.xs, .semibold).lineLimit(1).padding(.horizontal, 14)
+                Text(verbatim: title).text(.xs, .semibold).lineLimit(1).padding(.horizontal, Hand.side)
                 Spacer(minLength: 0)
                 BarButton(words(isTable ? "chart.asChart" : "chart.asTable")) { isTable.toggle() }
             }
@@ -660,7 +660,7 @@ private struct DonutChart: View {
                             }
                             .foregroundStyle(.ink)
                             .padding(.horizontal, 8)
-                            .frame(height: 35)
+                            .frame(height: BarHeight.section - 1)
                             .background(isHovered ? Tone.muted.faded(0.6) : .clear)
                             .contentShape(.rect)
                         }
@@ -700,7 +700,7 @@ private struct ChartTable: View {
                         if hasSeries { ForEach(group.texts.indices, id: \.self) { number(group.texts[$0], isStrong: false, isQuiet: (group.group.parts[$0].value ?? 0) == 0) } }
                         number(group.text, isStrong: true, isQuiet: (group.group.value ?? 0) == 0)
                     }
-                    .frame(height: 35)
+                    .frame(height: BarHeight.section - 1)
                     Hairline().gridCellUnsizedAxes(.horizontal)
                 }
             }

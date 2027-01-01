@@ -41,7 +41,7 @@ struct EmbeddedDatabase<Fallback: View>: View {
                     .buttonStyle(.plain)
                     if !isOnPaper { BarIconButton(words("database.openWhole"), .maximize2, line: .none, width: 36, action: open) }
                 }
-                .frame(height: 35)
+                .frame(height: BarHeight.section - 1)
                 .background(.card)
                 if !isOnPaper { ViewToolbar(shown: shown, views: views) { viewId = $0 } }
                 ViewBody(shown: shown).frame(height: height(of: shown))

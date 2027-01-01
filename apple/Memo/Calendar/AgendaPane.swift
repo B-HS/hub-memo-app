@@ -83,7 +83,7 @@ struct NothingLine: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(verbatim: text).text(.xxs).foregroundStyle(.mutedInk).padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+            Text(verbatim: text).text(.xxs).foregroundStyle(.mutedInk).padding(.horizontal, Hand.side).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
             Hairline()
         }
     }
@@ -117,7 +117,7 @@ struct AgendaRow: View {
                         if hasMemo { Icon(.fileText, size: 14).foregroundStyle(.mutedInk).accessibilityLabel(words("event.hasMemo")) }
                         if let icon = item.icon { Icon(icon, size: 14).foregroundStyle(.mutedInk) }
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, Hand.side)
                     .frame(minHeight: BarHeight.row - 1)
                     .background(isSelected ? Tone.ink.faded(0.08) : isHovered ? .muted.faded(0.4) : .card)
                     .contentShape(.rect)

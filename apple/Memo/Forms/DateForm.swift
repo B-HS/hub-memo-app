@@ -47,7 +47,7 @@ struct DateForm: View {
             .disabled(value == nil)
             .padding(12)
             Hairline()
-            BarButton(words("database.valueClear")) { onChange(nil) }.disabled(value == nil).frame(height: 35)
+            BarButton(words("database.valueClear")) { onChange(nil) }.disabled(value == nil).frame(height: BarHeight.section - 1)
         }
         .frame(width: 256)
     }
@@ -80,7 +80,7 @@ struct TimeBoxes: View {
     private func box(_ key: String, _ value: String, count: Int, step: Int, onChange: @escaping (String) -> Void) -> some View {
         let parts = stride(from: 0, to: count, by: step).map { ($0 < 10 ? "0" : "") + String($0) }
         let shown = parts.contains(value) ? parts : (parts + [value]).sorted()
-        return OptionBox(label: words(key), options: shown.map { ($0, $0) }, value: value, isMono: true, width: 68, onChange: onChange)
+        return OptionBox(label: words(key), options: shown.map { ($0, $0) }, value: value, isMono: true, width: Platform.isPhone ? 84 : 68, onChange: onChange)
     }
 }
 

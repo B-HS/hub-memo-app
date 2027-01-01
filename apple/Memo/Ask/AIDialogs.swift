@@ -119,7 +119,7 @@ struct AISettings: View {
                     Text(verbatim: index.serverSeenAt.map { words("indexSeenAt", ["time": .text(Moment.whole($0))]) } ?? words("indexNeverSeen"))
                         .text(.xxs, lineHeight: 16).monospacedDigit().foregroundStyle(.mutedInk)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Hand.side)
                 .padding(.vertical, 12)
                 Hairline()
             }

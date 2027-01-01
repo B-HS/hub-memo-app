@@ -65,12 +65,12 @@ struct EventPane: View {
             RoundedRectangle(cornerRadius: 1).fill(EventColor.tone(event.color(in: groups))).frame(width: 12, height: 12).padding(.top, 5)
             Text(verbatim: event.title).text(.base, .semibold, lineHeight: 22).foregroundStyle(.ink).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Hand.side)
         .padding(.vertical, 16)
         Hairline()
         VStack(spacing: 0) { ForEach(facts(of: event, groups), id: \.label) { fact in FactLine(label: fact.label, value: fact.value) } }
         if let text = event.description, !text.isEmpty {
-            Text(verbatim: text).text(.xs, lineHeight: 19.5).foregroundStyle(.ink).textSelection(.enabled).padding(.horizontal, 14).padding(.vertical, 12)
+            Text(verbatim: text).text(.xs, lineHeight: 19.5).foregroundStyle(.ink).textSelection(.enabled).padding(.horizontal, Hand.side).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Hairline()
         }
@@ -119,7 +119,7 @@ struct FactLine: View {
                 Text(verbatim: label).text(.xxs).foregroundStyle(.mutedInk).frame(width: 56, alignment: .leading)
                 Text(verbatim: value).text(.xs, lineHeight: 18).foregroundStyle(.ink).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Hand.side)
             .padding(.vertical, 8)
             Hairline()
         }

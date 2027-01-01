@@ -45,6 +45,7 @@ struct DashboardPane: View {
     @Texts private var texts
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.isPhoneScreen) private var isPhoneScreen
     @Environment(\.shellWidth) private var width
     @Environment(\.words) private var words
 
@@ -74,8 +75,16 @@ struct DashboardPane: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            foot(widgets.count)
+            if !isPhoneScreen { foot(widgets.count) }
         }
+        #if os(iOS)
+            .overlay(alignment: .bottomTrailing) {
+                if isPhoneScreen, !isLocked, widgets.count < Dashboard.maxWidgets {
+                    BarButton(words("dashboard.add"), icon: .plus, look: .strong, action: add).environment(\.barPlace, .floating).padding(.horizontal, 20).padding(.bottom, 8)
+                }
+            }
+            .environment(\.floatingRoom, isPhoneScreen ? 84 : 0)
+        #endif
     }
 
     private func add() { navigator.dialog = .addWidget(dashboardId: dashboard.id) }
@@ -84,7 +93,7 @@ struct DashboardPane: View {
         VStack(spacing: 0) {
             Hairline()
             HStack(spacing: 0) {
-                PaneStatus(text: words("dashboard.count", ["count": .count(count)])).padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
+                PaneStatus(text: words("dashboard.count", ["count": .count(count)])).padding(.horizontal, Hand.side).frame(maxWidth: .infinity, alignment: .leading)
                 if !isLocked, count < Dashboard.maxWidgets { BarButton(words("dashboard.add"), icon: .plus, look: .strong, line: .none, minWidth: 112, action: add) }
             }
             .frame(height: BarHeight.bar - 1)
@@ -122,7 +131,7 @@ struct DashboardPane: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 BoxButton(words("database.choiceClear"), icon: .rotateCcw, look: .ghost, size: .xs) { commands.setFilter(source.id, MemoFilter()) }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Hand.side)
             .padding(.vertical, 8)
             .background(.muted.mixed(0.2, with: .card))
             .accessibilityElement(children: .contain)
@@ -269,7 +278,7 @@ private struct DashboardWidget: View {
                         .accessibilityLabel(words("database.viewMenu", ["name": .text(name)]))
                 }
             }
-            .frame(height: 35)
+            .frame(height: BarHeight.section - 1)
             .background(.card)
             Hairline()
             if isEditing, !isLocked, let shown { tools(shown, name) }
@@ -295,7 +304,7 @@ private struct DashboardWidget: View {
                 BarBox(words("database.properties"), .slidersHorizontal) { PropertiesForm(viewId: view.id) }
                 BarBox(words("dashboard.size"), .scaling) { SizeForm(commands: commands, viewId: view.id) }
             }
-            .frame(height: 35)
+            .frame(height: BarHeight.section - 1)
             .background(.muted.mixed(0.35, with: .background))
             Hairline()
             ViewChoiceBar(shown: shown)

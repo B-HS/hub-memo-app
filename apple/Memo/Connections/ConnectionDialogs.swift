@@ -57,7 +57,7 @@ struct ConnectDialog: View {
                 guard next != kind else { return }
                 (kind, text, found) = (next, "", nil)
             }
-            .frame(height: 35)
+            .frame(height: BarHeight.section - 1)
             Hairline()
             if isWithoutCalendar { CalendarQuestion() } else {
                 PickerSearch(label: words("connection.\(kind.rawValue)Search"), text: $text).id(kind)

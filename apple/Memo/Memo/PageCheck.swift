@@ -171,7 +171,7 @@ struct DayBox: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
-            .frame(height: 32)
+            .frame(height: Hand.field)
             .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(.field) }
             .contentShape(.rect)
         }

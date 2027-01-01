@@ -34,6 +34,30 @@ struct MenuAction: Identifiable {
 
 struct MenuRow: View {
     let action: MenuAction
+    @Environment(\.isSystemMenu) private var isSystemMenu
+
+    var body: some View { if isSystemMenu { systemRow } else { MenuCell(action: action) } }
+
+    @ViewBuilder private var systemRow: some View {
+        if let isOn = action.isOn {
+            Toggle(isOn: Binding(get: { isOn }, set: { _ in action.action() })) { Text(verbatim: action.label) }.disabled(action.isDisabled)
+        } else {
+            Button(role: action.isDestructive ? .destructive : nil, action: action.action) {
+                if let icon = action.icon { Label { Text(verbatim: action.label) } icon: { Image(icon.rawValue).renderingMode(.template) } } else { Text(verbatim: action.label) }
+            }
+            .disabled(action.isDisabled)
+        }
+    }
+
+    #if os(macOS)
+        static let height = 28.0
+    #else
+        static let height = Platform.isPhone ? 46.0 : 40.0
+    #endif
+}
+
+private struct MenuCell: View {
+    let action: MenuAction
     @Environment(Floating.self) private var floating
     @Environment(\.dismissFloating) private var dismiss
 
@@ -63,23 +87,23 @@ struct MenuRow: View {
         .opacity(action.isDisabled ? 0.4 : 1)
         .accessibilityAddTraits(action.isOn == true ? .isSelected : [])
     }
-
-    #if os(macOS)
-        static let height = 28.0
-    #else
-        static let height = 40.0
-    #endif
 }
 
 struct MenuDivider: View {
-    var body: some View { Hairline().padding(.horizontal, -4).padding(.vertical, 4) }
+    @Environment(\.isSystemMenu) private var isSystemMenu
+
+    var body: some View { if isSystemMenu { Divider() } else { line } }
+    private var line: some View { Hairline().padding(.horizontal, -4).padding(.vertical, 4) }
 }
 
 struct MenuHeading: View {
     let text: String
     init(_ text: String) { self.text = text }
+    @Environment(\.isSystemMenu) private var isSystemMenu
 
-    var body: some View {
+    var body: some View { if isSystemMenu { Text(verbatim: text) } else { heading } }
+
+    private var heading: some View {
         Text(verbatim: text).text(.xxs, .medium).tracking(0.3).foregroundStyle(.mutedInk).padding(.horizontal, 8).padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -167,8 +191,7 @@ private struct ActionMenu: ViewModifier {
         let actions = actions()
         guard !actions.isEmpty else { return }
         let anchor = CGRect(x: frame.minX + point.x, y: frame.minY + point.y, width: 0, height: 0)
-        let rows = MenuFrame { MenuRows(actions: actions) }.overlay { Rectangle().strokeBorder(.border) }
-            .background { Rectangle().fill(.popover).shadow(color: .black.opacity(0.18), radius: 8, y: 4) }
+        let rows = BoxFrame { MenuFrame { MenuRows(actions: actions) } }
         floating.show(FloatingItem(id: id, kind: .box(anchor: anchor, place: .point, alignsEnd: false), content: AnyView(rows), onDismiss: {}))
     }
 }

@@ -79,19 +79,27 @@ struct AskPane: View {
     let isDraft: Bool
     @Environment(MemoSession.self) private var session
     @Environment(Navigator.self) private var navigator
+    @Environment(\.isPhoneScreen) private var isPhoneScreen
     @Environment(\.shellWidth) private var width
     @Environment(\.words) private var words
 
+    private var title: String { session.asks.ask(askId).map { $0.title ?? words("askUntitled") } ?? words("askNew") }
+
     var body: some View {
         VStack(spacing: 0) {
-            PageBar(session.asks.ask(askId).map { $0.title ?? words("askUntitled") } ?? words("askNew")) {
-                if !width.hasList { BarIconButton(words("backToList"), .chevronLeft, line: .trailing) { navigator.goUp(to: .asks(id: nil)) } }
-            } content: {
-            } end: {
+            if !isPhoneScreen {
+                PageBar(title) {
+                    if !width.hasList { BarIconButton(words("backToList"), .chevronLeft, line: .trailing) { navigator.goUp(to: .asks(id: nil)) } }
+                } content: {
+                } end: {
+                }
             }
             Conversation(askId: askId) { if isDraft { navigator.beginDraftAsk() } }.id(askId)
         }
-        .background(.background)
+        .background { Rectangle().fill(.background).ignoresSafeArea() }
+        #if os(iOS)
+            .modifier(PhoneFrame(heading: { if isPhoneScreen { PhoneTitle(title) } }, note: { EmptyView() }, end: { EmptyView() }, actions: { EmptyView() }))
+        #endif
     }
 }
 
@@ -131,7 +139,7 @@ struct AskSheet: ViewModifier {
             let isPhone = width == .phone
             let pane = SideAsk(askId: shown.askId, page: shown.page).environment(\.shellWidth, width).foregroundStyle(.ink)
                 .frame(maxWidth: isPhone ? .infinity : 448, maxHeight: 720)
-                .overlay { if !isPhone { Rectangle().strokeBorder(.border).allowsHitTesting(false) } }
+                .overlay { if !isPhone, !Platform.isPhone { Rectangle().strokeBorder(.border).allowsHitTesting(false) } }
             floating.show(FloatingItem(id: id, kind: isPhone ? .drawer : .dialog, content: AnyView(pane)) { navigator.sideAskId = nil })
         }
     }

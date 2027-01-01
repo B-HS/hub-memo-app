@@ -10,6 +10,7 @@ struct DatabasePane: View {
     @DatabaseTools private var tools
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.isPhoneScreen) private var isPhoneScreen
     @Environment(\.shellWidth) private var width
     @Environment(\.words) private var words
 
@@ -52,7 +53,7 @@ struct DatabasePane: View {
         let (view, sprints) = (view, sprints)
         let shown = shown(view, sprints)
         VStack(spacing: 0) {
-            bar(view, shown)
+            if !isPhoneScreen { bar(view, shown) }
             head
             if let view, view.type == .dashboard {
                 DashboardPane(dashboard: view, views: views, isLocked: isLocked, isReadOnly: isReadOnly, openedRowId: place.rowId, onSelect: select, onRowOpen: { navigator.open(route(view.id, row: $0)) }, onRowLeave: { navigator.replace(route(view.id)) })
@@ -63,10 +64,13 @@ struct DatabasePane: View {
                     SprintBar(source: shown.stored, parts: sprints.parts, run: sprints.run, rows: shown.rows, scope: sprints.scope, isReadOnly: isReadOnly) { scope = $0 }
                 }
                 ViewBody(shown: shown).frame(maxWidth: .infinity, maxHeight: .infinity)
-                ViewFoot(shown: shown)
+                if !isPhoneScreen { ViewFoot(shown: shown) }
             }
         }
-        .background(Tone.background)
+        .background { Rectangle().fill(Tone.background).ignoresSafeArea() }
+        #if os(iOS)
+            .modifier(DatabaseFrame(isOn: isPhoneScreen, title: heading, shown: view?.type == .dashboard ? nil : shown) { bar(view, shown, isPhone: true) })
+        #endif
         .refreshing(shown?.stored)
         .withPeople(of: database)
         .onChange(of: view?.id) {
@@ -81,9 +85,28 @@ struct DatabasePane: View {
 
     // MARK: - Head
 
+    private var heading: String {
+        isTrashed ? words("trash") : database.parentId.flatMap { store.pages[$0] }.map(words.name(of:)) ?? words("database.label")
+    }
+
+    /// On a phone the star is in the menu, as for a memo.
+    @ViewBuilder private func bar(_ view: MemoView?, _ shown: ShownView?, isPhone: Bool) -> some View {
+        let isFavorite = database.favoritePosition != nil
+        if isTrashed {
+            BarMenu(words("more"), .ellipsis) { MenuRows(actions: tools.memo.trashActions(database)) }
+        } else {
+            if database.isShareable { BarIconButton(words("share.title"), .users) { navigator.dialog = .share(database, .people) } }
+            BarMenu(words("more"), .ellipsis) {
+                MenuRows(
+                    actions: [MenuAction("favorite", words(isFavorite ? "favoriteRemove" : "favoriteAdd"), isFavorite ? .starOff : .star) { tools.memo.toggleFavorite(database) }]
+                        + (database.isReadOnly && database.isEditable ? [MenuAction("unlock", words("database.unlock"), .lockOpen) { tools.memo.toggleReadOnly(database) }] : [])
+                        + csvActions(shown) + sourceActions + tools.memo.databaseActions(database).dropFirst())
+            }
+        }
+    }
+
     private func bar(_ view: MemoView?, _ shown: ShownView?) -> some View {
         PageBar {
-            if width == .phone { BarIconButton(words("backToList"), .chevronLeft, line: .trailing) { navigator.goUp(to: .home) } }
         } content: {
             HStack(spacing: 6) {
                 if isTrashed {
@@ -147,28 +170,28 @@ struct DatabasePane: View {
 struct ViewFoot: View {
     let shown: ShownView?
     var isBounded = true
-    @Texts private var texts
-    @Environment(Navigator.self) private var navigator
-    @Environment(\.words) private var words
 
     var body: some View {
         VStack(spacing: 0) {
             Hairline()
             HStack(spacing: 0) {
-                status.padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
-                if let shown, !shown.isReadOnly {
-                    if shown.chosenRows.isEmpty { newRow(shown) } else {
-                        BarButton(words("database.chooseNone")) { shown.state.chosenIds = [] }
-                        BarButton(words("remove"), icon: .trash2) { shown.removeAll(shown.chosenRows) }
-                    }
-                }
+                ViewStatus(shown: shown).padding(.horizontal, Hand.side).frame(maxWidth: .infinity, alignment: .leading)
+                ViewActions(shown: shown)
             }
+            // One inside of a text keeps its own bar on a phone as well.
+            .environment(\.isPhoneScreen, false)
             .frame(height: BarHeight.bar - 1)
         }
         .background { Rectangle().fill(.card).ignoresSafeArea(edges: isBounded ? .bottom : []) }
     }
 
-    @ViewBuilder private var status: some View {
+}
+
+private struct ViewStatus: View {
+    let shown: ShownView?
+    @Environment(\.words) private var words
+
+    var body: some View {
         if let shown, !shown.chosenRows.isEmpty {
             Text(verbatim: words("database.chosenRows", ["count": .count(shown.chosenRows.count)])).text(.xxs).monospacedDigit().foregroundStyle(.ink)
         } else {
@@ -180,14 +203,42 @@ struct ViewFoot: View {
         }
     }
 
+}
+
+private struct ViewActions: View {
+    let shown: ShownView?
+    @Texts private var texts
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.isPhoneScreen) private var isPhoneScreen
+    @Environment(\.words) private var words
+
+    var body: some View {
+        if let shown, !shown.isReadOnly {
+            if shown.chosenRows.isEmpty { newRow(shown) } else {
+                BarButton(words("database.chooseNone")) { shown.state.chosenIds = [] }
+                BarButton(words("remove"), icon: .trash2) { shown.removeAll(shown.chosenRows) }
+            }
+        }
+    }
+
+    private func templates(_ shown: ShownView) -> [MenuAction] {
+        let own = shown.templates.map { template in MenuAction(template.id, texts.name(ofTemplate: template), .fileStack) { shown.addRow(of: template) } }
+        let manage = MenuAction("manage", words("database.templatesManage"), .pencil) { navigator.dialog = .templates(sourceId: shown.stored.id, viewId: shown.view.id) }
+        let empty = MenuAction("empty", words(isPhoneScreen ? "database.addRow" : "database.templateNone"), isPhoneScreen ? .plus : .squareDashed) { shown.addRow(of: nil) }
+        return isPhoneScreen ? [manage] + own.reversed() + [empty] : own + [empty, manage]
+    }
+
     @ViewBuilder private func newRow(_ shown: ShownView) -> some View {
+        #if os(iOS)
+            if isPhoneScreen { FloatingMenu(label: words("database.addRow"), icon: .plus, actions: templates(shown)) } else { cells(shown) }
+        #else
+            cells(shown)
+        #endif
+    }
+
+    @ViewBuilder private func cells(_ shown: ShownView) -> some View {
         BoxMenu(place: .above) {
-            MenuRows(
-                actions: shown.templates.map { template in MenuAction(template.id, texts.name(ofTemplate: template), .fileStack) { shown.addRow(of: template) } }
-                    + [
-                        MenuAction("empty", words("database.templateNone"), .squareDashed) { shown.addRow(of: nil) },
-                        MenuAction("manage", words("database.templatesManage"), .pencil) { navigator.dialog = .templates(sourceId: shown.stored.id, viewId: shown.view.id) },
-                    ])
+            MenuRows(actions: templates(shown))
         } label: { isOpen in
             BarIconFace(.chevronDown, line: .leading, isOpen: isOpen)
         }
@@ -195,6 +246,24 @@ struct ViewFoot: View {
         BarButton(words("database.addRow"), icon: .plus, look: .strong, line: .none, isBusy: shown.state.isCopying, minWidth: 112) { shown.startRow() }
     }
 }
+
+#if os(iOS)
+    /// The bar of the system over a database, for one that stands in the navigation of a phone.
+    private struct DatabaseFrame<End: View>: ViewModifier {
+        let isOn: Bool
+        let title: String
+        let shown: ShownView?
+        @ViewBuilder let end: () -> End
+
+        func body(content: Content) -> some View {
+            if isOn {
+                content.modifier(PhoneFrame(heading: { PhoneTitle(title) }, note: { ViewStatus(shown: shown) }, end: end, actions: { ViewActions(shown: shown) }))
+            } else {
+                content
+            }
+        }
+    }
+#endif
 
 extension SprintRun {
     func has(_ scope: SprintScope) -> Bool {

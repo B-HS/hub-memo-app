@@ -25,7 +25,7 @@ struct StartPane: View {
         } status: {
             PaneStatus(text: nil)
         } actions: {
-            BarButton(words("createMemo"), icon: .squarePen, look: .strong, line: .none, minWidth: width == .phone ? 112 : 80) { commands.openNewMemo() }
+            CreateButton()
         } content: {
             ThinScroll {
                 let layout = isWide ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))

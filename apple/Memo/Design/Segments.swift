@@ -30,7 +30,7 @@ struct Segments<Value: Hashable>: View {
                 .accessibilityElement(children: .contain).accessibilityLabel(label)
         } else {
             choices
-                .frame(height: 30)
+                .frame(height: Platform.isPhone ? 42 : 30)
                 .padding(1)
                 .background(.card)
                 .clipShape(.rect(cornerRadius: 2))
@@ -51,7 +51,7 @@ struct Segments<Value: Hashable>: View {
                             .foregroundStyle(isOn ? Tone.background : isHovered ? .ink : .mutedInk)
                             .padding(.horizontal, isFlush ? 12 : isWide ? 4 : 10)
                             .frame(maxWidth: fillsWidth || isWide && !isFlush ? .infinity : nil, maxHeight: .infinity)
-                            .background(isOn ? Tone.ink : isHovered ? .muted.faded(0.6) : .clear)
+                            .background(isOn ? Tone.ink : isHovered ? .muted.faded(0.6) : .clear, ignoresSafeAreaEdges: [])
                             .contentShape(.rect)
                     }
                 }

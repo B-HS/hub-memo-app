@@ -28,7 +28,7 @@ struct OptionBox<Value: Hashable>: View {
                 Icon(.chevronDown, size: 14).foregroundStyle(.mutedInk)
             }
             .padding(.horizontal, 10)
-            .frame(width: width.map { CGFloat($0) }, height: 32)
+            .frame(width: width.map { CGFloat($0) }, height: Hand.field)
             .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(.field) }
             .contentShape(.rect)
         }
@@ -117,7 +117,7 @@ struct ColorBox: View {
                 Icon(.chevronDown, size: 14).foregroundStyle(.mutedInk)
             }
             .padding(.horizontal, 10)
-            .frame(width: width.map { CGFloat($0) }, height: 32)
+            .frame(width: width.map { CGFloat($0) }, height: Hand.field)
             .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(.field) }
             .contentShape(.rect)
         }
@@ -199,7 +199,7 @@ struct SwatchBox<Value: Hashable>: View {
                 Icon(.chevronDown, size: 14).foregroundStyle(.mutedInk)
             }
             .padding(.horizontal, 10)
-            .frame(height: 32)
+            .frame(height: Hand.field)
             .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(.field) }
             .contentShape(.rect)
         }

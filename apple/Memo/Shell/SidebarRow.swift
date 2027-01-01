@@ -30,7 +30,7 @@ struct SidebarRow<Leading: View>: View {
     var body: some View {
         Button(action: action) {
             Hovering { isHovered in
-                HStack(spacing: 10) {
+                HStack(spacing: Platform.isPhone ? 14 : 10) {
                     icon()
                     Text(verbatim: label).text(.xs, isLight && !isActive ? .regular : .medium).lineLimit(1)
                         .opacity(isCollapsed ? 0 : 1)
@@ -42,9 +42,9 @@ struct SidebarRow<Leading: View>: View {
                     .opacity(isCollapsed ? 0 : 1)
                 }
                 .foregroundStyle(isActive || isHovered ? Tone.onSidebarAccent : .sidebarInk)
-                .padding(.leading, indent)
-                .padding(.trailing, 16)
-                .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36, alignment: .leading)
+                .padding(.leading, Platform.isPhone ? indent + 4 : indent)
+                .padding(.trailing, Platform.isPhone ? 20 : 16)
+                .frame(maxWidth: .infinity, minHeight: BarHeight.side, maxHeight: BarHeight.side, alignment: .leading)
                 .background(isActive ? .sidebarAccent : isHovered ? .sidebarAccent.faded(0.7) : Tone.clear)
                 .contentShape(.rect)
             }
@@ -91,8 +91,8 @@ struct SidebarGroup<Rows: View, End: View>: View {
                     Spacer(minLength: 0)
                     end()
                 }
-                .padding(.leading, 16)
-                .frame(height: 28)
+                .padding(.leading, Platform.isPhone ? 20 : 16)
+                .frame(height: Platform.isPhone ? 44 : 28)
                 .opacity(isLabelHidden ? 0 : 1)
                 .disabled(isLabelHidden)
                 .accessibilityHidden(isLabelHidden)

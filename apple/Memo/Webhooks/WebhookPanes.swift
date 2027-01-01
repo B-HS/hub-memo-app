@@ -172,7 +172,7 @@ struct WebhookPane: View {
                     Text(verbatim: fact.name).text(.xxs, lineHeight: 18).foregroundStyle(.mutedInk).frame(width: 80, alignment: .leading)
                     Text(verbatim: fact.value).text(.xs, .regular, fact.isMono ? .mono : .sans, lineHeight: 18).foregroundStyle(.ink).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Hand.side)
                 .padding(.vertical, 8)
                 Hairline()
             }
@@ -211,7 +211,7 @@ private struct Deliveries: View {
     var body: some View {
         VStack(spacing: 0) {
             SectionBar(words("deliveries")) {
-                Text(verbatim: words("deliveriesDescription")).text(.xxs).foregroundStyle(.mutedInk).padding(.horizontal, 14)
+                Text(verbatim: words("deliveriesDescription")).text(.xxs).foregroundStyle(.mutedInk).padding(.horizontal, Hand.side)
                 BarIconButton(words("deliveriesRefresh"), .refreshCw) { Task { await read() } }.disabled(isReading)
             }
             FilterChips(
@@ -272,7 +272,7 @@ private struct DeliveryRow: View {
                         Badge(text: words("deliveryStatus.\(delivery.status.rawValue)"), look: look)
                         if width != .phone { Text(verbatim: Moment.whole(delivery.createdAt)).text(.xxs, .regular, .mono).monospacedDigit().foregroundStyle(.mutedInk) }
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, Hand.side)
                     .frame(minHeight: 40)
                     .background(isHovered ? .muted.faded(0.6) : Tone.card)
                     .contentShape(.rect)
@@ -300,7 +300,7 @@ private struct DeliveryRow: View {
                         }
                     }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Hand.side)
                 .padding(.vertical, 12)
                 .background(.muted.faded(0.2))
             }

@@ -15,7 +15,7 @@ struct AlertSettings: View {
     var body: some View {
         let settings = store.settings
         VStack(spacing: 0) {
-            Text(verbatim: words("notificationSettingsDescription")).text(.xs, lineHeight: 19.5).foregroundStyle(.mutedInk).padding(.horizontal, 14)
+            Text(verbatim: words("notificationSettingsDescription")).text(.xs, lineHeight: 19.5).foregroundStyle(.mutedInk).padding(.horizontal, Hand.side)
                 .padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
             Hairline()
         }
@@ -49,7 +49,7 @@ struct AlertSettings: View {
         if let devices = alerts.devices {
             if devices.isEmpty {
                 VStack(spacing: 0) {
-                    Text(verbatim: words("devicesEmpty")).text(.xs, lineHeight: 18).foregroundStyle(.mutedInk).padding(.horizontal, 14).padding(.vertical, 12)
+                    Text(verbatim: words("devicesEmpty")).text(.xs, lineHeight: 18).foregroundStyle(.mutedInk).padding(.horizontal, Hand.side).padding(.vertical, 12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Hairline()
                 }

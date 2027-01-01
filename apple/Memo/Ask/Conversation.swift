@@ -43,7 +43,7 @@ struct Conversation: View {
                     Text(verbatim: words("askSetupTitle")).text(.sm, .semibold, lineHeight: 24)
                     Text(verbatim: words("askSetupDescription")).text(.xs, lineHeight: 19).foregroundStyle(.mutedInk)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Hand.side)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Hairline()
@@ -151,7 +151,7 @@ struct Conversation: View {
                     placeholder: words(room.isLoading ? "askModelLoading" : "askModelNone")
                 ) { session.chooseAI($0) }
             }
-            .frame(height: 35)
+            .frame(height: BarHeight.section - 1)
             Hairline()
         }
         .background(.card)
@@ -197,14 +197,14 @@ struct Conversation: View {
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
                 Text(verbatim: "\(question.count.formatted()) / \(Self.maxQuestion.formatted())").text(.xxs, .regular, .mono).foregroundStyle(question.count > Self.maxQuestion ? Tone.destructive : .mutedInk)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, Hand.side)
                 if isRunning {
                     BarButton(words("askStop"), icon: .square, action: stop)
                 } else {
                     BarButton(words("askSend"), icon: .send, look: .signal, action: submit).disabled(!canAsk)
                 }
             }
-            .frame(height: 35)
+            .frame(height: BarHeight.section - 1)
         }
         .background { Rectangle().fill(.card).ignoresSafeArea(edges: .bottom) }
     }
@@ -243,7 +243,7 @@ struct BarChoice<Value: Hashable>: View {
                     Spacer(minLength: 0)
                     Icon(.chevronDown, size: 14).foregroundStyle(.mutedInk)
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Hand.side)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(isOpen ? .muted : isHovered ? .muted.faded(0.6) : Tone.clear)
                 .contentShape(.rect)

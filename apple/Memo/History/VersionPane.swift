@@ -77,19 +77,21 @@ struct VersionPane: View {
     private func heading(_ version: MemoVersion, _ history: PageHistory, _ comparison: VersionComparison?) -> some View {
         let earlier = history.entries.versionBefore(versionId)
         let isCompared = earlier != nil && !showsAuthors
+        let layout = isNarrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         return VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            layout {
                 Text(
                     verbatim: isCompared
                         ? words("versionCompared", ["time": .text(Self.brief(earlier?.createdAt ?? "", beside: version.createdAt))]) : words.name(of: version)
                 )
                 .text(.xs, .semibold).foregroundStyle(.ink).lineLimit(1)
                 if isCompared, !isNarrow, let comparison { Text(verbatim: changes(comparison)).text(.xxs).foregroundStyle(.mutedInk).lineLimit(1) }
-                Spacer(minLength: 0)
-                if isNarrow { switches(history, comparison) }
+                if isNarrow { HStack(spacing: 20) { switches(history, comparison) } } else { Spacer(minLength: 0) }
             }
-            .padding(.leading, 14)
-            .frame(height: BarHeight.section - 1)
+            .padding(.leading, Hand.side)
+            .padding(.vertical, isNarrow ? 12 : 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: isNarrow ? nil : BarHeight.section - 1)
             Hairline()
         }
         .background(.card)
@@ -117,7 +119,7 @@ struct VersionPane: View {
             Text(verbatim: words(key)).text(.xxs).foregroundStyle(.mutedInk).fixedSize()
             BoxSwitch(label: words(key), isOn: isOn, onChange: onChange)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Hand.side)
     }
 
     // MARK: - The text

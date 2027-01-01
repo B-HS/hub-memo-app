@@ -312,7 +312,7 @@ struct LockSettings: View {
     private var settings: some View {
         VStack(spacing: 0) {
             Text(verbatim: "\(words("lock.settingsDescription")) \(words("lock.count", ["count": .count(store.pages.values.count(where: \.isLocked))]))")
-                .text(.xs, lineHeight: 19.5).foregroundStyle(.mutedInk).padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+                .text(.xs, lineHeight: 19.5).foregroundStyle(.mutedInk).padding(.horizontal, Hand.side).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
             Hairline()
             SettingsLine(words("lock.change"), hint: words("lock.changeHint")) { start { navigator.dialog = .changeLockPassword } }
             SettingsLine(words("lock.reset"), hint: words("lock.resetHint")) { start { navigator.dialog = .resetLock } }

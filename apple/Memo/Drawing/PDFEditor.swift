@@ -131,7 +131,7 @@ struct PDFEditor: View {
             WorkBar {
                 Text(verbatim: words("pdfEdit")).text(.sm, .semibold).foregroundStyle(.ink).padding(.horizontal, 16)
             } trailing: {
-                Text(verbatim: words("pdfPageCount", ["count": .count(drafts.count)])).text(.xxs, .regular, .mono).foregroundStyle(.mutedInk).padding(.horizontal, 14)
+                Text(verbatim: words("pdfPageCount", ["count": .count(drafts.count)])).text(.xxs, .regular, .mono).foregroundStyle(.mutedInk).padding(.horizontal, Hand.side)
                 BarIconButton(words("undoStep"), .undo2) { index -= 1 }.disabled(index == 0)
                 BarIconButton(words("redoStep"), .redo2) { index += 1 }.disabled(index == steps.count - 1)
             }
