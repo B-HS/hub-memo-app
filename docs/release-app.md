@@ -41,4 +41,4 @@ Settings > Secrets and variables > Actions에 넣는다. 값은 코드, 문서, 
 - Mac의 공증은 앱 안의 확장까지 본다. 확장에 hardened runtime이 없으면 `Invalid`가 된다. 이유는 `xcrun notarytool log <id>`에 나온다.
 - 권한 파일의 푸시는 `development`이다. iPhone은 내보낼 때 Xcode가, Mac은 `release.sh`가 `production`으로 바꾼다.
 - iPhone 앱은 프로파일이 끝나는 1년 뒤에 열리지 않는다. 그 전에 한 번 다시 만들어 설치한다.
-- 2027-01-01에 Mac에서 직접 만든 두 앱을 진짜 열쇠로 서명하고 hub에 올려 설치했다. 태그로 올리는 것은 아직 해 보지 않았다.
+- 2027-01-01에 Mac에서 직접 만든 두 앱을 진짜 열쇠로 서명하고 hub에 올려 설치했다. 같은 날 `app-v1.1.0` 태그로 처음 자동 배포했다(빌드 103).

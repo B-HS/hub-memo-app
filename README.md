@@ -74,11 +74,9 @@ Memo needs macOS 15 or iOS 18. You sign in with GitHub or Google.
 
 ## Command line
 
-`memo` reads and changes memos from a shell, and speaks Markdown and JSON. It runs on macOS, Linux and Windows.
+`memo` reads and changes memos from a shell, and speaks Markdown and JSON. It runs on macOS, Linux and Windows. Download it from [Releases](https://github.com/B-HS/hub-memo-app/releases/latest), or build it with `cargo install --path cli`.
 
 ```sh
-cargo install --path cli
-
 memo login < token.txt              # a token from gumyo.net, kept in the keychain of the system
 memo search release plan
 memo read <id> --outline
