@@ -1,28 +1,151 @@
-# hub-memo-app
+<div align="center">
 
-b-hub 의 메모 앱 저장소다. macOS 와 iOS 앱, 그리고 셸에서 메모를 읽고 고치는 명령 `memo` 가 있다.
+<img src="docs/assets/app-icon.svg" alt="Memo icon" width="96" />
 
-| 폴더 | 내용 |
+# Memo
+
+**Native notes and databases for macOS and iPhone. A Rust engine holds the text, SwiftUI draws it, and everything works offline.**
+
+[Web version](https://memo.gumyo.net) · [Features](#features) · [Install](#install) · [Command line](#command-line) · [Shortcuts](#keyboard-shortcuts) · [Architecture](#architecture) · [Development](#development)
+
+</div>
+
+![Memo on the Mac with the sidebar, the list and a memo open](docs/assets/screenshot-mac.png)
+
+Memo is the Apple app of [memo.gumyo.net](https://memo.gumyo.net), a block editor with databases in the spirit of Notion and the speed of Apple Notes. Every memo is a [Yjs](https://github.com/yjs/yjs) document stored on the device first. You can write without a connection, and edits made in two places are merged when they meet.
+
+Letters go through the text view of the system, so Korean and Japanese input, dictation and autocorrection behave as in any other app. A web view appears in two places only: to draw formulas and diagrams, and to play embedded videos.
+
+![Memo on the iPhone: first screen, the floating button, a memo, a board and the calendar](docs/assets/screenshot-iphone.png)
+
+## Features
+
+**Writing**
+
+- Headings, lists, tasks, toggles, callouts, columns, tabs, tables, code, quotes, synced blocks, formulas, Mermaid diagrams and graphs of functions
+- A `/` menu, Markdown signs as you type, and sums: a line that ends with `=` shows its answer
+- Photos, video, audio, PDF and drawings in the text, with marks on photos and PDF pages
+- Tags, smart folders, backlinks, templates, covers and icons
+- Edit history that compares two versions and brings one back
+
+**Databases**
+
+- Table, board, list, gallery, calendar, timeline, chart, feed, form and dashboard
+- Filters, sorting, groups, totals, relations, rollups and formulas
+- Automations, buttons, sprints, and CSV in both directions
+- A database inside of a memo, with views of its own
+
+**Together**
+
+- Sharing with people or by link, with roles
+- Comments, suggested edits, mentions, and the cursors of others
+- Publishing a memo to the web
+
+**Capture**
+
+- Recordings that are written down and summed up. The device does the transcription by itself where it knows the language, and asks before anything is sent elsewhere
+- Document scanning, and search for the words in pictures
+- Share sheet, quick note, widgets, Control Center, Shortcuts, and on the Mac a menu bar item and the Services menu
+
+**AI**
+
+- Questions about your memos, with the sources of each answer
+- Help with writing, and AI that fills in the properties of a database
+- A model on your own Mac through a local server, with its key in the Keychain
+- An MCP address for Claude Code, Codex and other tools
+
+**Privacy**
+
+- Locked memos are encrypted on the device with AES-GCM. The server cannot read them, and Face ID or Touch ID opens them
+- Links open web pages, mail and phone numbers only, never another program
+
+**Import and export**
+
+- Notion, Evernote, Markdown, HTML, Word, PDF and RTF in
+- Markdown or HTML in a ZIP file out, and printing
+
+The whole app is in English, 한국어 and 日本語.
+
+## Install
+
+There is no public download. The iPhone app is signed for registered devices only, and both apps are handed out through the settings of the web version. Everyone else can use [memo.gumyo.net](https://memo.gumyo.net) in a browser or [build the app](#development).
+
+Memo needs macOS 15 or iOS 18. You sign in with GitHub or Google.
+
+## Command line
+
+`memo` reads and changes memos from a shell, and speaks Markdown and JSON. It runs on macOS, Linux and Windows.
+
+```sh
+cargo install --path cli
+
+memo login < token.txt              # a token from gumyo.net, kept in the keychain of the system
+memo search release plan
+memo read <id> --outline
+echo "- [ ] Eggs" | memo append <id>
+memo replace <id> --find milk --with "oat milk" --dry-run
+```
+
+`memo guide` prints the manual, and `memo guide --skill` prints it as a skill for coding agents. Both are in Korean.
+
+## Keyboard shortcuts
+
+| Key       | Action                                 |
+| --------- | -------------------------------------- |
+| ⌥N        | New memo                               |
+| ⌥⇧N       | Quick note                             |
+| ⌘⇧N       | New folder                             |
+| ⌘K        | Search everything                      |
+| ⌘F        | Find in the memo (⌘⇧F on iPhone)       |
+| ⌘J        | Ask AI                                 |
+| ⌘B        | Toggle sidebar                         |
+| ⌘[ / ⌘]   | Go back / go forward                   |
+| ⌘N        | New window                             |
+| ⌥⌘T       | Keep the window on top                 |
+| ⌃⌥N / ⌃⌥K | Quick note / search from any other app |
+
+The last two can be changed in Settings.
+
+## Architecture
+
+| Path | Contents |
 | --- | --- |
-| `apple/` | macOS 와 iOS 앱 (Swift). 설계는 [docs/memory/app.md](./docs/memory/app.md) 에 있다 |
-| `core/` | 메모 본문을 읽고 고치는 엔진 (Rust). 앱이 쓴다 |
-| `cli/` | `memo` 명령 (Rust) |
-| `docs/` | 작업 상태와 결정 |
+| `core/` | The text engine in Rust. It reads a Yjs document as lines and blocks, applies edits, and converts HTML and Markdown. The apps reach it through UniFFI |
+| `apple/MemoKit` | Storage (SQLite), sync, permissions, databases, encryption and imports in Swift, without any interface. It is built and tested on Linux as well |
+| `apple/Memo` | The SwiftUI app and its editor on TextKit 2 |
+| `apple/MemoWidgets`, `apple/MemoShare`, `apple/Shared` | Widgets, the share sheet, and what they have in common with the app |
+| `cli/` | The `memo` command in Rust |
+| `docs/` | Decisions and progress (Korean), starting at [docs/memory/app.md](docs/memory/app.md) |
 
-API 와 기능의 설계는 b-hub 의 `docs/memory/memo/` 에 있다.
+The server is [b-hub](https://github.com/B-HS/b-hub) and the web version lives in [gumyo.net](https://github.com/B-HS/gumyo.net). The look follows [Sharpening](https://github.com/B-HS/Sharpening).
 
-## 앱 빌드
+## Development
 
-Xcode 26 과 Rust 가 있는 Mac 이 필요하다.
+You need a Mac with Xcode 27 and [Rust](https://rustup.rs).
 
-1. `rustup target add aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim`
-2. `apple/scripts/core-apple.sh`
-3. `open apple/Memo.xcodeproj`
+```sh
+rustup target add aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim
+apple/scripts/local.sh core               # once, and after every change in core/
+apple/scripts/local.sh mac -sample YES    # the Mac app with sample memos, no account needed
+apple/scripts/local.sh phone -sample YES  # the same in the iPhone simulator
+```
 
-`core/` 를 고쳤으면 2번을 다시 실행한다. 실행 인자 `-sample YES` 을 켜면 로그인하지 않고 견본 메모로 열린다.
+An app started without `-sample YES` works on your real memos once you are signed in.
 
-## 검사
+These are the checks. CI runs the first three for every pull request, and the last two need a Mac:
 
-PR 마다 Linux 의 검사(Check)가 돈다. Mac 의 빌드, 시험, 결과 사진(Apple)은 사용량이 커서 Actions 에서 직접 실행할 때만 돈다. 쌓은 PR 은 맨 위 브랜치에서 한 번만 돌리고, PR 본문에 그 실행을 적는다.
+```sh
+cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+apple/scripts/local.sh kit
+apple/scripts/local.sh test
+apple/scripts/local.sh test-phone
+```
 
-저장소 변수 `MAC_RUNNER` 에 직접 연결한 Mac 의 라벨을 넣으면 Mac 의 일을 그 Mac 이 한다. 변수가 없으면 GitHub 의 Mac 이 한다.
+A tag such as `app-v1.1.0` builds, signs and hands out both apps ([docs/release-app.md](docs/release-app.md), Korean). Tags without `app-` belong to the `memo` command.
+
+## License
+
+No license has been chosen yet, so the code is here to read but not to reuse.
+
+Bundled work of others keeps its own license: [Pretendard](apple/Memo/Resources/Fonts/OFL-Pretendard.txt) and [JetBrains Mono](apple/Memo/Resources/Fonts/OFL-JetBrainsMono.txt) (OFL), [Lucide](apple/Memo/Resources/lucide-license.txt) (ISC), [KaTeX](apple/Memo/Resources/Art/katex-license.txt) and [Mermaid](apple/Memo/Resources/Art/mermaid-license.txt) (MIT).
