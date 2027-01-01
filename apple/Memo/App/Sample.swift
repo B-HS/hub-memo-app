@@ -6,7 +6,8 @@ import SwiftUI
 /// Memos that belong to nobody, for pictures and tests of the app. They are only in builds for development, behind the argument `-sample YES`.
 enum Sample {
     #if DEBUG
-        static let isAsked = UserDefaults.standard.bool(forKey: "sample")
+        /// The tests run inside the app as well, and must not come near the memos of the user of that Mac.
+        static let isAsked = UserDefaults.standard.bool(forKey: "sample") || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
         /// `-open <address>` names the first screen.
         static let route = isAsked ? UserDefaults.standard.string(forKey: "open").flatMap(MemoRoute.init(address:)) : nil
