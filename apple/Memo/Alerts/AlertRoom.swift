@@ -192,6 +192,8 @@ import SwiftUI
                 try await hub.note(note, as: deviceId)
             }
             noted = note
+            // Whoever looks at the devices sees this one only now.
+            if devices != nil { await readDevices() }
         } catch { Log.error("이 기기의 알림 상태를 알리지 못했다", error) }
     }
 
@@ -247,7 +249,6 @@ import SwiftUI
 struct AlertUpkeep: ViewModifier {
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.words) private var words
 
     func body(content: Content) -> some View {
@@ -256,6 +257,6 @@ struct AlertUpkeep: ViewModifier {
             .onChange(of: store.scheduleNews) { Task { await session.alerts.arm() } }
             .onChange(of: store.settings.hidesTitles) { Task { await session.alerts.arm() } }
             .onChange(of: session.inbox.unreadCount) { Task { await session.alerts.clean() } }
-            .onChange(of: scenePhase) { if scenePhase == .active { Task { await session.alerts.begin(words) } } }
+            .onReturn { Task { await session.alerts.begin(words) } }
     }
 }

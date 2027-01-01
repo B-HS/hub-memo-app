@@ -8,11 +8,11 @@ struct HandoffBox: ViewModifier {
     @State private var isTaking = false
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
-    @Environment(\.scenePhase) private var scenePhase
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: scenePhase, initial: true) { if scenePhase == .active { Task { await takeAll() } } }
+            .onAppear { Task { await takeAll() } }
+            .onReturn { Task { await takeAll() } }
             .onChange(of: store.isComplete) { Task { await takeAll() } }
     }
 

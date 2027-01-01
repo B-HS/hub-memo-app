@@ -12,6 +12,8 @@ final class Whereabouts: NSObject {
 
     private let manager = CLLocationManager()
     private var waiting: [CheckedContinuation<MapPosition?, Never>] = []
+    /// Hears of every change, also of one that the user makes in the settings of the system.
+    var onPermission: () -> Void = {}
 
     override init() {
         super.init()
@@ -45,6 +47,7 @@ final class Whereabouts: NSObject {
 
 extension Whereabouts: @preconcurrency CLLocationManagerDelegate {
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        onPermission()
         guard !waiting.isEmpty, manager.authorizationStatus != .notDetermined else { return }
         if isRefused { answer(nil) } else { manager.requestLocation() }
     }
@@ -80,10 +83,15 @@ extension Whereabouts: @preconcurrency CLLocationManagerDelegate {
     init(store: MemoStore, hub: HubClient, defaults: UserDefaults, isAllowed: @escaping () -> Bool) {
         (self.store, self.hub, self.defaults, self.isAllowed) = (store, hub, defaults, isAllowed)
         isOn = !defaults.bool(forKey: DeviceKey.hidesOrigin)
+        isRefused = whereabouts.isRefused
+        whereabouts.onPermission = { [weak self] in
+            guard let self else { return }
+            isRefused = whereabouts.isRefused
+        }
     }
 
     func canHave(_ page: MemoPage) -> Bool { isAllowed() && page.kind == .page && page.isOwn && !page.isLocked && !page.isTemplate && page.trashedAt == nil }
-    var isRefused: Bool { whereabouts.isRefused }
+    private(set) var isRefused: Bool
 
     /// Notes the place of a memo that was just begun.
     func note(_ pageId: String) {
