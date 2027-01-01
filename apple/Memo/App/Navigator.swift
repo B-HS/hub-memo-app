@@ -71,6 +71,12 @@ enum DialogRequest {
     case connect(MemoPage)
     case storedFile(Connection)
     case blogDraft(MemoPage)
+    case lock(MemoPage)
+    case removeLock(MemoPage)
+    /// Asks for the password before locked memos go to the trash.
+    case removeLocked([MemoPage])
+    case changeLockPassword
+    case resetLock
     case connectAI(AIProvider.Name)
     case localAI
     case disconnectAI(AIProvider)
@@ -89,6 +95,8 @@ struct SmartFolderDraft {
 /// Where one window is, and where it was before.
 @Observable final class Navigator {
     private(set) var route = MemoRoute.home
+    /// The window stays over those of other apps.
+    var isFloating = false
     private(set) var past: [MemoRoute] = []
     private(set) var future: [MemoRoute] = []
     /// What stands over the window. `dialogNumber` tells one request from the next.

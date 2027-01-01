@@ -2,6 +2,30 @@ import Foundation
 import MemoCore
 import Observation
 
+/// A locked memo that this device has opened, because the hub cannot read it.
+public struct OpenedMemo: Sendable {
+    struct File: Sendable {
+        var name: String
+        var content: URL
+    }
+
+    var markdown: String
+    var files: [String: File]
+}
+
+extension MemoStore {
+    /// `nil` while nobody has opened the memo.
+    public func openForExport(_ pageId: String, name: @escaping (MemoPage) -> String) async throws -> OpenedMemo? {
+        guard let text = try await readLocked(pageId) else { return nil }
+        let body = try Body.open(updates: [text.update])
+        let lines = body.lines()
+        let blocks = JSON(stored: body.blocks(from: lines.first?.key ?? "", to: lines.last?.key ?? "", depth: 0)).array ?? []
+        var files: [String: OpenedMemo.File] = [:]
+        for (id, info) in text.files { files[id] = OpenedMemo.File(name: info.name, content: try await self.files.readContent(id)) }
+        return OpenedMemo(markdown: MarkdownWriter { [pages] id in pages[id].map(name) }.write(blocks), files: files)
+    }
+}
+
 /// Reads the memos from the hub and puts them with their files into an archive, in which the links lead from one to the other.
 actor ExportRunner {
     private static let pagesAtOnce = 50
@@ -17,6 +41,7 @@ actor ExportRunner {
 
     private let plan: ExportPlan
     private let items: [String: ExportPlan.Item]
+    private let opened: [String: OpenedMemo]
     private let format: ExportFormat
     private let language: String
     private let api: any TransferAPI
@@ -32,10 +57,10 @@ actor ExportRunner {
 
     /// Links to memos that are not in the archive lead to the app.
     init(
-        _ plan: ExportPlan, as format: ExportFormat, language: String, to target: URL, api: any TransferAPI, patience: Patience = Patience(),
+        _ plan: ExportPlan, opened: [String: OpenedMemo] = [:], as format: ExportFormat, language: String, to target: URL, api: any TransferAPI, patience: Patience = Patience(),
         onNews tell: @escaping @Sendable (Int) -> Void
     ) throws {
-        (self.plan, self.format, self.language, self.api, self.patience, self.tell) = (plan, format, language, api, patience, tell)
+        (self.plan, self.opened, self.format, self.language, self.api, self.patience, self.tell) = (plan, opened, format, language, api, patience, tell)
         items = Dictionary(plan.items.map { ($0.id, $0) }) { first, _ in first }
         paths = PathGiver((plan.items.map(\.path) + plan.tables.map(\.path)).flatMap { ["\($0)\(format.ending)", "\($0).csv"] })
         archive = try ArchiveWriter.create(path: target.path)
@@ -52,7 +77,12 @@ actor ExportRunner {
             }
             count()
         }
-        var waiting = plan.items.map(\.id)
+        for (id, memo) in opened {
+            for (fileId, file) in memo.files { try keep(fileId, file.name, from: file.content, at: Date()) }
+            try await add(id, memo.markdown, [])
+            count()
+        }
+        var waiting = plan.items.map(\.id).filter { opened[$0] == nil }
         while !waiting.isEmpty {
             let ids = Array(waiting.prefix(Self.pagesAtOnce))
             let answer = try await patience.send { [api] in try await api.exportPages(ids) }
@@ -89,20 +119,24 @@ actor ExportRunner {
             name = file.info.name
             guard let address = file.url else { throw HubError(code: "NOT_FOUND", status: 404) }
             let content = try await patience.send { [api] in try await api.loadContent(address) }
-            let ending = ArchivePath.ending(name)
-            let hasEnding = (1...16).contains(ending.count) && name.count > ending.count + 1
-            let path = paths.give(
-                in: Self.filesFolder, hasEnding ? String(name.dropLast(ending.count + 1)) : name, ending: hasEnding ? String(name.suffix(ending.count + 1)) : "")
-            let time = Moment.read(file.createdAt) ?? Date()
-            try archive.addFile(name: path, time: ArchiveTime(time), path: content.path)
-            try? FileManager.default.removeItem(at: content)
-            filePaths[id] = .some(path)
-            return path
+            defer { try? FileManager.default.removeItem(at: content) }
+            return try keep(id, name, from: content, at: Moment.read(file.createdAt) ?? Date())
         } catch let error as HubError where !error.isSignedOut && !error.isNetwork {
             left.append(ExportLeft(name: name, reason: .missingFile))
             filePaths[id] = .some(nil)
             return nil
         }
+    }
+
+    /// Returns where the file is in the archive.
+    @discardableResult private func keep(_ id: String, _ name: String, from content: URL, at time: Date) throws -> String {
+        let ending = ArchivePath.ending(name)
+        let hasEnding = (1...16).contains(ending.count) && name.count > ending.count + 1
+        let path = paths.give(
+            in: Self.filesFolder, hasEnding ? String(name.dropLast(ending.count + 1)) : name, ending: hasEnding ? String(name.suffix(ending.count + 1)) : "")
+        try archive.addFile(name: path, time: ArchiveTime(time), path: content.path)
+        filePaths[id] = .some(path)
+        return path
     }
 
     /// The way from one place in the archive to another, as an address.
@@ -180,9 +214,9 @@ actor ExportRunner {
         }
     }
 
-    /// `prepare` sends what this device has written. `take` gets the archive, which is gone afterwards.
+    /// `prepare` sends what this device has written and gives the locked memos that go along. `take` gets the archive, which is gone afterwards.
     public func start(
-        _ plan: ExportPlan, as format: ExportFormat, language: String, prepare: @escaping () async throws -> Void, take: @escaping (URL) throws -> Void
+        _ plan: ExportPlan, as format: ExportFormat, language: String, prepare: @escaping () async throws -> [String: OpenedMemo], take: @escaping (URL) throws -> Void
     ) {
         guard !isBusy else { return }
         status = .preparing
@@ -190,9 +224,9 @@ actor ExportRunner {
         task = Task { [api, weak self] in
             defer { try? FileManager.default.removeItem(at: target) }
             do {
-                try await prepare()
+                let opened = try await prepare()
                 self?.show(.running(doneCount: 0))
-                let runner = try ExportRunner(plan, as: format, language: language, to: target, api: api) { count in
+                let runner = try ExportRunner(plan, opened: opened, as: format, language: language, to: target, api: api) { count in
                     Task { @MainActor in if self?.isBusy == true { self?.show(.running(doneCount: count)) } }
                 }
                 let result = try await runner.run()

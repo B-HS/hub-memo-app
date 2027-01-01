@@ -42,6 +42,10 @@ public struct MemoStoreDelays: Sendable {
     public private(set) var settings = MemoSettings()
     public private(set) var waitingCount = 0
     public private(set) var connection = Connection.online
+    /// Counts how often the hub has told that something rings at another time than before.
+    public private(set) var scheduleNews = 0
+    /// Up to which change of the hub this device has read.
+    public private(set) var changeSeq = 0
     /// The hub takes longer than usual.
     public private(set) var isSlow = false
 
@@ -58,6 +62,8 @@ public struct MemoStoreDelays: Sendable {
     public let userId: String
     public let database: MemoDatabase
     public let files: FileStore
+    /// The keys of the locked memos.
+    public let vault: Vault
     private let api: any MemoAPI & HistoryAPI
     private let delays: MemoStoreDelays
     private let bodies: BodyStore
@@ -97,13 +103,14 @@ public struct MemoStoreDelays: Sendable {
         }
     #endif
 
-    init(userId: String, api: any MemoAPI & FileAPI & HistoryAPI, folder: URL, delays: MemoStoreDelays = MemoStoreDelays()) {
+    init(userId: String, api: any MemoAPI & FileAPI & HistoryAPI & VaultAPI, folder: URL, delays: MemoStoreDelays = MemoStoreDelays()) {
         self.userId = userId
         self.api = api
         self.delays = delays
         database = MemoDatabase(folder: folder)
-        bodies = BodyStore(api: api, database: database, delays: delays.body)
         files = FileStore(api: api, database: database, delays: delays.files)
+        vault = Vault(api: api, database: database)
+        bodies = BodyStore(api: api, database: database, vault: vault, files: files, delays: delays.body)
         let clientId = UUID().uuidString.lowercased()
         let live = LiveListener(delays: delays.live) { api.listen(to: $0, clientId: clientId) }
         self.live = live
@@ -117,6 +124,7 @@ public struct MemoStoreDelays: Sendable {
         bodies.onOpenChange = { [weak self] in self?.live.setPages($0) }
         bodies.onSent = { [weak self] in self?.learnSent($0, pageId: $1) }
         bodies.onRefused = { [weak self] in self?.onRefused($0) }
+        vault.onOpen = { [weak self] in self?.bodies.handleVaultOpen() }
         live.onEvent = { [weak self] in self?.hear($0) }
         live.onConnect = { [weak self] in self?.presence.handleConnect($0) }
         live.onLost = { [weak self] in
@@ -231,6 +239,8 @@ public struct MemoStoreDelays: Sendable {
         if isComplete != (commit.cursor != nil) { isComplete = commit.cursor != nil }
         if let settings = commit.settings { self.settings = settings }
         show()
+        let isVaultNeeded = vault.keys == nil ? commit.pages.contains(where: \.isLocked) : commit.settings != nil
+        if isVaultNeeded { Task { try? await vault.load() } }
     }
 
     // MARK: - Exchanging
@@ -265,6 +275,8 @@ public struct MemoStoreDelays: Sendable {
             let answer = try await api.readChanges(after: cursor)
             hasMore = answer.hasMore
             cursor = answer.nextCursor
+            changeSeq = Self.readSeq(answer.nextCursor) ?? knownSeq
+            if answer.hasSchedules { scheduleNews += 1 }
             let fromOthers = confirmed.take(answer.received, leaving: answer.leftSpaceIds)
             let pages = answer.parts.pages + fromOthers.pages
             knownIds.formUnion(pages.map(\.id))
@@ -310,6 +322,7 @@ public struct MemoStoreDelays: Sendable {
 
         learnSeqs()
         knownSeq = max(knownSeq, heardSeq)
+        try await bodies.adoptSealed(confirmed.values.filter(\.isLocked).map(\.id))
         try await bodies.catchUp()
         let codes = outcomes.compactMap(\.code)
         if !codes.isEmpty { onRefused(codes) }
@@ -372,6 +385,13 @@ public struct MemoStoreDelays: Sendable {
     public func sendEverything() async throws {
         await sync()
         if connection != .online { throw URLError(.notConnectedToInternet) }
+    }
+
+    /// The hub puts the number of the last change before everything else in its cursor.
+    private static func readSeq(_ cursor: String) -> Int? {
+        let text = cursor.replacing("-", with: "+").replacing("_", with: "/")
+        let data = Data(base64Encoded: text + String(repeating: "=", count: (4 - text.count % 4) % 4))
+        return data.flatMap { Int(String(decoding: $0.prefix { $0 != UInt8(ascii: ";") }, as: UTF8.self)) }
     }
 
     /// The number of the last change of the hub that this device has.
@@ -459,6 +479,40 @@ public struct MemoStoreDelays: Sendable {
     public func retryBody(_ pageId: String) async { await bodies.retry(pageId) }
     public func discardBody(_ pageId: String) async throws { try await bodies.discard(pageId) }
 
+    /// Takes files for the text of a memo. Those of a locked memo leave this device encrypted.
+    public func addFiles(_ added: [NewFile], to pageId: String? = nil, of ownerPageId: String? = nil) async throws -> [(id: String, info: FileInfo)] {
+        guard let pageId else { return try await files.add(added, pageId: ownerPageId) }
+        let lock = bodies.bodies[pageId]?.lock.map { FileSecret.Lock(pageId: pageId, key: $0.key) }
+        if lock == nil, pages[pageId]?.isLocked == true { throw VaultCrypto.Failure.unreadable }
+        let result = try await files.add(added, pageId: ownerPageId, lock: lock)
+        bodies.addFiles(result, to: pageId)
+        return result
+    }
+
+    // MARK: - Locked memos
+
+    /// Why a memo was not locked: something of it is not at the hub yet, or a file is larger than this device can encrypt.
+    public static let lockUnsentCode = BodyStore.unsentCode
+    public static let lockTooLargeCode = BodyStore.tooLargeCode
+
+    /// Encrypts a memo, so that the hub cannot read it. The vault is open then. `onProgress` tells how many of its files are done, in percent.
+    public func lock(_ pageId: String, onProgress: (Int) -> Void = { _ in }) async throws { try await bodies.lock(pageId, onProgress) }
+    public func unlock(_ pageId: String, onProgress: (Int) -> Void = { _ in }) async throws { try await bodies.unlock(pageId, onProgress) }
+
+    /// Locks all memos that are open. What was written is encrypted first.
+    public func closeVault() async {
+        guard !vault.openIds.isEmpty else { return }
+        await bodies.storeAllSealed()
+        vault.close()
+        bodies.handleVaultClose()
+        files.dropSecrets()
+    }
+
+    /// The whole text of a locked memo, or `nil` while nobody has opened it.
+    public func readLocked(_ pageId: String) async throws -> (update: Data, files: [String: FileInfo])? {
+        try await bodies.readOpened(pageId).map { ($0.update, $0.files) }
+    }
+
     // MARK: - Beginning and ending
 
     /// Begins to read and to listen.
@@ -488,6 +542,7 @@ public struct MemoStoreDelays: Sendable {
         live.pause()
         presence.pause()
         await storing?.value
+        await bodies.storeAllSealed()
         await bodies.leaveVersions()
         await sync(.bodies)
         await files.settle()

@@ -8,11 +8,14 @@ import SwiftUI
         case signedIn(MemoSession)
     }
 
-    static let group = "group.net.gumyo.memo"
+    /// For what the system starts by itself, such as a button of a notification.
+    private(set) static weak var current: AppModel?
 
     private(set) var phase = Phase.launching
     /// Why the user was signed out, or could not sign in.
     var notice: String?
+    /// What a window is to open that was asked for outside of it. The first one takes it.
+    var askedDialog: DialogRequest?
 
     var language: Language { didSet { defaults.set(language.rawValue, forKey: DeviceKey.language) } }
     var theme: Theme { didSet { defaults.set(theme.rawValue, forKey: DeviceKey.theme) } }
@@ -20,11 +23,12 @@ import SwiftUI
     let hub: HubClient
     private let defaults: UserDefaults
 
-    init(hub: HubClient = HubClient(session: HubClient.makeSession()), defaults: UserDefaults = .standard) {
+    init(hub: HubClient = HubClient(session: HubClient.makeSession(cookies: AppGroup.cookies)), defaults: UserDefaults = .standard) {
         self.hub = hub
         self.defaults = defaults
         language = defaults.string(forKey: DeviceKey.language).flatMap(Language.init) ?? .preferred
         theme = defaults.string(forKey: DeviceKey.theme).flatMap(Theme.init) ?? .system
+        Self.current = self
     }
 
     /// Begins with memos that are open already.
@@ -34,12 +38,26 @@ import SwiftUI
         language = defaults.string(forKey: DeviceKey.language).flatMap(Language.init) ?? .preferred
         theme = defaults.string(forKey: DeviceKey.theme).flatMap(Theme.init) ?? .system
         phase = .signedIn(session)
+        Self.current = self
+    }
+
+    /// Does what the user has pressed in a notification or an alarm. The app may have been started only for that.
+    func perform(_ act: AlertRoom.Act, on scheduleId: String) async {
+        await launch()
+        if case .signedIn(let session) = phase { await session.alerts.perform(act, on: scheduleId) }
+    }
+
+    /// The hub has woken the app, because something rings at another time than before.
+    func hearSilentNews() async {
+        await launch()
+        guard case .signedIn(let session) = phase else { return }
+        await session.store.sync()
+        await session.alerts.arm()
     }
 
     /// Where the memos of a user lie, for the app and its widgets.
     static func folder(of userId: String) -> URL {
-        let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) ?? .applicationSupportDirectory
-        return base.appending(path: "Memos/\(HubClient.escape(userId))")
+        AppGroup.folder.appending(path: "Memos/\(HubClient.escape(userId))")
     }
 
     /// Opens the memos of the last user at once, and asks the hub whether the session still holds.
@@ -77,18 +95,24 @@ import SwiftUI
     private func leave() async {
         if case .signedIn(let session) = phase { session.store.stop() }
         defaults.removeObject(forKey: DeviceKey.account)
+        WidgetFeed.clear()
+        SpotlightIndex.clear(defaults)
         phase = .signedOut
     }
 
     /// Signs out and deletes the memos of the user from this device.
     func signOut() async throws {
         guard case .signedIn(let session) = phase else { return }
+        await session.alerts.forget()
         try await hub.signOut()
+        session.keyGuard.forget()
         hub.forgetSession()
         session.imports.discard()
+        session.recorder.discard()
+        session.recorder.unsent.removeAll()
         try? await session.store.forget()
         LocalModelBox.write(nil)
-        for key in [DeviceKey.openFolders, DeviceKey.recentPages, DeviceKey.keptPages, DeviceKey.foldedRows, DeviceKey.lastAddress] { defaults.removeObject(forKey: key) }
+        for key in [DeviceKey.openFolders, DeviceKey.recentPages, DeviceKey.keptPages, DeviceKey.foldedRows, DeviceKey.lastAddress, DeviceKey.readFiles] { defaults.removeObject(forKey: key) }
         await leave()
     }
 }
@@ -107,6 +131,9 @@ import SwiftUI
     private(set) var keptPages: Set<String>
     /// Counts the changes of files, for the lists that the hub gives of them.
     var fileNews = 0
+    /// Opens the locked memos with a finger or a face.
+    let keyGuard: KeyGuard
+    let alerts: AlertRoom
     let looks: DeviceLooks
     let smartLists: SmartLists
     let seen: SeenSources
@@ -118,6 +145,9 @@ import SwiftUI
     let calendar: CalendarRoom
     let connections: ConnectionRoom
     let imports: ImportRoom
+    let recorder: Recorder
+    let letters: TextReader
+    @ObservationIgnored private(set) var origins: OriginRoom!
     /// What people say about the pages that were open.
     @ObservationIgnored private var talks: [String: PageThreads] = [:]
     /// Rows whose parts do not show.
@@ -129,23 +159,28 @@ import SwiftUI
         self.hub = hub
         self.defaults = defaults
         self.store = store
+        keyGuard = KeyGuard(userId: account.id, defaults: defaults)
         looks = DeviceLooks(defaults)
         smartLists = SmartLists(hub: hub)
         seen = SeenSources(store: store, hub: hub)
         sharing = SharingRoom(hub: hub)
         inbox = Inbox(hub: hub)
+        alerts = AlertRoom(hub: hub, store: store, inbox: inbox, defaults: defaults)
         asks = AskRoom(hub: hub)
         automations = AutomationRoom(hub: hub)
         webhooks = WebhookRoom(hub: hub)
         calendar = CalendarRoom(hub: hub, store: store)
         connections = ConnectionRoom(hub: hub, store: store)
         imports = ImportRoom(hub: hub, knowledge: .system, store: store)
+        recorder = Recorder(hub: hub, store: store, defaults: defaults)
+        letters = TextReader(hub: hub, store: store, defaults: defaults)
         asks.localModel = LocalModelBox.read()
         asks.chosenId = defaults.string(forKey: DeviceKey.askModel)
         foldedRows = defaults.stringArray(forKey: DeviceKey.foldedRows) ?? []
         openFolders = Set(defaults.stringArray(forKey: DeviceKey.openFolders) ?? [])
         recentPages = defaults.stringArray(forKey: DeviceKey.recentPages) ?? []
         keptPages = Set(defaults.stringArray(forKey: DeviceKey.keptPages) ?? [])
+        origins = OriginRoom(store: store, hub: hub, defaults: defaults) { [weak self] in self?.account.isAdmin ?? false }
         store.readChosenIds = { [weak self] in self?.keptPages ?? [] }
         store.onLiveEvent = { [weak self] in self?.hear($0) }
     }

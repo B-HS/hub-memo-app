@@ -10,3 +10,5 @@ secrets/
 xcuserdata/
 /apple/MemoKit/Sources/MemoCore/memo_core.swift
 /apple/MemoKit/Linux/MemoCoreFFI/
+/apple/Local.xcconfig
+/build/

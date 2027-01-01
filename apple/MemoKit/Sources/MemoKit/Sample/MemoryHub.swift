@@ -3,7 +3,7 @@
     import MemoCore
 
     /// A hub that keeps pages and texts in memory, for tests and for pictures of the app.
-    public actor MemoryHub: MemoAPI, FileAPI, HistoryAPI {
+    public actor MemoryHub: MemoAPI, FileAPI, HistoryAPI, VaultAPI {
         private var files: [String: (info: FileInfo, content: URL)] = [:]
         public private(set) var pages: PageMap = [:]
         var bodies: [String: (body: Body, revision: Int)] = [:]
@@ -176,6 +176,84 @@
         func content(of id: String) throws -> Data? { try files[id].map { try Data(contentsOf: $0.content) } }
 
         func leaveVersion(of pageId: String) async throws { versions.append(pageId) }
+
+        // MARK: - Locked memos
+
+        private var vault: [VaultKey] = []
+        /// The locked texts with their revision and the ids of their files.
+        private(set) var sealed: [String: (text: SealedWrite, revision: Int)] = [:]
+
+        func readVault() async throws -> [VaultKey] {
+            try check()
+            return vault
+        }
+
+        private func add(_ new: NewVault) -> [VaultKey] {
+            for index in vault.indices { vault[index].isCurrent = false }
+            vault.insert(
+                VaultKey(
+                    id: new.id, derivation: new.derivation, wrappedKey: new.wrappedKey, recoveryKey: new.recoveryKey, hint: new.hint, revision: 1, isCurrent: true,
+                    pageCount: 0), at: 0)
+            return vault
+        }
+
+        func createVault(_ new: NewVault) async throws -> [VaultKey] {
+            try check()
+            guard vault.isEmpty else { throw HubError(code: "MEMO_VAULT_EXISTS", status: 409) }
+            return add(new)
+        }
+
+        func resetVault(_ new: NewVault) async throws -> [VaultKey] {
+            try check()
+            return add(new)
+        }
+
+        func changeVaultPassword(_ password: NewVaultPassword) async throws -> [VaultKey] {
+            try check()
+            guard let index = vault.firstIndex(where: \.isCurrent), vault[index].revision == password.revision else {
+                throw HubError(code: "MEMO_CONFLICT", status: 409)
+            }
+            (vault[index].derivation, vault[index].wrappedKey, vault[index].hint) = (password.derivation, password.wrappedKey, password.hint)
+            vault[index].revision += 1
+            return vault
+        }
+
+        func readSealed(_ pageId: String) async throws -> SealedAnswer {
+            try check()
+            guard let (text, revision) = sealed[pageId], let encryption = pages[pageId]?.encryption else { throw HubError(code: "MEMO_PAGE_NOT_LOCKED", status: 409) }
+            return SealedAnswer(revision: revision, encryption: encryption, content: text.content)
+        }
+
+        private func keep(_ pageId: String, _ text: SealedWrite?, _ encryption: PageEncryption?, _ revision: Int) throws -> BodyReceipt {
+            guard var page = pages[pageId] else { throw HubError(code: "NOT_FOUND", status: 404) }
+            sealed[pageId] = text.map { ($0, revision) }
+            (page.encryption, page.documentRevision) = (encryption, revision)
+            if encryption != nil { page.snippet = "" }
+            put(page)
+            return BodyReceipt(revision: revision, seq: seq)
+        }
+
+        func writeSealed(_ pageId: String, after revision: Int, _ text: SealedWrite, _ encryption: PageEncryption?) async throws -> BodyReceipt {
+            try check()
+            guard let known = sealed[pageId] else { throw HubError(code: "MEMO_PAGE_NOT_LOCKED", status: 409) }
+            guard known.revision == revision else { throw HubError(code: "MEMO_STALE_DOCUMENT", status: 409) }
+            return try keep(pageId, text, encryption ?? pages[pageId]?.encryption, revision + 1)
+        }
+
+        func lock(_ pageId: String, at revision: Int, _ text: SealedWrite, _ encryption: PageEncryption) async throws -> BodyReceipt {
+            try check()
+            guard sealed[pageId] == nil else { throw HubError(code: "MEMO_PAGE_LOCKED", status: 409) }
+            guard bodies[pageId]?.revision == revision else { throw HubError(code: "MEMO_STALE_DOCUMENT", status: 409) }
+            bodies[pageId] = nil
+            return try keep(pageId, text, encryption, revision + 1)
+        }
+
+        func unlock(_ pageId: String, at revision: Int, _ update: Data) async throws -> BodyReceipt {
+            try check()
+            guard sealed[pageId]?.revision == revision else { throw HubError(code: "MEMO_STALE_DOCUMENT", status: 409) }
+            bodies[pageId] = (try Body.open(updates: [update]), revision + 1)
+            return try keep(pageId, nil, nil, revision + 1)
+        }
 
         // MARK: - Versions
 

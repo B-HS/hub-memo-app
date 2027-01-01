@@ -155,6 +155,9 @@ extension HubClient: FileAPI {
         return heard.transcript ?? []
     }
 
+    /// What a device has read in a picture or a document. The hub looks through it in a search.
+    public func writeText(_ id: String, _ text: String) async throws { try await perform(.patch, Self.filePath(id), body: ["text": .string(text)]) }
+
     public func writeTranscript(_ id: String, _ parts: [SpokenPart]) async throws {
         try await perform(.patch, Self.filePath(id), body: ["transcript": try JSON(encoding: parts)])
     }

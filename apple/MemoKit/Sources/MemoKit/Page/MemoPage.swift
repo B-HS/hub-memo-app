@@ -236,6 +236,8 @@ public struct MemoPage: Codable, Hashable, Sendable, Identifiable {
     public var title: String
     public var iconSource: JSON = .null
     public var coverSource: JSON = .null
+    /// Where it was written, which only its owner sees.
+    public var originSource: JSON = .null
     public var style: PageStyle?
     /// What a smart folder shows.
     public var filter: MemoFilter?
@@ -294,10 +296,13 @@ public struct MemoPage: Codable, Hashable, Sendable, Identifiable {
         set { coverSource = newValue?.json ?? .null }
     }
 
+    public var origin: PageOrigin? { PageOrigin(originSource) }
+
     enum CodingKeys: String, CodingKey {
         case id, kind, systemName, parentId, sourceId, itemNumber, isTemplate, values, position, title
         case iconSource = "icon"
         case coverSource = "cover"
+        case originSource = "origin"
         case style, filter, favoritePosition, isPinned, isReadOnly, archivedAt, trashedAt, expiresAt, trashRootId, isPublished, isShared
         case share, encryption, documentRevision, snippet, digest, tags, createdBy, updatedBy, ownerId, verification, visitedAt, notify, seq
         case createdAt, updatedAt
@@ -317,6 +322,7 @@ public struct MemoPage: Codable, Hashable, Sendable, Identifiable {
         title = try container.decode(String.self, forKey: .title)
         iconSource = container.read(.iconSource, or: .null)
         coverSource = container.read(.coverSource, or: .null)
+        originSource = container.read(.originSource, or: .null)
         style = container.read(.style)
         filter = container.read(.filter)
         favoritePosition = container.read(.favoritePosition)

@@ -93,6 +93,7 @@ struct ReminderField: View {
     /// Days without a time ring at nine in the morning.
     let hasTime: Bool
     let onChange: (MemoReminder?) -> Void
+    @Environment(MemoSession.self) private var session
     @Environment(\.words) private var words
 
     var body: some View {
@@ -104,9 +105,21 @@ struct ReminderField: View {
                 var reminder = reminder ?? MemoReminder(before: next)
                 reminder.before = next
                 onChange(reminder)
+                Task { await session.alerts.offer() }
             }
         }
         if let reminder {
+            FormField(words("app.alerts.kind"), hint: words("app.alerts.kindHint")) {
+                Segments(
+                    label: words("app.alerts.kind"), options: ["notification", "alarm"].map { ($0, .text(words("app.alerts.kindOf.\($0)"))) }, value: reminder.alert,
+                    fillsWidth: true
+                ) { alert in
+                    var next = reminder
+                    next.alert = alert
+                    onChange(next)
+                    if alert == "alarm" { Task { await AlarmClock.ask() } }
+                }
+            }
             RepeatField(rule: reminder.repeat) { rule in
                 var next = reminder
                 next.repeat = rule

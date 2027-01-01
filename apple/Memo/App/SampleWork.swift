@@ -43,6 +43,7 @@
         /// What a dialog of the pictures is about.
         static func dialog(_ name: String, _ pages: [MemoPage]) -> DialogRequest? {
             switch name {
+            case "lock": return pages.first { $0.id == "trip" }.map(DialogRequest.lock)
             case "event": return events.first.flatMap(CalendarEvent.init(hub:)).map { .event($0) }
             case "connect": return pages.first { $0.id == pageId }.map { .connect($0) }
             case "blog": return pages.first { $0.id == pageId }.map { .blogDraft($0) }

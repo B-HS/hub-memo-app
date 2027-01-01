@@ -27,10 +27,14 @@ struct MemoCommands {
 
     /// Without a folder the memo goes to the default one. Returns the id of the new memo.
     func createMemo(in folderId: String? = nil, title: String = "") -> String {
-        if let parentId = folderId ?? pages.notesFolder?.id { return create(.page, in: parentId, title) }
-        let page = NewPage(title: title)
-        store.change(.createPage(page))
-        return page.id
+        let id: String
+        if let parentId = folderId ?? pages.notesFolder?.id { id = create(.page, in: parentId, title) } else {
+            let page = NewPage(title: title)
+            store.change(.createPage(page))
+            id = page.id
+        }
+        session.origins.note(id)
+        return id
     }
 
     func createFolder(in parentId: String?, _ name: String) -> String { create(.folder, in: parentId, name) }
@@ -49,6 +53,11 @@ struct MemoCommands {
     func update(_ page: MemoPage, _ changes: [String: JSON]) { store.change(.updatePage(id: page.id, changes: changes)) }
     func rename(_ page: MemoPage, _ title: String) { update(page, ["title": .string(title)]) }
     func togglePin(_ page: MemoPage) { update(page, ["isPinned": .bool(!page.isPinned)]) }
+    /// Notes where the user is now, as the place where the memo was written.
+    func addOrigin(_ page: MemoPage) {
+        Task { if await !session.origins.noteHere(page.id, at: page.createdAt) { toasts.fail(words(session.origins.isRefused ? "app.origin.refused" : "app.origin.missing")) } }
+    }
+
     func toggleReadOnly(_ page: MemoPage) { update(page, ["isReadOnly": .bool(!page.isReadOnly)]) }
     func setIcon(_ page: MemoPage, _ icon: PageIcon?) { update(page, ["icon": icon?.json ?? .null]) }
 
@@ -192,6 +201,19 @@ struct MemoCommands {
             let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).md")
             try Data(try await readMarkdown(page).utf8).write(to: file)
             try FileSaver.save(file, "\(name(page)).md")
+        } catch {
+            toasts.fail(words("markdownFailed"))
+        }
+    }
+
+    /// Gives the memo to another app.
+    func send(_ page: MemoPage) async {
+        do {
+            let text = try await readMarkdown(page)
+            // A memo is a file for some apps and letters for others, and only the file has its name.
+            let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).md")
+            try Data(text.utf8).write(to: file)
+            FileSaver.send([try FileSaver.named(file, "\(name(page)).md")])
         } catch {
             toasts.fail(words("markdownFailed"))
         }

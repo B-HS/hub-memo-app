@@ -72,12 +72,14 @@ public struct MemoFile: Decodable, Identifiable, Sendable {
     public var status: String?
     /// A small picture as a `data:` address.
     public var thumbnail: String?
+    /// Whether a device has read or heard something in it.
+    public var hasText: Bool
     public var pageIds: [String]
     public var createdAt: String
     /// Leads to the content for five minutes.
     public var url: String?
 
-    private enum CodingKeys: CodingKey { case id, status, thumbnail, pageIds, createdAt, url }
+    private enum CodingKeys: CodingKey { case id, status, thumbnail, hasText, pageIds, createdAt, url }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -85,6 +87,7 @@ public struct MemoFile: Decodable, Identifiable, Sendable {
         info = try FileInfo(from: decoder)
         status = try container.decodeIfPresent(String.self, forKey: .status)
         thumbnail = try container.decodeIfPresent(String.self, forKey: .thumbnail)
+        hasText = try container.decodeIfPresent(Bool.self, forKey: .hasText) ?? false
         pageIds = try container.decodeIfPresent([String].self, forKey: .pageIds) ?? []
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt) ?? ""
         url = try container.decodeIfPresent(String.self, forKey: .url)

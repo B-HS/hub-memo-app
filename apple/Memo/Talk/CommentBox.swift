@@ -127,7 +127,7 @@ struct CommentBox: View {
     /// Returns all files once the hub has them, or `nil` when it does not take one.
     private func sendFiles() async -> [CommentText.File]? {
         guard !added.isEmpty else { return kept }
-        if let sent = try? await store.files.add(added.map(\.file), pageId: filesPageId) {
+        if let sent = try? await store.addFiles(added.map(\.file), of: filesPageId) {
             var hasAll = true
             for file in sent where await !store.files.waitForArrival(file.id) { hasAll = false }
             if hasAll { return kept + zip(sent, added).map { CommentText.File(id: $0.id, name: $1.file.info.name) } }

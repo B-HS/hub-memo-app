@@ -17,6 +17,22 @@ enum DeviceKey {
     static let pageLooks = "memo-page-looks"
     static let textScale = "memo-text-size"
     static let askModel = "memo-ask-model"
+    static let opensWithBody = "memo-lock-biometry"
+    static let device = "memo-device-id"
+    static let refusesAlerts = "memo-alerts-off"
+    /// The user knows that Apple hears what is said, where the device cannot write it down by itself.
+    static let agreesToListening = "memo-listening"
+    /// What the camera takes for a memo also goes to the photos of the user.
+    static let keepsPhotos = "memo-keeps-photos"
+    static let hidesMenuBar = "memo-menu-bar-off"
+    static let quickNoteKeys = "memo-keys-quick-note"
+    static let searchKeys = "memo-keys-search"
+    /// The files whose letters this device has looked for.
+    static let readFiles = "memo-read-files"
+    /// New memos do not get the place where they are written.
+    static let hidesOrigin = "memo-origin-off"
+    /// Up to when Spotlight knows the memos.
+    static let indexedUntil = "memo-indexed-until"
     static let exchangeRates = "memo-exchange-rates"
 }
 

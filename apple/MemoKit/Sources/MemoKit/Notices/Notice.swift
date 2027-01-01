@@ -44,6 +44,8 @@ public struct Schedule: Decodable, Hashable, Sendable, Identifiable {
     public var `repeat`: JSON?
     /// Missing when it is over.
     public var nextAt: String?
+    /// `alarm` rings until somebody turns it off, also on a silent device.
+    public var alert: String?
 }
 
 public enum NoticeShelf: String, CaseIterable, Sendable { case inbox, unread, archived }
@@ -124,8 +126,8 @@ extension HubClient {
 
     public func readSchedules() async throws -> [Schedule] { try await send(.get, "/api/memo/schedules") }
     /// Ends it, or only this time when it repeats.
-    func complete(_ scheduleId: String) async throws { try await perform(.post, Self.schedulePath(scheduleId, "complete")) }
-    func snooze(_ scheduleId: String, until: Date) async throws {
+    public func complete(_ scheduleId: String) async throws { try await perform(.post, Self.schedulePath(scheduleId, "complete")) }
+    public func snooze(_ scheduleId: String, until: Date) async throws {
         try await perform(.post, Self.schedulePath(scheduleId, "snooze"), body: ["until": .string(Moment.write(until))])
     }
 

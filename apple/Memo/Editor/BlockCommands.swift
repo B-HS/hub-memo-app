@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What has to be chosen or made before it can stand in the text.
 enum InsertKind: String, CaseIterable, Identifiable {
-    case ai, childPage, image, file, drawing, database, button, articleQuote, bookmark
+    case ai, childPage, image, file, drawing, scan, recording, meeting, database, button, articleQuote, bookmark
 
     var id: String { rawValue }
 
@@ -14,6 +14,9 @@ enum InsertKind: String, CaseIterable, Identifiable {
         case .image: .image
         case .file: .paperclip
         case .drawing: .pencil
+        case .scan: .scanLine
+        case .recording: .mic
+        case .meeting: .users
         case .database: .database
         case .button: .circlePlay
         case .articleQuote: .bookmark
@@ -28,6 +31,9 @@ enum InsertKind: String, CaseIterable, Identifiable {
         case .image: ["사진", "그림", "영상", "image", "photo", "picture", "video", "写真", "動画"]
         case .file: ["파일", "첨부", "file", "attachment", "pdf", "ファイル"]
         case .drawing: ["그리기", "손그림", "drawing", "sketch", "手書き"]
+        case .scan: ["스캔", "문서스캔", "카메라", "scan", "camera", "document", "スキャン"]
+        case .recording: ["녹음", "소리", "마이크", "record", "audio", "voice", "録音"]
+        case .meeting: ["회의록", "회의", "미팅", "meeting", "minutes", "議事録", "会議"]
         case .database: ["데이터베이스", "database", "linkedview", "データベース"]
         case .button: ["버튼", "단추", "button", "ボタン"]
         case .articleQuote:

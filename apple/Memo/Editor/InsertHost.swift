@@ -15,8 +15,13 @@ struct InsertHost: View {
     #if os(iOS)
         @State private var isPickingMedia = false
         @State private var media: [PhotosPickerItem] = []
+        @State private var isChoosingSource = false
+        @State private var isTakingPhoto = false
+        @State private var isScanning = false
+        @AppStorage(DeviceKey.keepsPhotos) private var keepsPhotos = false
     #endif
     @FileCommands private var files
+    @RecordTools private var records
     @Commands private var commands
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
@@ -37,9 +42,17 @@ struct InsertHost: View {
                     #if os(macOS)
                         pick([.image, .movie])
                     #else
-                        isPickingMedia = true
+                        if CameraPicker.isThere { isChoosingSource = true } else { isPickingMedia = true }
                     #endif
                 case .file: pick([.item])
+                case .scan:
+                    #if os(iOS)
+                        if DocumentScanner.isThere { return isScanning = true }
+                    #endif
+                    open = .scan
+                case .recording, .meeting:
+                    let target = editor.active
+                    Task { await records.insert(into: target, isMeeting: kind == .meeting) }
                 default: open = kind
                 }
             }
@@ -54,6 +67,26 @@ struct InsertHost: View {
                     let target = editor.active
                     media = []
                     Task { await files.insert(await PickedMedia.load(items), into: target) }
+                }
+                .confirmationDialog(words("blockName.image"), isPresented: $isChoosingSource) {
+                    Button(words("app.camera.library")) { isPickingMedia = true }
+                    Button(words("app.camera.take")) { isTakingPhoto = true }
+                }
+                .fullScreenCover(isPresented: $isTakingPhoto) {
+                    CameraPicker(keepsCopy: keepsPhotos) { url in
+                        isTakingPhoto = false
+                        let target = editor.active
+                        if let url { Task { await files.insert([url], into: target) } }
+                    }
+                    .ignoresSafeArea()
+                }
+                .fullScreenCover(isPresented: $isScanning) {
+                    DocumentScanner { content in
+                        isScanning = false
+                        guard let content else { return }
+                        Task { do { try await keepScan(content) } catch { toasts.fail(words("scanFailed")) } }
+                    }
+                    .ignoresSafeArea()
                 }
             #endif
             .task { await Sample.act(on: editor) }
@@ -77,9 +110,10 @@ struct InsertHost: View {
                         let target = editor.active
                         target.insertBlocks([["type": "drawing", "attrs": .object(try await files.keep(drawing, pictures, for: target))]])
                     }
+                case .scan: ScanDialog { try await keepScan($0) }
                 case .database: EmbedDialog(pageId: page.id) { editor.insertBlocks([$0]) }
                 case .button: AutomationDialog(automation: nil, pageId: page.id, source: nil, sources: store.sources) { editor.active.insertButton($0) }.withPeople(of: page)
-                case .childPage, .image, .file: EmptyView()
+                case .childPage, .image, .file, .recording, .meeting: EmptyView()
                 }
             }
             .dialog(item: $moved) { names in
@@ -92,6 +126,13 @@ struct InsertHost: View {
     private func pick(_ types: [UTType]) {
         (self.types, target) = (types, editor.active)
         isPicking = true
+    }
+
+    private func keepScan(_ content: Data) async throws {
+        let target = editor.active
+        let name = "\(words("scan")) \(Day.today).pdf"
+        let id = try await files.keep(content, name: name, type: .pdf, kind: .scan, for: target)
+        target.insertBlocks([["type": "file", "attrs": ["fileId": .string(id), "name": .string(name), "view": "preview"]]])
     }
 
     private func insert(_ bookmark: JSON) { editor.active.insertBlocks([["type": "bookmark", "attrs": bookmark]]) }

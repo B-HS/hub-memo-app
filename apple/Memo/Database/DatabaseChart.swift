@@ -467,7 +467,7 @@ private struct AxisChart: View {
     }
 }
 
-private struct HorizontalLine: Shape {
+private nonisolated struct HorizontalLine: Shape {
     func path(in rect: CGRect) -> Path {
         Path { path in
             path.move(to: CGPoint(x: rect.minX, y: rect.midY))
@@ -476,7 +476,7 @@ private struct HorizontalLine: Shape {
     }
 }
 
-private struct LinePath: Shape {
+private nonisolated struct LinePath: Shape {
     let points: [CGPoint]
     let isSmooth: Bool
     /// Closes the line down to here.
@@ -590,7 +590,7 @@ private struct BarChart: View {
     }
 }
 
-private struct VerticalLine: Shape {
+private nonisolated struct VerticalLine: Shape {
     func path(in rect: CGRect) -> Path {
         Path { path in
             path.move(to: CGPoint(x: rect.midX, y: rect.minY))

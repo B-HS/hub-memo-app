@@ -71,7 +71,7 @@ private struct Note: View {
 
 /// Brings memos in from other applications. It goes on after the dialog is closed.
 struct ImportDialog: View {
-    private static let types: [UTType] = [.zip, .plainText, .html, .commaSeparatedText, .pdf] + ["md", "markdown", "enex", "docx"].compactMap { UTType(filenameExtension: $0) }
+    private static let types: [UTType] = [.zip, .plainText, .html, .commaSeparatedText, .pdf, .rtf, .rtfd] + ["md", "markdown", "enex", "docx"].compactMap { UTType(filenameExtension: $0) }
     private static let endings: Set = ["zip", "md", "markdown", "txt", "html", "htm", "enex", "csv", "docx", "pdf"]
     private static let sources = ["files", "documents", "notion", "evernote"]
 
@@ -157,10 +157,10 @@ struct ImportDialog: View {
         .buttonStyle(.plain)
         if files.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(Self.sources, id: \.self) { source in
+                ForEach(Self.sources.map { words("transfer.source.\($0)") } + [words("app.richText")], id: \.self) { source in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(verbatim: "•").text(.xs, lineHeight: 19.5).foregroundStyle(.mutedInk)
-                        Note(text: words("transfer.source.\(source)"), tone: .ink)
+                        Note(text: source, tone: .ink)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -209,13 +209,15 @@ struct ImportDialog: View {
         let folder = FileManager.default.temporaryDirectory.appending(path: "chosen-\(UUID().uuidString)")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            files = try urls.filter { Self.endings.contains($0.pathExtension.lowercased()) }.enumerated().map { index, url in
+            files = try urls.enumerated().flatMap { index, url -> [ChosenFile] in
                 let isScoped = url.startAccessingSecurityScopedResource()
                 defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
+                if RichTextFile.endings.contains(url.pathExtension.lowercased()) { return try RichTextFile.open(url, into: folder) }
+                guard Self.endings.contains(url.pathExtension.lowercased()) else { return [] }
                 let copy = folder.appending(path: String(index))
                 try FileManager.default.copyItem(at: url, to: copy)
                 let values = try copy.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-                return ChosenFile(path: url.lastPathComponent, url: copy, modifiedAt: values.contentModificationDate, size: values.fileSize ?? 0)
+                return [ChosenFile(path: url.lastPathComponent, url: copy, modifiedAt: values.contentModificationDate, size: values.fileSize ?? 0)]
             }
         } catch {
             toasts.fail(words("transfer.importReason.unreadable"))
@@ -249,6 +251,7 @@ struct ExportDialog: View {
     @State private var format = ExportFormat.markdown
     @State private var plan: ExportPlan?
     @State private var work: ExportWork?
+    @State private var includesLocked = false
     @Environment(MemoSession.self) private var session
     @Environment(\.dismissFloating) private var dismiss
     @Environment(\.words) private var words
@@ -278,6 +281,9 @@ struct ExportDialog: View {
         .onDisappear { if work?.isBusy == true { work?.stop() } }
     }
 
+    /// The locked memos that are open now.
+    private var openableIds: [String] { (plan?.lockedIds ?? []).filter { session.store.vault.isOpen(session.store.pages[$0]?.encryption) } }
+
     private var isDone: Bool { if case .done = status { true } else { false } }
 
     @ViewBuilder private var content: some View {
@@ -302,7 +308,11 @@ struct ExportDialog: View {
                 }
                 Text(verbatim: words("transfer.formatHint.\(format.rawValue)")).text(.xxs, lineHeight: 16).foregroundStyle(.mutedInk)
             }
-            if let plan, !plan.lockedIds.isEmpty { Note(text: words("transfer.lockedLeft", ["count": .count(plan.lockedIds.count)])) }
+            if let plan, !plan.lockedIds.isEmpty {
+                if openableIds.isEmpty { Note(text: words("transfer.lockedLeft", ["count": .count(plan.lockedIds.count)])) } else {
+                    SwitchField(words("transfer.lockedInclude", ["count": .count(openableIds.count)]), hint: words("transfer.lockedWarning"), isOn: includesLocked) { includesLocked = $0 }
+                }
+            }
             if case .failed(let failure) = status { Note(text: words("transfer.exportFailed.\(failure.rawValue)"), tone: .destructive) }
         }
     }
@@ -310,8 +320,13 @@ struct ExportDialog: View {
     private func start() {
         guard let plan, let work else { return }
         let name = root.map { words.name(of: $0) } ?? words("transfer.everything")
-        work.start(plan, as: format, language: words.language.rawValue) { [store = session.store] in
+        // A locked memo becomes one that anybody can read, so it only goes along when the user has said so.
+        let lockedIds = includesLocked ? openableIds : []
+        work.start(plan, as: format, language: words.language.rawValue) { [store = session.store, words] in
             try await store.sendEverything()
+            var opened: [String: OpenedMemo] = [:]
+            for id in lockedIds { opened[id] = try await store.openForExport(id, name: words.name) }
+            return opened
         } take: { archive in
             try FileSaver.save(archive, "\(ArchiveName.safe(name)).zip")
         }

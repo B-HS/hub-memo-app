@@ -10,12 +10,19 @@ struct FileBlock: View {
     @State private var isEditing = false
     @State private var viewed: URL?
     @FileCommands private var actions
+    @Environment(MemoSession.self) private var session
+    @Environment(MemoStore.self) private var store
     @Environment(\.words) private var words
 
     private static let preview = "preview"
 
     var body: some View {
-        if let fileId = model.attributes["fileId"].string { WithFile(fileId) { file in card(fileId, file) }.id(fileId) }
+        if let fileId = model.attributes["fileId"].string {
+            WithFile(fileId) { file in
+                card(fileId, file).onChange(of: file.status, initial: true) { session.letters.read(file, of: model.editor.flatMap { store.pages[$0.body.pageId] }) }
+            }
+            .id(fileId)
+        }
     }
 
     private func name(_ file: OpenFile) -> String {

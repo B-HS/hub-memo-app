@@ -33,7 +33,7 @@ struct MemoCommit: Sendable {
 struct StoredBody: Sendable, Equatable {
     var state: Data
     var revision: Int
-    var sealed: JSON?
+    var sealed: PageEncryption?
 }
 
 /// What was written into a body and may not be on the hub yet.
@@ -44,8 +44,14 @@ struct BodyEdit: Sendable, Equatable {
     var changedAt: String
     var snippet: String
     var tags: [String]
-    /// Of an edit of a locked memo. It is the whole text, made from what the hub had at a revision.
-    var sealed: JSON?
+    var sealed: SealedEdit?
+}
+
+/// Of an edit of a locked memo. It is the whole text, made from what the hub had at a revision.
+struct SealedEdit: Codable, Sendable, Equatable {
+    var encryption: PageEncryption
+    var revision: Int
+    var fileIds: [String]
 }
 
 struct StoredMemos: Sendable {
@@ -324,8 +330,8 @@ public actor MemoDatabase {
 
     // MARK: - Other things
 
-    func readVault() throws -> JSON? { try Self.note(.vault, in: open()) }
-    func writeVault(_ keys: JSON) throws { try Self.write(keys, as: .vault, in: open()) }
+    func readVault() throws -> [VaultKey]? { try Self.note(.vault, in: open()) }
+    func write(_ keys: [VaultKey]) throws { try Self.write(keys, as: .vault, in: open()) }
 
     /// What was last seen of the calendar.
     public func readCalendar() throws -> JSON? { try Self.note(.calendar, in: open()) }

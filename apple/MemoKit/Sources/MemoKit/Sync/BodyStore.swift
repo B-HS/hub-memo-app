@@ -26,7 +26,11 @@ import Observation
 
     @ObservationIgnored var revision = 0
     @ObservationIgnored var openCount = 0
-    @ObservationIgnored fileprivate var unstored: [Data] = []
+    /// Of a locked memo that is open.
+    @ObservationIgnored var lock: BodyLock?
+    /// Counts up whenever the text is read anew, so that one that arrives late does not show.
+    @ObservationIgnored var round = 0
+    @ObservationIgnored fileprivate(set) var unstored: [Data] = []
     @ObservationIgnored fileprivate var isStoring = false
     @ObservationIgnored fileprivate var isVersionDue = false
     @ObservationIgnored fileprivate let versionDelay = Delay()
@@ -104,6 +108,8 @@ import Observation
     func reset() {
         core = Self.empty
         (revision, unstored, held, isVersionDue, refusal, status) = (0, [], nil, false, nil, .loading)
+        lock = nil
+        round += 1
         versionDelay.cancel()
         for listener in listeners.values { listener.call(nil) }
     }
@@ -144,8 +150,10 @@ enum SyncScope { case bodies, everything }
     private static let behindCode = "MEMO_DOCUMENT_BEHIND"
     private static let outdatedCode = "MEMO_CLIENT_OUTDATED"
 
-    private let api: any MemoAPI
-    private let database: MemoDatabase
+    let api: any MemoAPI & FileAPI & VaultAPI
+    let database: MemoDatabase
+    let vault: Vault
+    let files: FileStore
     private let delays: BodyDelays
 
     /// The page as the hub has it.
@@ -160,7 +168,7 @@ enum SyncScope { case bodies, everything }
 
     private(set) var bodies: [String: MemoBody] = [:]
     private var openOrder: [String] = []
-    private var refusals: [String: String] = [:]
+    var refusals: [String: String] = [:]
     private var outdatedIds: Set<String> = []
     /// The revisions that this device was seen to have.
     private var keptRevisions: [String: Int] = [:]
@@ -173,9 +181,11 @@ enum SyncScope { case bodies, everything }
     private let sendDelay = Delay()
     private let settleDelay = Delay()
 
-    init(api: any MemoAPI, database: MemoDatabase, delays: BodyDelays) {
+    init(api: any MemoAPI & FileAPI & VaultAPI, database: MemoDatabase, vault: Vault, files: FileStore, delays: BodyDelays) {
         self.api = api
         self.database = database
+        self.vault = vault
+        self.files = files
         self.delays = delays
     }
 
@@ -184,8 +194,8 @@ enum SyncScope { case bodies, everything }
     /// Whether the user has written something in the last seconds. What is new is read when they pause.
     var isWriting: Bool { settleDelay.isRunning }
 
-    private func isLocked(_ pageId: String) -> Bool { getPage(pageId)?.isLocked ?? false }
-    private func revision(of pageId: String) -> Int { getPage(pageId)?.documentRevision ?? 0 }
+    func isLocked(_ pageId: String) -> Bool { getPage(pageId)?.isLocked ?? false }
+    func revision(of pageId: String) -> Int { getPage(pageId)?.documentRevision ?? 0 }
 
     // MARK: - What is open
 
@@ -214,13 +224,19 @@ enum SyncScope { case bodies, everything }
         bodies[body.pageId] = nil
         openOrder.removeAll { $0 == body.pageId }
         onOpenChange(openOrder)
-        Task { await leaveVersion(of: body) }
+        Task {
+            await storeSealed(body)
+            await leaveVersion(of: body)
+        }
     }
 
-    private func begin(_ body: MemoBody) {
+    func begin(_ body: MemoBody) {
         body.refusal = refusals[body.pageId]
         if outdatedIds.contains(body.pageId) { return body.status = .outdated }
-        if isLocked(body.pageId) { return body.status = .locked }
+        if isLocked(body.pageId) {
+            Task { await loadSealed(body) }
+            return
+        }
         Task {
             do {
                 try await load(body)
@@ -255,6 +271,10 @@ enum SyncScope { case bodies, everything }
     // MARK: - Edits
 
     private func handleEdit(of body: MemoBody) {
+        if body.lock != nil {
+            body.unstored = []
+            return storeSealedSoon(body)
+        }
         body.isVersionDue = true
         body.versionDelay.start(delays.version) { [weak self, weak body] in
             guard let self, let body else { return }
@@ -284,7 +304,7 @@ enum SyncScope { case bodies, everything }
         sendSoon()
     }
 
-    private func sendSoon() {
+    func sendSoon() {
         let now = Date()
         let first = firstUnsentAt ?? now
         firstUnsentAt = first
@@ -320,8 +340,11 @@ enum SyncScope { case bodies, everything }
     }
 
     func readWaiting() async throws {
-        let edits = try await readEdits()
-        let left = Dictionary(edits.map { ($0.pageId, BodyDraft(changedAt: $0.changedAt, snippet: $0.snippet, tags: $0.tags)) }) { $1 }
+        let left = Dictionary(
+            try await database.readEdits().map { edit in
+                let isOpen = edit.sealed == nil && !isLocked(edit.pageId)
+                return (edit.pageId, BodyDraft(changedAt: edit.changedAt, snippet: isOpen ? edit.snippet : "", tags: isOpen ? edit.tags : []))
+            }) { $1 }
         for (pageId, draft) in waiting where left[pageId] == nil { sent[pageId] = draft }
         waiting = left
         onDraftsChange()
@@ -426,19 +449,20 @@ enum SyncScope { case bodies, everything }
             if let index = byPage.firstIndex(where: { $0.pageId == edit.pageId }) { byPage[index].edits.append(edit) } else { byPage.append((edit.pageId, [edit])) }
         }
         for (pageId, edits) in byPage where refusals[pageId] == nil && !outdatedIds.contains(pageId) { try await send(edits, of: pageId) }
+        try await sendSealed()
         if !edits.isEmpty || !waiting.isEmpty { try await readWaiting() }
     }
 
     /// Brings the open bodies up to date with their pages.
     func catchUp() async throws {
         for body in bodies.values {
-            if isLocked(body.pageId) {
-                body.status = .locked
-                continue
-            }
-            if body.status == .locked {
+            if isLocked(body.pageId) != (body.lock != nil || body.status == .locked) {
                 body.reset()
                 begin(body)
+                continue
+            }
+            if isLocked(body.pageId) {
+                try await catchUpSealed(body)
                 continue
             }
             if body.status != .missing, body.status == .outdated || revision(of: body.pageId) <= body.revision { continue }
@@ -475,14 +499,14 @@ enum SyncScope { case bodies, everything }
         guard !isKeeping else { return }
         isKeeping = true
         defer { isKeeping = false }
-        func isKept(_ id: String) -> Bool { isLocked(id) || outdatedIds.contains(id) || (keptRevisions[id] ?? 0) >= revision(of: id) }
+        func isKept(_ id: String) -> Bool { outdatedIds.contains(id) || (keptRevisions[id] ?? 0) >= revision(of: id) }
         do {
             for pageId in pageIds where !isKept(pageId) {
-                keptRevisions[pageId] = try await readBody(pageId).body?.revision ?? 0
+                keptRevisions[pageId] = try await database.readBody(pageId).body?.revision ?? 0
                 if isKept(pageId) { continue }
                 guard canGoOn() else { return }
                 do {
-                    keptRevisions[pageId] = try await pull(pageId)?.answer.revision ?? 0
+                    keptRevisions[pageId] = isLocked(pageId) ? try await fetchSealed(pageId).revision : try await pull(pageId)?.answer.revision ?? 0
                 } catch let error as HubError where error.isNotFound {}
                 try await Task.sleep(for: .seconds(delays.keep))
             }
@@ -502,7 +526,7 @@ enum SyncScope { case bodies, everything }
 
     /// Goes back to what the hub has.
     func discard(_ pageId: String) async throws {
-        let edits = try await readBody(pageId).edits
+        let edits = isLocked(pageId) ? try await database.readBody(pageId).edits : try await readBody(pageId).edits
         try await database.commitBody(pageId, doneKeys: edits.map(\.key))
         refusals[pageId] = nil
         try await readWaiting()

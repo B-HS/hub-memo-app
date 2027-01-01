@@ -41,6 +41,23 @@ enum Sample {
             return pages.first { $0.0.id == id }?.0
         }
 
+        /// A photo of a receipt that lies aslant on a table, when the scanner is opened with `-insert scan`.
+        static var paper: CGImage? {
+            guard isAsked else { return nil }
+            return DrawingInk.render(width: 900, height: 1200, isOpaque: true) { context in
+                context.setFillColor(CGColor(srgbRed: 0.42, green: 0.33, blue: 0.27, alpha: 1))
+                context.fill(CGRect(x: 0, y: 0, width: 900, height: 1200))
+                context.translateBy(x: 210, y: 140)
+                context.rotate(by: 0.09)
+                context.setFillColor(CGColor(srgbRed: 0.9, green: 0.88, blue: 0.82, alpha: 1))
+                context.fill(CGRect(x: 0, y: 0, width: 540, height: 880))
+                context.setFillColor(CGColor(gray: 0.2, alpha: 1))
+                context.fill(CGRect(x: 60, y: 70, width: 260, height: 34))
+                for line in 0..<14 { context.fill(CGRect(x: 60, y: 170 + line * 44, width: line % 4 == 3 ? 220 : 400, height: 12)) }
+                context.fill(CGRect(x: 320, y: 790, width: 160, height: 26))
+            }
+        }
+
         /// `-find <words>` opens the search in the memo.
         static let words = isAsked ? UserDefaults.standard.string(forKey: "find") : nil
 
@@ -203,7 +220,9 @@ enum Sample {
                     $0.verification = PageVerification(until: Day.adding(20, to: Day.today), by: "sample", at: nil)
                 }, makeBody([("heading2", "1장"), ("quote", "천천히 읽을수록 오래 남는다."), ("paragraph", "이 문장 때문에 아침마다 열 쪽씩만 읽기로 했다."), ("heading2", "2장"), ("quote", "좋은 질문은 오래 들고 다녀도 무겁지 않다.")])),
                 (page("ideas", "앱에 넣고 싶은 것", at: "z", daysAgo: 9), makeBody([("orderedList", "위젯에서 바로 체크하기"), ("orderedList", "사진 속 글자 찾기")])),
-                (page("run", "달리기 계획", in: "home", at: "x", daysAgo: 34), makeBody([("paragraph", "주 3회, 한 번에 5km.")])),
+                (page("run", "달리기 계획", in: "home", at: "x", daysAgo: 34) {
+                    $0.originSource = ["at": "2026-11-27T00:10:00.000Z", "latitude": 37.529, "longitude": 126.934, "name": "한강공원"]
+                }, makeBody([("paragraph", "주 3회, 한 번에 5km.")])),
             ]
         }
 
@@ -383,5 +402,6 @@ enum Sample {
         static let showsLook = false
         static func makeModel() -> AppModel { AppModel() }
         static func act(on editor: BodyEditor) async {}
+        static let paper: CGImage? = nil
     #endif
 }

@@ -136,6 +136,7 @@ private struct SlideText: View {
                 ScrollThumb(metrics: metrics) { scroller.scroll($0) }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width in
             self.width = width
             show()

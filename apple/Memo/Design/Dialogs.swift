@@ -1,3 +1,4 @@
+import MemoKit
 import SwiftUI
 
 /// The frame of a dialog: what it is about, its content and its buttons.

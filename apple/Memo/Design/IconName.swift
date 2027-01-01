@@ -65,7 +65,15 @@ nonisolated enum IconName: String, CaseIterable {
     case clipboardCheck = "clipboard-check"
     case clipboardList = "clipboard-list"
     case clock
+    case cloud
+    case cloudDrizzle = "cloud-drizzle"
+    case cloudFog = "cloud-fog"
+    case cloudHail = "cloud-hail"
+    case cloudLightning = "cloud-lightning"
+    case cloudMoon = "cloud-moon"
     case cloudOff = "cloud-off"
+    case cloudRain = "cloud-rain"
+    case cloudSnow = "cloud-snow"
     case cloudSun = "cloud-sun"
     case cloudUpload = "cloud-upload"
     case code
@@ -242,6 +250,7 @@ nonisolated enum IconName: String, CaseIterable {
     case sigma
     case signature
     case slidersHorizontal = "sliders-horizontal"
+    case smartphone
     case smile
     case smilePlus = "smile-plus"
     case sparkles
@@ -265,6 +274,9 @@ nonisolated enum IconName: String, CaseIterable {
     case textCursorInput = "text-cursor-input"
     case textSearch = "text-search"
     case textWrap = "text-wrap"
+    case thermometerSnowflake = "thermometer-snowflake"
+    case thermometerSun = "thermometer-sun"
+    case tornado
     case trainFront = "train-front"
     case trash2 = "trash-2"
     case triangleAlert = "triangle-alert"
@@ -287,6 +299,7 @@ nonisolated enum IconName: String, CaseIterable {
     case wandSparkles = "wand-sparkles"
     case waypoints
     case webhook
+    case wind
     case workflow
     case wrapText = "wrap-text"
     case wrench

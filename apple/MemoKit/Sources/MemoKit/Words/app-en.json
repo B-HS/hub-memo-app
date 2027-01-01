@@ -18,5 +18,106 @@
     "mapSearchHint": "Search sends the name you wrote to Apple Maps.",
     "aiLocalUnreachable": "The AI on this computer cannot be reached. Check that it is running.",
     "aiLocalDescription": "A model that runs on this Mac answers, as in Ollama or LM Studio. The address and the key stay on this Mac.",
-    "importGoesOn": "It keeps going after you close this window. It stops when the app quits, and can go on when you open it again."
+    "importGoesOn": "It keeps going after you close this window. It stops when the app quits, and can go on when you open it again.",
+    "lock": {
+        "description": "The password opens all locked notes in this app.",
+        "with": "Open with {name}",
+        "withHint": "Opens locked notes with {name} in place of the password. The key stays in the keychain of this device.",
+        "reason": "open your locked notes",
+        "openFirst": "Open a locked note with the password once, and then turn this on.",
+        "withFailed": "The key could not be kept on this device. Check that the device has a passcode."
+    },
+    "alerts": {
+        "here": "Notifications on this device",
+        "thisDevice": "This device",
+        "kind": "How it rings",
+        "kindHint": "From iOS 26.1 an alarm rings until you turn it off, even on a silent iPhone. Other devices show a notification.",
+        "kindOf": {
+            "notification": "Notification",
+            "alarm": "Alarm"
+        },
+        "status": {
+            "on": "Reminders and news arrive while the app is closed. Reminders ring without a connection too.",
+            "off": "The system asks whether you allow it when you turn this on.",
+            "denied": "Notifications of this app are blocked in the system settings. Allow them there to turn this on."
+        }
+    },
+    "widget": {
+        "today": "Today",
+        "recent": "Recent notes",
+        "noMemos": "No notes yet.",
+        "signedOut": "Open the app to sign in."
+    },
+    "share": {
+        "title": "Add to notes",
+        "save": "Save",
+        "waits": "Kept on this device. It goes into your notes when you open the app."
+    },
+    "record": {
+        "refused": "The microphone is blocked. Allow it for this app in the system settings.",
+        "kept": "The recording could not be put into the memo. Add the saved file to the memo yourself.",
+        "listenRefused": "Speech recognition is blocked. Allow it for this app in the system settings.",
+        "listen": "This device cannot write down this language by itself, so the sound goes to Apple. Tell the people around you as well. Nothing is sent when you only record.",
+        "meetingListen": "Minutes need what is said as text. This device cannot write down this language by itself, so the sound goes to Apple. Tell the people around you as well. Without it, only the sound is recorded."
+    },
+    "scan": {
+        "phone": "Scan with iPhone"
+    },
+    "camera": {
+        "library": "Choose photos",
+        "take": "Take a photo or video",
+        "keep": "Also keep in Photos",
+        "keepHint": "Saves photos and videos that you take for a memo in the Photos app as well."
+    },
+    "float": "Keep over other windows",
+    "menuBar": {
+        "section": "This Mac",
+        "show": "Show in the menu bar",
+        "showHint": "Opens quick notes, the search and recent memos from the menu bar.",
+        "quickNote": "Quick note anywhere",
+        "quickNoteHint": "Writes a quick note with these keys while you use another app.",
+        "search": "Search anywhere",
+        "searchHint": "Finds and opens a memo with these keys while you use another app.",
+        "login": "Open at login",
+        "loginHint": "Opens with your Mac, so that the keys work at once.",
+        "loginFailed": "Could not change this. Change it in the login items of the system settings.",
+        "press": "Press the keys",
+        "noKeys": "None",
+        "clear": "Remove the keys",
+        "taken": "Another app uses these keys. Choose others.",
+        "open": "Open Memo",
+        "quit": "Quit Memo"
+    },
+    "send": "Send to another app",
+    "richText": "RTF files and the sticky notes of a Mac (.rtfd) become one memo each as well.",
+    "letters": {
+        "copy": "Copy text in picture",
+        "copied": "Copied the text in the picture.",
+        "none": "No text was found."
+    },
+    "origin": {
+        "title": "Written here",
+        "add": "Written where I am now",
+        "remove": "Remove the place",
+        "setting": "Keep place and weather",
+        "settingHint": "New memos on this device keep where they were written and show the weather of that time. Only you see it, and shared or published memos do not have it.",
+        "refused": "Location is blocked for this app in the system settings. Allow it there to keep places.",
+        "missing": "Could not find where you are."
+    },
+    "sky": {
+        "clear": "Clear",
+        "partlyCloudy": "Partly cloudy",
+        "cloudy": "Cloudy",
+        "fog": "Fog",
+        "wind": "Windy",
+        "drizzle": "Drizzle",
+        "rain": "Rain",
+        "thunder": "Thunderstorm",
+        "snow": "Snow",
+        "sleet": "Sleet",
+        "hail": "Hail",
+        "storm": "Storm",
+        "hot": "Hot",
+        "cold": "Freezing"
+    }
 }

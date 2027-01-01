@@ -33,6 +33,9 @@ struct GeneralSettings: View {
         SettingSwitch(words("look.contents"), hint: words("look.contentsHint"), isOn: settings.showsContents) {
             commands.changeSettings(["client": ["showsContents": .bool($0)]])
         }
+        #if os(macOS)
+            MacSettings()
+        #endif
     }
 }
 
@@ -40,6 +43,7 @@ struct GeneralSettings: View {
 struct WritingSettings: View {
     private static let firstLines: [FirstLine] = [.body, .heading, .subheading]
 
+    @AppStorage(DeviceKey.keepsPhotos) private var keepsPhotos = false
     @Commands private var commands
     @Environment(MemoStore.self) private var store
     @Environment(\.words) private var words
@@ -61,6 +65,10 @@ struct WritingSettings: View {
         toggle("sortsCheckedItems", "settingsSortChecked", settings.sortsCheckedItems)
         toggle("detectsTags", "settingsTags", settings.detectsTags)
         toggle("continuesQuickNote", "settingsQuickNote", settings.continuesQuickNote)
+        OriginSetting()
+        #if os(iOS)
+            SettingSwitch(words("app.camera.keep"), hint: words("app.camera.keepHint"), isOn: keepsPhotos) { keepsPhotos = $0 }
+        #endif
     }
 
     private func toggle(_ name: String, _ key: String, _ isOn: Bool) -> some View {

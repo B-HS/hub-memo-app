@@ -8,6 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		4D454D4F0000000000000001 /* MemoKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4D454D4F0000000000000050 /* MemoKit */; };
+		4D454D4F0000000000000101 /* MemoWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4D454D4F0000000000000102 /* MemoWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4D454D4F0000000000000201 /* MemoShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4D454D4F0000000000000202 /* MemoShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4D454D4F0000000000000203 /* MemoKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4D454D4F0000000000000204 /* MemoKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -18,17 +21,91 @@
 			remoteGlobalIDString = 4D454D4F0000000000000030;
 			remoteInfo = Memo;
 		};
+		4D454D4F000000000000010D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4D454D4F0000000000000040 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4D454D4F0000000000000106;
+			remoteInfo = MemoWidgets;
+		};
+		4D454D4F000000000000020D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4D454D4F0000000000000040 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4D454D4F0000000000000206;
+			remoteInfo = MemoShare;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4D454D4F0000000000000026 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4D454D4F0000000000000201 /* MemoShare.appex in Embed Foundation Extensions */,
+				4D454D4F0000000000000101 /* MemoWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		4D454D4F0000000000000010 /* Memo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Memo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4D454D4F0000000000000011 /* MemoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MemoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		4D454D4F0000000000000102 /* MemoWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MemoWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		4D454D4F0000000000000018 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		4D454D4F0000000000000202 /* MemoShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MemoShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		4D454D4F0000000000000105 /* Exceptions for "Memo" folder in "MemoWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Design/Icon.swift,
+				Design/IconName.swift,
+				Design/PlatformTypes.swift,
+				Design/Tone.swift,
+				Design/Typeface.swift,
+				"Resources/Fonts/JetBrainsMono-Medium.ttf",
+				"Resources/Fonts/JetBrainsMono-Regular.ttf",
+				"Resources/Fonts/JetBrainsMono-SemiBold.ttf",
+				"Resources/Fonts/Pretendard-Medium.otf",
+				"Resources/Fonts/Pretendard-Regular.otf",
+				"Resources/Fonts/Pretendard-SemiBold.otf",
+				Resources/Icons.xcassets,
+			);
+			target = 4D454D4F0000000000000106 /* MemoWidgets */;
+		};
+		4D454D4F0000000000000205 /* Exceptions for "Memo" folder in "MemoShare" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Design/Icon.swift,
+				Design/IconName.swift,
+				Design/PlatformTypes.swift,
+				Design/Tone.swift,
+				Design/Typeface.swift,
+				"Resources/Fonts/JetBrainsMono-Medium.ttf",
+				"Resources/Fonts/JetBrainsMono-Regular.ttf",
+				"Resources/Fonts/JetBrainsMono-SemiBold.ttf",
+				"Resources/Fonts/Pretendard-Medium.otf",
+				"Resources/Fonts/Pretendard-Regular.otf",
+				"Resources/Fonts/Pretendard-SemiBold.otf",
+				Resources/Icons.xcassets,
+			);
+			target = 4D454D4F0000000000000206 /* MemoShare */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		4D454D4F0000000000000012 /* Memo */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFolders = (Resources/Art, ); path = Memo; sourceTree = "<group>"; };
+		4D454D4F0000000000000012 /* Memo */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (4D454D4F0000000000000205 /* Exceptions for "Memo" folder in "MemoShare" target */, 4D454D4F0000000000000105 /* Exceptions for "Memo" folder in "MemoWidgets" target */, ); explicitFolders = (Resources/Art, ); path = Memo; sourceTree = "<group>"; };
 		4D454D4F0000000000000013 /* MemoTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MemoTests; sourceTree = "<group>"; };
 		4D454D4F0000000000000014 /* Support */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Support; sourceTree = "<group>"; };
+		4D454D4F0000000000000017 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
+		4D454D4F0000000000000107 /* MemoWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MemoWidgets; sourceTree = "<group>"; };
+		4D454D4F0000000000000207 /* MemoShare */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MemoShare; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -47,6 +124,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4D454D4F0000000000000109 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D454D4F0000000000000209 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4D454D4F0000000000000203 /* MemoKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -55,7 +147,11 @@
 			children = (
 				4D454D4F0000000000000012 /* Memo */,
 				4D454D4F0000000000000013 /* MemoTests */,
+				4D454D4F0000000000000107 /* MemoWidgets */,
+				4D454D4F0000000000000207 /* MemoShare */,
+				4D454D4F0000000000000017 /* Shared */,
 				4D454D4F0000000000000014 /* Support */,
+				4D454D4F0000000000000018 /* Signing.xcconfig */,
 				4D454D4F0000000000000016 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -64,6 +160,8 @@
 			isa = PBXGroup;
 			children = (
 				4D454D4F0000000000000010 /* Memo.app */,
+				4D454D4F0000000000000102 /* MemoWidgets.appex */,
+				4D454D4F0000000000000202 /* MemoShare.appex */,
 				4D454D4F0000000000000011 /* MemoTests.xctest */,
 			);
 			name = Products;
@@ -79,13 +177,17 @@
 				4D454D4F0000000000000022 /* Sources */,
 				4D454D4F0000000000000020 /* Frameworks */,
 				4D454D4F0000000000000024 /* Resources */,
+				4D454D4F0000000000000026 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4D454D4F000000000000020C /* PBXTargetDependency */,
+				4D454D4F000000000000010C /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				4D454D4F0000000000000012 /* Memo */,
+				4D454D4F0000000000000017 /* Shared */,
 			);
 			name = Memo;
 			packageProductDependencies = (
@@ -115,6 +217,51 @@
 			productName = MemoTests;
 			productReference = 4D454D4F0000000000000011 /* MemoTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		4D454D4F0000000000000106 /* MemoWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4D454D4F000000000000010B /* Build configuration list for PBXNativeTarget "MemoWidgets" */;
+			buildPhases = (
+				4D454D4F0000000000000108 /* Sources */,
+				4D454D4F0000000000000109 /* Frameworks */,
+				4D454D4F000000000000010A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4D454D4F0000000000000107 /* MemoWidgets */,
+				4D454D4F0000000000000017 /* Shared */,
+			);
+			name = MemoWidgets;
+			productName = MemoWidgets;
+			productReference = 4D454D4F0000000000000102 /* MemoWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		4D454D4F0000000000000206 /* MemoShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4D454D4F000000000000020B /* Build configuration list for PBXNativeTarget "MemoShare" */;
+			buildPhases = (
+				4D454D4F0000000000000208 /* Sources */,
+				4D454D4F0000000000000209 /* Frameworks */,
+				4D454D4F000000000000020A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4D454D4F0000000000000207 /* MemoShare */,
+				4D454D4F0000000000000017 /* Shared */,
+			);
+			name = MemoShare;
+			packageProductDependencies = (
+				4D454D4F0000000000000204 /* MemoKit */,
+			);
+			productName = MemoShare;
+			productReference = 4D454D4F0000000000000202 /* MemoShare.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -152,6 +299,8 @@
 			targets = (
 				4D454D4F0000000000000030 /* Memo */,
 				4D454D4F0000000000000031 /* MemoTests */,
+				4D454D4F0000000000000106 /* MemoWidgets */,
+				4D454D4F0000000000000206 /* MemoShare */,
 			);
 		};
 /* End PBXProject section */
@@ -165,6 +314,20 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		4D454D4F0000000000000025 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D454D4F000000000000010A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D454D4F000000000000020A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -188,6 +351,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4D454D4F0000000000000108 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4D454D4F0000000000000208 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -196,11 +373,22 @@
 			target = 4D454D4F0000000000000030 /* Memo */;
 			targetProxy = 4D454D4F0000000000000002 /* PBXContainerItemProxy */;
 		};
+		4D454D4F000000000000010C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4D454D4F0000000000000106 /* MemoWidgets */;
+			targetProxy = 4D454D4F000000000000010D /* PBXContainerItemProxy */;
+		};
+		4D454D4F000000000000020C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4D454D4F0000000000000206 /* MemoShare */;
+			targetProxy = 4D454D4F000000000000020D /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		4D454D4F0000000000000070 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4D454D4F0000000000000018 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
@@ -215,7 +403,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 1.0.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
@@ -231,6 +419,7 @@
 		};
 		4D454D4F0000000000000071 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4D454D4F0000000000000018 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
@@ -244,7 +433,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 1.0.0;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
 				SUPPORTS_MACCATALYST = NO;
@@ -333,6 +522,90 @@
 			};
 			name = Release;
 		};
+		4D454D4F000000000000010E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphone*]" = "Support/Extension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Support/Extension-macOS.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Support/MemoWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "메모";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = net.gumyo.memo.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) EXTENSION";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Debug;
+		};
+		4D454D4F000000000000010F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphone*]" = "Support/Extension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Support/Extension-macOS.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Support/MemoWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "메모";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = net.gumyo.memo.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) EXTENSION";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Release;
+		};
+		4D454D4F000000000000020E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphone*]" = "Support/Extension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Support/Extension-macOS.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Support/MemoShare-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "메모";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = net.gumyo.memo.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) EXTENSION";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Debug;
+		};
+		4D454D4F000000000000020F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphone*]" = "Support/Extension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Support/Extension-macOS.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Support/MemoShare-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "메모";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = net.gumyo.memo.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) EXTENSION";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -363,6 +636,24 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		4D454D4F000000000000010B /* Build configuration list for PBXNativeTarget "MemoWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4D454D4F000000000000010E /* Debug */,
+				4D454D4F000000000000010F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4D454D4F000000000000020B /* Build configuration list for PBXNativeTarget "MemoShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4D454D4F000000000000020E /* Debug */,
+				4D454D4F000000000000020F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -374,6 +665,10 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		4D454D4F0000000000000050 /* MemoKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MemoKit;
+		};
+		4D454D4F0000000000000204 /* MemoKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MemoKit;
 		};

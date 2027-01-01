@@ -360,8 +360,8 @@ struct DrawingBlock: View {
 
 extension FileActions {
     private func add(_ files: [NewFile], for editor: BodyEditor?) async throws -> [String] {
-        let page = editor.flatMap { store.pages[$0.body.pageId] }
-        return try await store.files.add(files, pageId: page?.isOwn == false ? page?.id : nil).map(\.id)
+        guard let pageId = editor?.body.pageId else { return try await store.addFiles(files).map(\.id) }
+        return try await store.addFiles(files, to: pageId, of: store.pages[pageId]?.isOwn == false ? pageId : nil).map(\.id)
     }
 
     /// Keeps a drawing as files, and returns the attributes of its block. Drawing on makes new ones, so that an earlier text still shows the earlier

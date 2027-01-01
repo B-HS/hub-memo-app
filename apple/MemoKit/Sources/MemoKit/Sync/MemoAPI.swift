@@ -72,8 +72,10 @@ struct MemoChanges: Decodable, Sendable {
     var leftSpaceIds: [String]
     var nextCursor: String
     var hasMore: Bool
+    /// Whether something rings at another time than before.
+    var hasSchedules: Bool
 
-    private enum CodingKeys: String, CodingKey { case deleted, settings, received, leftSpaceIds, nextCursor, hasMore }
+    private enum CodingKeys: String, CodingKey { case deleted, settings, received, leftSpaceIds, nextCursor, hasMore, schedules }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -85,6 +87,7 @@ struct MemoChanges: Decodable, Sendable {
         leftSpaceIds = container.read(.leftSpaceIds, or: [])
         nextCursor = try container.decode(String.self, forKey: .nextCursor)
         hasMore = try container.decode(Bool.self, forKey: .hasMore)
+        hasSchedules = !container.read(.schedules, or: [JSON]()).isEmpty || deleted.contains { $0.entity == "schedule" }
     }
 
     func deletedIds(_ entity: String) -> [String] { deleted.filter { $0.entity == entity }.map(\.id) }

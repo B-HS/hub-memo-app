@@ -34,6 +34,13 @@
         private static var answers: [String: JSON] {
             [
                 "GET /api/trender/bookmarks": ["articles": .array(articles), "nextCursor": .null],
+                "GET /api/memo/devices": [
+                    "items": [
+                        ["id": "d1", "name": "내 iPhone", "isReachable": true, "lastUsedAt": "2026-12-31T00:12:00.000Z"],
+                        ["id": "d2", "name": "Chrome, Windows", "isReachable": false, "lastUsedAt": "2026-12-28T11:40:00.000Z"],
+                    ],
+                    "webPushKey": .null,
+                ],
                 "GET /api/memo/files": [
                     "items": [
                         file("photo", "image", "텃밭.jpg", "image/jpeg", 482_133, "garden", thumbnail: thumbnail),
