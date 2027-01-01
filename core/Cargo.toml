@@ -3,6 +3,7 @@ name = "memo-core"
 description = "메모 본문의 Yjs 문서를 줄로 펴서 보이고 고치는 엔진"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lib]

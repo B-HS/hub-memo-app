@@ -3,6 +3,7 @@ name = "memo-cli"
 description = "b-hub 의 메모를 셸에서 읽고 고치는 명령"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [[bin]]

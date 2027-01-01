@@ -146,6 +146,4 @@ A tag such as `app-v1.1.0` builds, signs and hands out both apps ([docs/release-
 
 ## License
 
-No license has been chosen yet, so the code is here to read but not to reuse.
-
-Bundled work of others keeps its own license: [Pretendard](apple/Memo/Resources/Fonts/OFL-Pretendard.txt) and [JetBrains Mono](apple/Memo/Resources/Fonts/OFL-JetBrainsMono.txt) (OFL), [Lucide](apple/Memo/Resources/lucide-license.txt) (ISC), [KaTeX](apple/Memo/Resources/Art/katex-license.txt) and [Mermaid](apple/Memo/Resources/Art/mermaid-license.txt) (MIT).
+[MIT](LICENSE). Bundled work of others keeps its own license: [Pretendard](apple/Memo/Resources/Fonts/OFL-Pretendard.txt) and [JetBrains Mono](apple/Memo/Resources/Fonts/OFL-JetBrainsMono.txt) (OFL), [Lucide](apple/Memo/Resources/lucide-license.txt) (ISC), [KaTeX](apple/Memo/Resources/Art/katex-license.txt) and [Mermaid](apple/Memo/Resources/Art/mermaid-license.txt) (MIT).
