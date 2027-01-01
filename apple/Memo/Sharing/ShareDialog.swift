@@ -390,10 +390,16 @@ struct AcceptDialog: View {
     @Environment(\.words) private var words
 
     var body: some View {
-        DialogFrame(words("share.acceptTitle"), description: description) {
-        } footer: {
-            BoxButton(words("cancel"), look: .outline, action: dismiss)
-            BoxButton(words("share.accept"), isBusy: isBusy, action: submit).disabled(accept == nil)
+        if Platform.isPhone {
+            SystemQuestion(
+                title: words("share.acceptTitle"), description: description, cancelLabel: accept == nil ? words("close") : nil,
+                answers: accept == nil ? [] : [Answer(label: words("share.accept"), action: submit)])
+        } else {
+            DialogFrame(words("share.acceptTitle"), description: description) {
+            } footer: {
+                BoxButton(words("cancel"), look: .outline, action: dismiss)
+                BoxButton(words("share.accept"), isBusy: isBusy, action: submit).disabled(accept == nil)
+            }
         }
     }
 

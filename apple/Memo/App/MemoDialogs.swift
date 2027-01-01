@@ -363,15 +363,27 @@ private struct RemoveTagDialog: View {
         return removal.map { words("tagRemoveDescription", ["count": .count($0.pageCount)]) } ?? words("tagRemoveChecking")
     }
 
+    /// The smart folders that look for the tag.
+    private var folders: String? {
+        guard let folders = removal?.smartFolders, !folders.isEmpty else { return nil }
+        return words("tagRemoveSmartFolders", ["names": .text(folders.map(\.title).joined(separator: ", "))])
+    }
+
     var body: some View {
-        DialogFrame(words("tagRemove", ["name": .text(name)]), description: description) {
-            if let folders = removal?.smartFolders, !folders.isEmpty {
-                Text(verbatim: words("tagRemoveSmartFolders", ["names": .text(folders.map(\.title).joined(separator: ", "))]))
-                    .text(.xs, lineHeight: 18).foregroundStyle(.mutedInk).padding(16)
+        let title = words("tagRemove", ["name": .text(name)])
+        Group {
+            if Platform.isPhone {
+                SystemQuestion(
+                    title: title, description: [description, folders].compactMap(\.self).joined(separator: "\n\n"), cancelLabel: hasFailed ? words("close") : nil,
+                    isReady: removal != nil || hasFailed, answers: removal == nil ? [] : [Answer(label: words("remove"), isDestructive: true, action: submit)])
+            } else {
+                DialogFrame(title, description: description) {
+                    if let folders { Text(verbatim: folders).text(.xs, lineHeight: 18).foregroundStyle(.mutedInk).padding(16) }
+                } footer: {
+                    BoxButton(words("cancel"), look: .outline, action: dismiss)
+                    BoxButton(words("remove"), look: .destructive, isBusy: isBusy, action: submit).disabled(removal == nil)
+                }
             }
-        } footer: {
-            BoxButton(words("cancel"), look: .outline, action: dismiss)
-            BoxButton(words("remove"), look: .destructive, isBusy: isBusy, action: submit).disabled(removal == nil)
         }
         .task {
             do { removal = try await session.hub.removeTag(name, isTrial: true) } catch { hasFailed = true }

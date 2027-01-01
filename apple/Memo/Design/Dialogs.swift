@@ -109,11 +109,17 @@ struct ConfirmDialog: View {
     @Environment(\.words) private var words
 
     var body: some View {
-        DialogFrame(title, description: description) {
-            BoxButton(cancelLabel ?? words("cancel"), look: .outline, action: dismiss)
-            BoxButton(confirmLabel, look: isDestructive ? .destructive : .strong, isBusy: isBusy) {
-                dismiss()
-                onConfirm()
+        if Platform.isPhone {
+            SystemQuestion(
+                title: title, description: description, cancelLabel: cancelLabel, isReady: !isBusy,
+                answers: [Answer(label: confirmLabel, isDestructive: isDestructive, action: onConfirm)])
+        } else {
+            DialogFrame(title, description: description) {
+                BoxButton(cancelLabel ?? words("cancel"), look: .outline, action: dismiss)
+                BoxButton(confirmLabel, look: isDestructive ? .destructive : .strong, isBusy: isBusy) {
+                    dismiss()
+                    onConfirm()
+                }
             }
         }
     }
