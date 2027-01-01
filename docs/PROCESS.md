@@ -7,7 +7,7 @@
 - [x] 실제 hub 에 붙여 만들기, 읽기, 고치기, 되돌리기, 데이터베이스를 확인
 - [x] macOS, Linux, Windows 실행 파일을 만드는 릴리스 작업
 - [ ] 첫 릴리스. 병합한 뒤 Actions 의 Release 를 직접 실행하고 초안을 공개한다
-- [ ] macOS 키체인과 Windows 자격 증명 보관함에서 `memo login` 확인
+- [x] macOS 키체인에서 `memo login` 확인. 릴리스가 macOS 와 Windows 의 보관함에 넣고 꺼내는 시험을 함께 돈다
 
 ## 사용자의 결정이나 손이 필요한 것 (2027-01-01)
 

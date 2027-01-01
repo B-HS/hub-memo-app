@@ -257,6 +257,41 @@ fn gives_the_token_to_nobody_but_the_hub() {
     assert_eq!(blocks["markdown"], format!("![](/app/f/{NAME})"));
 }
 
+/// Needs the vault of a system that somebody is signed in to, so only a release runs it. The token belongs to the address of this server alone.
+#[test]
+#[ignore = "writes to the vault of the system"]
+fn keeps_a_token_in_the_vault_of_the_system() {
+    let overview = json!({ "spaceId": "space", "counts": { "pages": 3, "trash": 1 } });
+    let hub = Hub::start([data(overview.clone()), data(overview)]);
+    let command = |arguments: &[&str]| {
+        let mut command = hub.command(arguments);
+        command.env_remove("MEMO_TOKEN");
+        command
+    };
+
+    let mut login = command(&["login"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(login.stdin.take().unwrap(), "{TOKEN}").unwrap();
+    let login = login.wait_with_output().unwrap();
+    assert!(login.status.success(), "{}", error(&login));
+
+    let known = command(&["whoami", "--json"]).output().unwrap();
+    let removed = command(&["logout", "--json"]).output().unwrap();
+    assert!(out(&known).contains("keychain"), "{}", error(&known));
+    assert!(out(&removed).contains("true"), "{}", error(&removed));
+    assert_eq!(
+        hub.seen().last().unwrap().token.as_deref(),
+        Some(format!("Bearer {TOKEN}").as_str())
+    );
+
+    let after = command(&["whoami"]).output().unwrap();
+    assert!(error(&after).contains("NO_TOKEN"), "{}", error(&after));
+}
+
 #[test]
 fn goes_nowhere_else() {
     let hub = Hub::start([]);

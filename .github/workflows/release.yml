@@ -56,6 +56,9 @@ jobs:
                   persist-credentials: false
             - run: rustup toolchain install 1.100.1 --profile minimal
             - run: cargo build --release --locked -p memo-cli
+            # Linux 의 러너에는 보관함이 없다.
+            - if: runner.os != 'Linux'
+              run: cargo test --release --locked -p memo-cli --test commands -- --ignored
             - run: |
                   cp "target/release/memo${{ matrix.suffix }}" "$ASSET"
                   "./$ASSET" --version
