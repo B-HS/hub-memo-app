@@ -1,3 +1,4 @@
+import Foundation
 import MemoCore
 import Testing
 
@@ -39,6 +40,15 @@ struct BodyTextTests {
         #expect(BodyLink.read("mailto:a@b.co") == "mailto:a@b.co")
         #expect(BodyLink.read("javascript:alert(1)") == nil)
         #expect(BodyLink.read("hello") == nil)
+    }
+
+    @Test func opensNoOtherProgram() {
+        for address in ["https://gumyo.net/a", "http://gumyo.net", "HTTPS://gumyo.net", "mailto:a@b.co", "tel:0212345678"] {
+            #expect(BodyLink.isOpened(URL(string: address)!), "\(address)")
+        }
+        for address in ["file:///Applications/Calculator.app", "shortcuts://run-shortcut?name=a", "javascript:alert(1)", "data:text/html,a", "x-apple.systempreferences:", "ssh://a.b", "https://", "/app/p/abc"] {
+            #expect(!BodyLink.isOpened(URL(string: address)!), "\(address)")
+        }
     }
 
     @Test func tellsWhatWasTyped() {

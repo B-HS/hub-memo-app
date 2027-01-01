@@ -121,6 +121,7 @@ struct RootView: View {
             case .signedIn(let session): SessionView(route: route).environment(session).environment(session.store).id(ObjectIdentifier(session))
             }
         }
+        .opensOnlySafeLinks()
         .environment(\.words, Words(model.language))
         .environment(\.locale, model.language.locale)
         .background { Rectangle().fill(Tone.background).ignoresSafeArea() }

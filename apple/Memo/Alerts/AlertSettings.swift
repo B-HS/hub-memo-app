@@ -7,7 +7,6 @@ struct AlertSettings: View {
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Toasts.self) private var toasts
-    @Environment(\.openURL) private var openURL
     @Environment(\.words) private var words
 
     private var alerts: AlertRoom { session.alerts }
@@ -42,7 +41,7 @@ struct AlertSettings: View {
         #else
             let address = UIApplication.openNotificationSettingsURLString
         #endif
-        if let url = URL(string: address) { openURL(url) }
+        if let url = URL(string: address) { AppLink.open(url) }
     }
 
     @ViewBuilder private var deviceList: some View {
