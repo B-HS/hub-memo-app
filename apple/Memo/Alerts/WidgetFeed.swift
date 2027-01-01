@@ -48,7 +48,6 @@ struct WidgetFeed: ViewModifier {
 
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.words) private var words
 
     private var news: News {
@@ -66,7 +65,7 @@ struct WidgetFeed: ViewModifier {
                 if !Sample.isAsked { await SpotlightIndex.update(store, words, session.defaults) }
             }
             // Something may have been written that the hub does not have yet.
-            .onChange(of: scenePhase) { if scenePhase != .active { tell() } }
+            .onLeave(tell)
     }
 
     private func tell() {

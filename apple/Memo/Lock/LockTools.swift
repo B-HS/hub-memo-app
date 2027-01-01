@@ -203,7 +203,9 @@ struct LockWatch: ViewModifier {
     @State private var idle: IdleWatch?
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
-    @Environment(\.scenePhase) private var scenePhase
+    #if os(iOS)
+        @Environment(\.scenePhase) private var scenePhase
+    #endif
 
     func body(content: Content) -> some View {
         let isOpen = !store.vault.openIds.isEmpty
@@ -222,7 +224,7 @@ struct LockWatch: ViewModifier {
                 watch.start()
                 idle = watch
             }
-            .onChange(of: scenePhase) { if scenePhase == .active { idle?.check() } }
+            .onReturn { idle?.check() }
             .onDisappear { idle?.stop() }
     }
 }

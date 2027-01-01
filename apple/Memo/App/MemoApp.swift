@@ -166,15 +166,11 @@ private struct SessionView: View {
                 model.askedDialog = nil
                 navigator.dialog = dialog
             }
-            .onChange(of: scenePhase) { _, phase in
-                switch phase {
-                case .active:
-                    store.wake()
-                    Task { await session.inbox.read(.inbox) }
-                case .background: Background.finish { await store.hide() }
-                default: break
-                }
+            .onReturn {
+                store.wake()
+                Task { await session.inbox.read(.inbox) }
             }
+            .onChange(of: scenePhase) { if scenePhase == .background { Background.finish { await store.hide() } } }
     }
 }
 
