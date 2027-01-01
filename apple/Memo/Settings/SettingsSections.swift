@@ -121,7 +121,7 @@ private struct TimeZoneBox: View {
                 Icon(.chevronDown, size: 14).foregroundStyle(.mutedInk)
             }
             .padding(.horizontal, 10)
-            .frame(width: 272, height: 32)
+            .frame(width: 272, height: Hand.field)
             .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(.field) }
             .contentShape(.rect)
         }
@@ -184,7 +184,7 @@ struct OfflineSettings: View {
             }
         }
         .text(.xs)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Hand.side)
         .padding(.vertical, 12)
         Hairline()
         note(words("keep.rule"), .xxs, isLast: true)
@@ -198,7 +198,7 @@ struct OfflineSettings: View {
 
     private func note(_ text: String, _ size: TextSize, isLast: Bool = false) -> some View {
         VStack(spacing: 0) {
-            Text(verbatim: text).text(size, lineHeight: size == .xs ? 19.5 : 16.5).foregroundStyle(.mutedInk).padding(.horizontal, 14).padding(.vertical, 12)
+            Text(verbatim: text).text(size, lineHeight: size == .xs ? 19.5 : 16.5).foregroundStyle(.mutedInk).padding(.horizontal, Hand.side).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !isLast { Hairline() }
         }

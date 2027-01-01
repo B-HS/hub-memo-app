@@ -10,10 +10,17 @@ struct Hairline: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether what it stands in closes by itself.
+    @Entry fileprivate var isWithoutClose = false
+}
+
 enum BarHeight {
-    static let bar = 40.0
-    static let section = 36.0
-    static let row = 56.0
+    static let bar = Platform.isPhone ? 52.0 : 40.0
+    static let section = Platform.isPhone ? 46.0 : 36.0
+    static let row = Platform.isPhone ? 72.0 : 56.0
+    /// A line of the sidebar or of the folders on a phone.
+    static let side = Platform.isPhone ? 50.0 : 36.0
 }
 
 /// Which side of a cell has a line.
@@ -21,12 +28,30 @@ enum CellLine { case none, leading, trailing }
 
 private struct CellFrame: ViewModifier {
     let line: CellLine
+    @Environment(\.barPlace) private var place
 
     func body(content: Content) -> some View {
         HStack(spacing: 0) {
-            if line == .leading { Hairline(isVertical: true) }
+            if line == .leading, place == .bar { Hairline(isVertical: true) }
             content
-            if line == .trailing { Hairline(isVertical: true) }
+            if line == .trailing, place == .bar { Hairline(isVertical: true) }
+        }
+    }
+}
+
+/// A cell outside of a bar of the app: bare in the one of the system, and with a face of its own where it floats.
+private struct LooseCellStyle: ButtonStyle {
+    let place: BarPlace
+    var isStrong = false
+    var isActive = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let label = configuration.label.contentShape(.rect).opacity(isEnabled ? configuration.isPressed ? 0.5 : 1 : 0.35)
+        if place == .floating {
+            label.foregroundStyle(isStrong ? Tone.onStrong : .ink).floatingFace(.capsule, isStrong: isStrong)
+        } else {
+            label.foregroundStyle(isActive ? Tone.signal : .ink)
         }
     }
 }
@@ -102,7 +127,25 @@ struct BarButton: View {
         }
     }
 
-    var body: some View {
+    @Environment(\.barPlace) private var place
+
+    var body: some View { if place == .bar { cell } else { loose } }
+
+    private var loose: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if isBusy || icon != nil { BarIcon(icon: icon ?? .check, isBusy: isBusy, hasMark: hasMark) }
+                if place == .floating || icon == nil { Text(verbatim: label).font(.memo(16, .semibold)).lineLimit(1).fixedSize() }
+            }
+            .padding(.horizontal, place == .floating ? 20 : 8)
+            .frame(minWidth: 40, minHeight: place == .floating ? 54 : 36)
+        }
+        .buttonStyle(LooseCellStyle(place: place, isStrong: look != .plain, isActive: isActive))
+        .allowsHitTesting(!isBusy)
+        .accessibilityLabel(label)
+    }
+
+    private var cell: some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if isBusy || icon != nil { BarIcon(icon: icon ?? .check, isBusy: isBusy, hasMark: hasMark) }
@@ -147,8 +190,21 @@ struct BarIconButton: View {
         self.action = action
     }
 
+    @Environment(\.barPlace) private var place
+    @Environment(\.isWithoutClose) private var isWithoutClose
+
     var body: some View {
-        Button(action: action) { BarIcon(icon: icon, isBusy: isBusy, hasMark: hasMark).frame(width: width) }
+        if place == .bar { cell } else if isWithoutClose, icon == .x { EmptyView() } else {
+            Button(action: action) { BarIcon(icon: icon, isBusy: isBusy, hasMark: hasMark).frame(width: place == .floating ? 54 : 40, height: place == .floating ? 54 : 36) }
+                .buttonStyle(LooseCellStyle(place: place, isActive: isActive))
+                .allowsHitTesting(!isBusy)
+                .accessibilityLabel(label)
+                .accessibilityAddTraits(isActive ? .isSelected : [])
+        }
+    }
+
+    private var cell: some View {
+        Button(action: action) { BarIcon(icon: icon, isBusy: isBusy, hasMark: hasMark).frame(width: max(width, BarHeight.bar)) }
             .buttonStyle(
                 CellStyle(
                     fill: { isActive ? .ink.faded($0 ? 0.9 : 1) : $0 ? .muted.faded(0.6) : .clear }, ink: { isActive ? .background : $0 ? .ink : .mutedInk }))
@@ -176,11 +232,21 @@ struct BarIconFace: View {
         self.width = width
     }
 
+    @Environment(\.barPlace) private var place
+
     var body: some View {
+        switch place {
+        case .bar: cell
+        case .top: BarIcon(icon: icon).foregroundStyle(.ink).frame(width: 40, height: 36).contentShape(.rect)
+        case .floating: BarIcon(icon: icon).foregroundStyle(.ink).frame(width: 54, height: 54).contentShape(.circle).floatingFace(.circle)
+        }
+    }
+
+    private var cell: some View {
         Hovering { isHovered in
             BarIcon(icon: icon)
                 .foregroundStyle(isActive ? Tone.background : isOpen || isHovered ? .ink : .mutedInk)
-                .frame(width: width)
+                .frame(width: max(width, BarHeight.bar))
                 .frame(maxHeight: .infinity)
                 .background(isActive ? Tone.ink.faded(isHovered ? 0.9 : 1) : isOpen ? .muted : isHovered ? .muted.faded(0.6) : .clear, ignoresSafeAreaEdges: [])
                 .contentShape(.rect)
@@ -198,7 +264,7 @@ private struct BarIcon: View {
         if isBusy {
             Spinner()
         } else {
-            Icon(icon, size: 14).overlay(alignment: .topTrailing) {
+            Icon(icon, size: Platform.isPhone ? 16 : 14).overlay(alignment: .topTrailing) {
                 if hasMark { Rectangle().fill(.signal).frame(width: 6, height: 6).offset(x: 2, y: -2) }
             }
         }
@@ -219,10 +285,14 @@ struct BarMenu<Items: View>: View {
         self.items = items
     }
 
+    @Environment(\.barPlace) private var place
+
     var body: some View {
-        BoxMenu(content: items) { BarIconFace(icon, line: line, isOpen: $0) }
-        .accessibilityLabel(label)
-        .help(label)
+        if place == .top {
+            Menu { items().environment(\.isSystemMenu, true) } label: { BarIconFace(icon) }.accessibilityLabel(label)
+        } else {
+            BoxMenu(content: items) { BarIconFace(icon, line: line, isOpen: $0) }.accessibilityLabel(label).help(label)
+        }
     }
 }
 
@@ -245,7 +315,18 @@ struct PageBar<Lead: View, Content: View, End: View>: View {
         self.end = end
     }
 
+    @Environment(\.isPhoneSheet) private var isPhoneSheet
+
     var body: some View {
+        if isPhoneSheet, let title {
+            SheetHead(title: title) { HStack(spacing: 0, content: end).environment(\.isWithoutClose, true) }
+            Hairline()
+        } else {
+            bar
+        }
+    }
+
+    private var bar: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 lead()
@@ -255,7 +336,7 @@ struct PageBar<Lead: View, Content: View, End: View>: View {
                     }
                     content()
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Hand.side)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 end()
             }
@@ -288,7 +369,7 @@ struct SectionBar<End: View>: View {
                     Text(verbatim: title).text(.xs, .semibold).foregroundStyle(.ink).lineLimit(1).accessibilityAddTraits(.isHeader)
                     if let count { CountText(count) }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Hand.side)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 end()
             }

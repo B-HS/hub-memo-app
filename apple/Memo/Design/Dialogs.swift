@@ -22,7 +22,24 @@ struct DialogFrame<Content: View, Footer: View>: View {
         self.footer = footer
     }
 
-    var body: some View {
+    @Environment(\.isPhoneSheet) private var isPhoneSheet
+
+    var body: some View { if isPhoneSheet { sheet } else { window } }
+
+    private var sheet: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SheetHead(title: title, description: description) {}
+            if Content.self != EmptyView.self { Hairline() }
+            content()
+            if Footer.self != EmptyView.self {
+                if Content.self != EmptyView.self { Hairline() }
+                HStack(spacing: 10, content: footer).environment(\.isSheetFooter, true).padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 8)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var window: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: title).text(.sm, .semibold, lineHeight: 20).foregroundStyle(.ink).accessibilityAddTraits(.isHeader)
@@ -48,6 +65,34 @@ struct DialogFrame<Content: View, Footer: View>: View {
         .fixedSize(horizontal: false, vertical: true)
         .overlay { Rectangle().strokeBorder(.border) }
         .background { Rectangle().fill(.popover).shadow(color: .black.opacity(0.24), radius: 16, y: 8) }
+    }
+}
+
+/// What a sheet is about, with what can be done there and the way out.
+struct SheetHead<End: View>: View {
+    let title: String
+    var description: String?
+    @ViewBuilder let end: () -> End
+    @State private var hasEnd = false
+    @Environment(\.dismissFloating) private var dismiss
+    @Environment(\.words) private var words
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: title).font(.memo(20, .semibold)).foregroundStyle(.ink).accessibilityAddTraits(.isHeader).frame(minHeight: 40)
+                if let description { Text(verbatim: description).font(.memo(15)).lineSpacing(4).foregroundStyle(.mutedInk) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0, content: end).environment(\.barPlace, .top).onGeometryChange(for: Bool.self) { $0.size.width > 1 } action: { hasEnd = $0 }
+                .padding(.horizontal, hasEnd ? 4 : 0).frame(height: 40).background(hasEnd ? .muted : .clear, in: .capsule)
+            Button(action: dismiss) { Icon(.x, size: 14).foregroundStyle(.ink).frame(width: 40, height: 40).background(.muted, in: .circle).contentShape(.circle) }.buttonStyle(.plain)
+                .accessibilityLabel(words("ui.close"))
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, 14)
+        .padding(.top, 6)
+        .padding(.bottom, 14)
     }
 }
 

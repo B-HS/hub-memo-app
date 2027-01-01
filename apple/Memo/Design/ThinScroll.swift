@@ -39,8 +39,13 @@ struct BoundedScroll<Content: View>: View {
         self.content = content
     }
 
+    @Environment(\.isPhoneSheet) private var isPhoneSheet
+
     var body: some View {
-        ThinScroll { content().onGeometryChange(for: Double.self) { $0.size.height } action: { height = $0 } }.frame(height: min(height, maxHeight))
+        let shown = min(height, isPhoneSheet ? maxHeight * 1.25 : maxHeight)
+        // A sheet can have less room than that, as over the keyboard.
+        ThinScroll { content().onGeometryChange(for: Double.self) { $0.size.height } action: { height = $0 } }
+            .frame(minHeight: isPhoneSheet ? min(shown, 120) : shown, idealHeight: shown, maxHeight: shown)
     }
 }
 
@@ -108,11 +113,17 @@ struct ScrollThumb: View {
 }
 
 /// A scroll view with a thin thumb.
+extension EnvironmentValues {
+    /// How much of the lower end of a screen something floats over. What scrolls up and down leaves as much after its end.
+    @Entry var floatingRoom = 0.0
+}
+
 struct ThinScroll<Content: View>: View {
     let axis: Axis
     @ViewBuilder let content: () -> Content
     @State private var metrics = ThumbMetrics()
     @State private var position = ScrollPosition()
+    @Environment(\.floatingRoom) private var floatingRoom
 
     init(_ axis: Axis = .vertical, @ViewBuilder content: @escaping () -> Content) {
         self.axis = axis
@@ -120,7 +131,8 @@ struct ThinScroll<Content: View>: View {
     }
 
     var body: some View {
-        ScrollView(axis == .vertical ? .vertical : .horizontal, content: content)
+        ScrollView(axis == .vertical ? .vertical : .horizontal) { content().environment(\.floatingRoom, 0) }
+            .contentMargins(.bottom, axis == .vertical ? floatingRoom : 0, for: .scrollContent)
             .scrollIndicators(.never)
             .scrollPosition($position)
             .onScrollGeometryChange(for: ThumbMetrics.self) { geometry in

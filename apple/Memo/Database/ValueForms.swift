@@ -297,7 +297,7 @@ private struct FileListForm: View {
                 Text(verbatim: words("database.fileNone")).text(.xxs).foregroundStyle(.mutedInk).frame(maxWidth: .infinity, minHeight: 48)
             }
             Hairline()
-            BarButton(words("database.fileAdd"), icon: .plus, line: .none, isBusy: isAdding) { isPicking = true }.frame(maxWidth: .infinity).frame(height: 35)
+            BarButton(words("database.fileAdd"), icon: .plus, line: .none, isBusy: isAdding) { isPicking = true }.frame(maxWidth: .infinity).frame(height: BarHeight.section - 1)
         }
         .frame(width: 256)
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
@@ -331,7 +331,7 @@ private struct FileListForm: View {
                 }
                 .padding(.leading, 12)
                 .padding(.trailing, 4)
-                .frame(height: 35)
+                .frame(height: BarHeight.section - 1)
                 Hairline()
             }
             .onAppear { file = store.files.open(id) }

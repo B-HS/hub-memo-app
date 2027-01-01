@@ -109,6 +109,8 @@ struct SmartFolderDraft {
     var isInboxOpen = false
     /// The memo that is shown to others, over the whole window.
     var presented: MemoPage?
+    /// What goes into the new memo that opens next.
+    var awaitedInsert: InsertKind?
     /// The conversation with an AI beside the memo.
     var sideAskId: String?
     /// The conversation that the list of them begins with. It has no address of its own until something is asked.

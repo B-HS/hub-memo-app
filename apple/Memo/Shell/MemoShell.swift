@@ -106,61 +106,29 @@ struct MemoShell: View {
         return words.title(of: store.pages.view(for: navigator.route), in: store.pages)
     }
 
-    /// Where the user is in the settings.
-    private var settings: SettingsPlace? {
-        guard case .settings(let section, let webhookId) = navigator.route else { return nil }
-        return SettingsPlace(section: section, webhookId: webhookId)
-    }
-
-    /// Which conversation with an AI is open, when the user is there.
-    private var asks: AskPlace? { if case .asks(let id) = navigator.route { AskPlace(id: id) } else { nil } }
+    private var shown: ShownRoute { ShownRoute(route: navigator.route, store: store) }
+    private var settings: SettingsPlace? { shown.settings }
+    private var asks: AskPlace? { shown.asks }
+    private var database: DatabasePlace? { shown.database }
+    private var rowDatabaseRoute: MemoRoute? { shown.rowDatabaseRoute }
+    private var pageId: String? { shown.pageId }
+    private var history: HistoryPlace? { shown.history }
 
     private var peeked: MemoPage? {
         guard let peek = navigator.peek, peek.pageId != pageId, let page = store.pages[peek.pageId], page.kind == .page else { return nil }
         return page
     }
 
-    /// The database that is open. It takes the place of the list as well, because tables are wide.
-    private var database: DatabasePlace? {
-        let place: PagePlace? =
-            switch navigator.route {
-            case .page(let place): place
-            case .list(.pages(.folder(let id))): PagePlace(pageId: id)
-            default: nil
-            }
-        guard let place, let page = store.pages[place.pageId], page.isDatabase else { return nil }
-        return DatabasePlace(page: page, place: place, row: place.rowId.flatMap { store.pages[$0] })
-    }
-
-    /// The database of a row that was opened by itself. From a list it is like any other memo.
-    private var rowDatabaseRoute: MemoRoute? {
-        guard case .page(let place) = navigator.route, place.view == nil, let page = store.pages[place.pageId], page.sourceId != nil, page.trashedAt == nil else {
-            return nil
-        }
-        return page.parentId.map { .page(PagePlace(pageId: $0)) }
-    }
-
     private var hasPeekBeside: Bool { navigator.peek?.place == .side && hasSidePane }
-
-    private var pageId: String? {
-        guard case .page(let place) = navigator.route else { return nil }
-        return place.pageId
-    }
 
     /// The event that is open in the calendar, which shows a month without one. `nil` anywhere else.
     private var calendarEvent: EventPlace?? { if case .list(.calendar(_, let event)) = navigator.route { .some(event) } else { nil } }
-
-    /// What shows of the history of the memo.
-    private var history: HistoryPlace? {
-        guard case .page(let place) = navigator.route, let page = store.pages[place.pageId], page.kind == .page, !page.isDatabase else { return nil }
-        return place.history
-    }
 
     @ViewBuilder private var content: some View {
         let view = store.pages.view(for: navigator.route)
         let hasBody = asks.map { $0.id != nil } ?? calendarEvent.map { $0 == nil } ?? (settings == nil ? pageId != nil && history != .list : settings?.section != nil)
         if width == .phone {
-            PhoneShell(view: view, pageId: pageId, history: history, settings: settings, database: database, rowDatabaseRoute: rowDatabaseRoute, asks: asks)
+            PhoneShell()
         } else {
             HStack(spacing: 0) {
                 let isCollapsed = width == .wide ? $isWideCollapsed : $isTightCollapsed
@@ -193,6 +161,69 @@ struct MemoShell: View {
             #if os(macOS)
                 .ignoresSafeArea(edges: .top)
             #endif
+        }
+    }
+}
+
+/// What a route leads to, as far as this device knows it.
+struct ShownRoute {
+    let route: MemoRoute
+    let store: MemoStore
+
+    var view: ListView { store.pages.view(for: route) }
+
+    /// Where the user is in the settings.
+    var settings: SettingsPlace? {
+        guard case .settings(let section, let webhookId) = route else { return nil }
+        return SettingsPlace(section: section, webhookId: webhookId)
+    }
+
+    /// Which conversation with an AI is open, when the user is there.
+    var asks: AskPlace? { if case .asks(let id) = route { AskPlace(id: id) } else { nil } }
+
+    /// The database that is open. It takes the place of the list as well, because tables are wide.
+    var database: DatabasePlace? {
+        let place: PagePlace? =
+            switch route {
+            case .page(let place): place
+            case .list(.pages(.folder(let id))): PagePlace(pageId: id)
+            default: nil
+            }
+        guard let place, let page = store.pages[place.pageId], page.isDatabase else { return nil }
+        return DatabasePlace(page: page, place: place, row: place.rowId.flatMap { store.pages[$0] })
+    }
+
+    /// The database of a row that was opened by itself. From a list it is like any other memo.
+    var rowDatabaseRoute: MemoRoute? {
+        guard case .page(let place) = route, place.view == nil, let page = store.pages[place.pageId], page.sourceId != nil, page.trashedAt == nil else {
+            return nil
+        }
+        return page.parentId.map { .page(PagePlace(pageId: $0)) }
+    }
+
+    var pageId: String? {
+        guard case .page(let place) = route else { return nil }
+        return place.pageId
+    }
+
+    /// What shows of the history of the memo.
+    var history: HistoryPlace? {
+        guard case .page(let place) = route, let page = store.pages[place.pageId], page.kind == .page, !page.isDatabase else { return nil }
+        return place.history
+    }
+
+    /// The screen above it, where nobody has come from one.
+    var parent: MemoRoute? {
+        switch route {
+        case .home: nil
+        case .page(let place) where history != nil: .page(PagePlace(pageId: place.pageId, view: place.view, history: history == .list ? nil : .list))
+        case .page where database != nil: database?.row == nil ? .home : database?.route
+        case .page: rowDatabaseRoute ?? .list(view)
+        case .list(.calendar(let day, _?)): .list(.calendar(day: day, event: nil))
+        case .settings(.webhooks?, _?): .settings(.webhooks, webhookId: nil)
+        case .settings(_?, _): .settings(nil, webhookId: nil)
+        case .asks(_?): .asks(id: nil)
+        default: .home
         }
     }
 }
@@ -324,74 +355,81 @@ struct BodyColumn: View {
     }
 }
 
-/// One of the three on a phone: the folders, a list or a memo.
+/// One screen at a time on a phone, in the navigation of the system.
 private struct PhoneShell: View {
-    let view: ListView
-    let pageId: String?
-    let history: HistoryPlace?
-    let settings: SettingsPlace?
-    let database: DatabasePlace?
-    let rowDatabaseRoute: MemoRoute?
-    let asks: AskPlace?
+    @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
-    @State private var dragged = 0.0
 
-    private var parent: MemoRoute? {
-        switch navigator.route {
-        case .home: nil
-        case .page(let place) where history != nil:
-            .page(PagePlace(pageId: place.pageId, view: place.view, history: history == .list ? nil : .list))
-        case .page where database != nil: database?.row == nil ? .home : database?.route
-        case .page: rowDatabaseRoute ?? .list(view)
-        case .list(.calendar(let day, _?)): .list(.calendar(day: day, event: nil))
-        case .settings(_?, _): .settings(nil, webhookId: nil)
-        case .asks(_?): .asks(id: nil)
-        default: .home
+    /// The screens under the open one. Whoever comes from a link gets those that lead to it.
+    private var way: [MemoRoute] {
+        var before: [MemoRoute] = []
+        if navigator.past.isEmpty {
+            var next = ShownRoute(route: navigator.route, store: store).parent
+            while let route = next, route != .home, before.count < 8 {
+                before.insert(route, at: 0)
+                next = ShownRoute(route: route, store: store).parent
+            }
+        } else {
+            before = Array(navigator.past.suffix(while: { $0 != .home }))
         }
+        return navigator.route == .home ? [] : (before + [navigator.route]).map(\.screen)
+    }
+
+    private func goBack(to way: [MemoRoute]) {
+        let steps = self.way.count - way.count
+        guard steps > 0 else { return }
+        if navigator.past.count >= steps { for _ in 0..<steps { navigator.goBack() } } else { navigator.replace(way.last ?? .home) }
     }
 
     var body: some View {
-        ZStack {
-            if navigator.route.isWholeScreen {
-                WholeScreen(route: navigator.route).transition(.move(edge: .trailing))
-            } else if let asks {
-                if asks.id == nil { ListColumn(view: view, selectedId: nil, asks: asks).transition(.move(edge: .trailing)) } else {
-                    BodyColumn(view: view, pageId: nil, asks: asks).transition(.move(edge: .trailing))
-                }
-            } else if let settings {
-                if settings.section == nil {
-                    ListColumn(view: view, selectedId: nil, settings: settings).transition(.move(edge: .trailing))
-                } else {
-                    BodyColumn(view: view, pageId: nil, settings: settings).transition(.move(edge: .trailing))
-                }
-            } else if let database {
-                DatabaseColumns(open: database, view: view, hasSidePane: false).transition(.move(edge: .trailing))
-            } else if let pageId, history == .list {
-                ListColumn(view: view, selectedId: pageId, history: history).transition(.move(edge: .trailing))
-            } else if let pageId {
-                BodyColumn(view: view, pageId: pageId, history: history, databaseRoute: rowDatabaseRoute).transition(.move(edge: .trailing))
-            } else if navigator.route == .home {
-                PhoneFolders()
-            } else {
-                ListColumn(view: view, selectedId: nil).transition(.move(edge: .trailing))
-            }
+        NavigationStack(path: Binding(get: { way }, set: goBack)) {
+            PhoneFolders().navigationDestination(for: MemoRoute.self) { PhoneScreen(key: $0).modifier(TopScreen(key: $0)) }
         }
-        .offset(x: dragged)
-        .overlay(alignment: .leading) {
-            if let parent {
-                Color.clear.frame(width: 16).contentShape(.rect).gesture(
-                    DragGesture(minimumDistance: 8)
-                        .onChanged { dragged = max(0, $0.translation.width) }
-                        .onEnded { drag in
-                            let isFar = drag.predictedEndTranslation.width > 160
-                            withAnimation(.easeOut(duration: 0.18)) {
-                                dragged = 0
-                                if isFar { navigator.goUp(to: parent) }
-                            }
-                        })
+        .environment(\.isPhoneScreen, true)
+        .tint(Tone.ink.color)
+    }
+}
+
+extension Collection {
+    /// The longest end of which every element holds.
+    fileprivate func suffix(while holds: (Element) -> Bool) -> SubSequence {
+        var start = endIndex
+        while start != startIndex, holds(self[index(start, offsetBy: -1)]) { start = index(start, offsetBy: -1) }
+        return self[start...]
+    }
+}
+
+private struct TopScreen: ViewModifier {
+    let key: MemoRoute
+    @Environment(Navigator.self) private var navigator
+
+    func body(content: Content) -> some View { content.environment(\.isTopScreen, navigator.route.screen == key) }
+}
+
+private struct PhoneScreen: View {
+    /// The route without what changes on the screen itself.
+    let key: MemoRoute
+    @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+
+    var body: some View {
+        let route = navigator.route.screen == key ? navigator.route : key
+        let shown = ShownRoute(route: route, store: store)
+        if route.isWholeScreen {
+            WholeScreen(route: route)
+        } else if let asks = shown.asks {
+            if asks.id == nil { ListColumn(view: shown.view, selectedId: nil, asks: asks) } else { BodyColumn(view: shown.view, pageId: nil, asks: asks) }
+        } else if let settings = shown.settings {
+            if settings.section == nil { ListColumn(view: shown.view, selectedId: nil, settings: settings) } else { BodyColumn(view: shown.view, pageId: nil, settings: settings) }
+        } else if let database = shown.database {
+            DatabaseColumns(open: database, view: shown.view, hasSidePane: false)
+        } else if let pageId = shown.pageId {
+            if shown.history == .list { ListColumn(view: shown.view, selectedId: pageId, history: shown.history) } else {
+                BodyColumn(view: shown.view, pageId: pageId, history: shown.history, databaseRoute: shown.rowDatabaseRoute)
             }
+        } else {
+            ListColumn(view: shown.view, selectedId: nil)
         }
-        .animation(.easeOut(duration: 0.18), value: navigator.route.screen)
     }
 }
 
@@ -403,36 +441,31 @@ extension MemoRoute {
         case .list(.pages(.tags)): .list(.pages(.tags(TagsView())))
         case .list(.files): .list(.files(kind: nil))
         case .list(.calendar(_, let event)): .list(.calendar(day: nil, event: event))
+        case .page(let place): .page(PagePlace(pageId: place.pageId, view: place.view, history: place.history, rowId: place.rowId))
         default: self
         }
     }
 }
 
 private struct PhoneFolders: View {
-    @Commands private var commands
-    @Environment(Navigator.self) private var navigator
     @Environment(\.words) private var words
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                BarIconButton(words("ask"), .sparkles, width: 48) { navigator.open(.asks(id: nil)) }
-                BarIconButton(words("calendar"), .calendarDays, width: 48) { navigator.open(.list(.calendar(day: nil, event: nil))) }
-                BarIconButton(words("files"), .paperclip, width: 48) { navigator.open(.list(.files(kind: nil))) }
-                InboxButton()
-            }
-            .frame(height: BarHeight.bar - 1)
-            Hairline()
-            ThinScroll { SidebarNav() }
-            Hairline()
-            HStack(spacing: 0) {
-                SidebarFooter()
-                BarButton(words("createMemo"), icon: .squarePen, look: .strong, line: .none, minWidth: 112) { commands.openNewMemo() }
-            }
-            .frame(height: BarHeight.bar)
-        }
-        .background { Rectangle().fill(.sidebar).ignoresSafeArea() }
+        ThinScroll { SidebarNav() }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { Rectangle().fill(.sidebar).ignoresSafeArea() }
+            #if os(iOS)
+                .environment(\.floatingRoom, 84)
+                .navigationTitle(words.brand)
+                .toolbarTitleDisplayMode(.inlineLarge)
+                .toolbar {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        InboxButton().environment(\.barPlace, .top)
+                        AccountMenu()
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) { CreateButton(isFirst: true).padding(.horizontal, 20).padding(.bottom, 8) }
+            #endif
     }
 }
 

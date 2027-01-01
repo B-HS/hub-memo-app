@@ -24,7 +24,7 @@ struct InboxBox: View {
             Segments(
                 label: words("inboxTabs"), options: Tab.allCases.map { ($0, .text(words("inboxTab.\($0.rawValue)"))) }, value: tab, isFlush: true, fillsWidth: true
             ) { tab = $0 }
-            .frame(height: 35)
+            .frame(height: BarHeight.section - 1)
             Hairline()
             content.id(tab).frame(maxWidth: .infinity, maxHeight: .infinity)
             Hairline()
@@ -260,7 +260,7 @@ struct InboxButton: View {
                 .accessibilityLabel(name)
                 .box(isPresented: $navigator.isInboxOpen, alignsEnd: true) {
                     VStack(spacing: 0) {
-                        Text(verbatim: words("inbox")).text(.xs, .semibold).padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 35, alignment: .leading)
+                        Text(verbatim: words("inbox")).text(.xs, .semibold).padding(.horizontal, Hand.side).frame(maxWidth: .infinity, minHeight: 35, alignment: .leading)
                         Hairline()
                         InboxBox { navigator.isInboxOpen = false }
                     }

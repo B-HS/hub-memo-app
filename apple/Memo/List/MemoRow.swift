@@ -77,7 +77,7 @@ struct MemoRow: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Hand.side)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }

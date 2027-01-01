@@ -176,7 +176,7 @@ struct ImportDialog: View {
                             Text(verbatim: FileSize.format(file.size)).font(.system(size: 11, design: .monospaced)).foregroundStyle(.mutedInk)
                         }
                         .padding(.horizontal, 12)
-                        .frame(height: 35)
+                        .frame(height: BarHeight.section - 1)
                     }
                 }
             }

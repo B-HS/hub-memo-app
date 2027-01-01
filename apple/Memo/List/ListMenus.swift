@@ -67,6 +67,7 @@ struct ChoiceBar: View {
     @Commands private var commands
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.barPlace) private var place
     @Environment(\.words) private var words
 
     var body: some View {
@@ -75,7 +76,7 @@ struct ChoiceBar: View {
         let canLeave = !chosen.isEmpty && chosen.allSatisfy(store.pages.canLeavePlace)
         let hasOneSpace = Set(chosen.map { $0.share?.spaceId }).count == 1
 
-        HStack(spacing: 0) {
+        HStack(spacing: place == .floating ? 10 : 0) {
             BarIconButton(words(isPinned ? "choice.unpin" : "choice.pin"), isPinned ? .pinOff : .pin, width: 56) {
                 commands.pin(chosen.filter { $0.isPinned == isPinned }, !isPinned)
             }

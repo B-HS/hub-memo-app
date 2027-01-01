@@ -8,6 +8,8 @@ enum Platform {
     #else
         static let isTouched = true
     #endif
+
+    static var isPhone: Bool { Hand.isPhone }
 }
 
 enum Clipboard {

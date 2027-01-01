@@ -15,10 +15,10 @@ enum ButtonSize {
 
     var height: Double {
         switch self {
-        case .xs: 24
-        case .sm: 28
-        case .md: 32
-        case .lg: 36
+        case .xs: Platform.isPhone ? 34 : 24
+        case .sm: Platform.isPhone ? 38 : 28
+        case .md: Platform.isPhone ? 46 : 32
+        case .lg: Platform.isPhone ? 50 : 36
         }
     }
 
@@ -70,20 +70,23 @@ struct BoxButtonStyle: ButtonStyle {
     var size = ButtonSize.md
     var isWide = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isSheetFooter) private var isSheetFooter
+
+    private var corner: Double { isSheetFooter ? 25 : 2 }
 
     func makeBody(configuration: Configuration) -> some View {
         Hovering { isHovered in
             configuration.label
-                .text(size.text, .medium)
+                .text(isSheetFooter ? .xs : size.text, isSheetFooter ? .semibold : .medium)
                 .lineLimit(1)
                 .foregroundStyle(look.ink)
                 .padding(.horizontal, size.padding)
-                .frame(maxWidth: isWide ? .infinity : nil, minHeight: size.height, maxHeight: size.height)
-                .background(look.fill(isHovered), in: .rect(cornerRadius: 2))
-                .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(look.frame) }
+                .frame(maxWidth: isWide || isSheetFooter ? .infinity : nil, minHeight: isSheetFooter ? 50 : size.height, maxHeight: isSheetFooter ? 50 : size.height)
+                .background(isSheetFooter && (look == .outline || look == .ghost) ? .muted : look.fill(isHovered), in: .rect(cornerRadius: corner))
+                .overlay { RoundedRectangle(cornerRadius: corner).strokeBorder(isSheetFooter ? .clear : look.frame) }
                 .contentShape(.rect)
-                .offset(y: configuration.isPressed ? 1 : 0)
-                .opacity(isEnabled ? 1 : 0.4)
+                .offset(y: configuration.isPressed && !Platform.isPhone ? 1 : 0)
+                .opacity(isEnabled ? configuration.isPressed && Platform.isPhone ? 0.5 : 1 : 0.4)
         }
     }
 }

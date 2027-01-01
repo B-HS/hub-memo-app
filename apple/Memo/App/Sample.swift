@@ -66,6 +66,12 @@ enum Sample {
 
         /// `-look YES` opens what a memo can look like.
         static let showsLook = isAsked && UserDefaults.standard.bool(forKey: "look")
+        /// `-create YES` opens what the button of a phone offers.
+        static let isCreating = isAsked && UserDefaults.standard.bool(forKey: "create")
+        /// `-choose YES` chooses the first two memos of a list.
+        static let isChoosing = isAsked && UserDefaults.standard.bool(forKey: "choose")
+        /// `-login YES` shows the screen of somebody who is not signed in.
+        static let isSignedOut = isAsked && UserDefaults.standard.bool(forKey: "login")
 
         static func makeModel() -> AppModel {
             let defaults = UserDefaults(suiteName: "sample") ?? .standard
@@ -321,6 +327,7 @@ enum Sample {
         private static var garden: Body {
             makeBlocks([
                 text("토마토는 창가 쪽 화분 두 개에 심었다. 물은 이틀에 한 번."),
+                ["type": "paragraph", "content": [["type": "tag", "attrs": ["name": "텃밭"]], ["type": "text", "text": " "], ["type": "tag", "attrs": ["name": "주말"]]]],
                 ["type": "image", "attrs": ["fileId": "photo", "width": 0.75, "caption": "4월 셋째 주, 첫 싹"]],
                 ["type": "syncedBlock", "attrs": ["id": "water"], "content": [text("물 주기: 월, 수, 금, 일 아침 7시")]],
                 ["type": "file", "attrs": ["fileId": "guide", "name": "토마토 기르기.pdf"]],
@@ -400,6 +407,9 @@ enum Sample {
         static let words: String? = nil
         static let showsAuthors = false
         static let showsLook = false
+        static let isCreating = false
+        static let isChoosing = false
+        static let isSignedOut = false
         static func makeModel() -> AppModel { AppModel() }
         static func act(on editor: BodyEditor) async {}
         static let paper: CGImage? = nil

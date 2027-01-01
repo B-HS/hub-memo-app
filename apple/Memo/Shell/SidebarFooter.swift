@@ -112,6 +112,57 @@ struct SidebarFooter: View {
     }
 }
 
+/// The same behind the picture of the user, for the bar of a phone.
+struct AccountMenu: View {
+    @State private var isAsking = false
+    @State private var isLeaving = false
+    @Environment(AppModel.self) private var model
+    @Environment(MemoSession.self) private var session
+    @Environment(MemoStore.self) private var store
+    @Environment(Navigator.self) private var navigator
+    @Environment(Toasts.self) private var toasts
+    @Environment(\.words) private var words
+
+    var body: some View {
+        @Bindable var model = model
+        Menu {
+            Section(session.account.email) {
+                Button { navigator.open(.settings(nil, webhookId: nil)) } label: { Label { Text(verbatim: words("settings")) } icon: { Image(IconName.settings.rawValue).renderingMode(.template) } }
+            }
+            Picker(selection: $model.theme) {
+                Text(verbatim: words("ui.themeSystem")).tag(Theme.system)
+                Text(verbatim: words("ui.themeLight")).tag(Theme.light)
+                Text(verbatim: words("ui.themeDark")).tag(Theme.dark)
+            } label: { Label { Text(verbatim: words("look.theme")) } icon: { Image(IconName.sun.rawValue).renderingMode(.template) } }
+            .pickerStyle(.menu)
+            Picker(selection: $model.language) { ForEach(Language.allCases, id: \.self) { Text(verbatim: $0.name).tag($0) } } label: {
+                Label { Text(verbatim: words("ui.language")) } icon: { Image(IconName.globe.rawValue).renderingMode(.template) }
+            }
+            .pickerStyle(.menu)
+            Divider()
+            Button(role: .destructive) { if store.waitingCount > 0 { isAsking = true } else { signOut() } } label: {
+                Label { Text(verbatim: words("logout")) } icon: { Image(IconName.logOut.rawValue).renderingMode(.template) }
+            }
+        } label: {
+            if isLeaving { Spinner() } else { Avatar(name: session.account.name, address: session.account.image, size: 26).clipShape(.circle).frame(width: 40, height: 36) }
+        }
+        .accessibilityLabel(words("accountMenu", ["name": .text(session.account.name)]))
+        .dialog(isPresented: $isAsking) {
+            ConfirmDialog(
+                title: words("signOutLosesTitle"), description: words("signOutLosesDescription", ["count": .count(store.waitingCount)]),
+                confirmLabel: words("logout"), onConfirm: signOut)
+        }
+    }
+
+    private func signOut() {
+        isLeaving = true
+        Task {
+            do { try await model.signOut() } catch { toasts.fail(words("signOutFailed")) }
+            isLeaving = false
+        }
+    }
+}
+
 private struct FooterIcon: View {
     let icon: IconName
 

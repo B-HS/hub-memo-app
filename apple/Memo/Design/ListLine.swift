@@ -56,7 +56,7 @@ struct ListLine<Leading: View, Trailing: View, Side: View>: View {
             Spacer(minLength: 0)
             trailing()
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Hand.side)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
@@ -81,11 +81,11 @@ struct ChoiceBadge: View {
                 .strikethrough(isExcluded)
                 .lineLimit(1)
                 .foregroundStyle(isChosen ? Tone.onStrong : isExcluded ? .mutedInk : .ink)
-                .padding(.horizontal, 6)
-                .frame(height: 20)
+                .padding(.horizontal, Platform.isPhone ? 12 : 6)
+                .frame(height: Platform.isPhone ? 34 : 20)
                 .background(isChosen ? Tone.strong : .clear, in: .rect(cornerRadius: 2))
                 .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(isChosen ? Tone.clear : .border) }
-                .contentShape(.rect.inset(by: Platform.isTouched ? -5 : 0))
+                .contentShape(.rect.inset(by: Platform.isPhone ? -3 : Platform.isTouched ? -5 : 0))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label ?? text)
@@ -102,12 +102,12 @@ struct FilterChips<Value: Hashable>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            FlowLayout(spacing: 6, lineSpacing: Platform.isTouched ? 12 : 6) {
+            FlowLayout(spacing: Platform.isPhone ? 8 : 6, lineSpacing: Platform.isPhone ? 8 : Platform.isTouched ? 12 : 6) {
                 ForEach(options, id: \.value) { option in
                     ChoiceBadge(text: option.name, isChosen: option.value == value) { onChange(option.value) }
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Hand.side)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.muted.faded(0.2))

@@ -23,7 +23,7 @@ struct TalkSheet: ViewModifier {
             guard let pageId else { return floating.hide(id) }
             let isPhone = width == .phone
             let pane = CommentsPane(pageId: pageId).environment(\.shellWidth, width).foregroundStyle(.ink).frame(maxWidth: isPhone ? .infinity : 448, maxHeight: 720)
-                .overlay { if !isPhone { Rectangle().strokeBorder(.border).allowsHitTesting(false) } }
+                .overlay { if !isPhone, !Platform.isPhone { Rectangle().strokeBorder(.border).allowsHitTesting(false) } }
             floating.show(FloatingItem(id: id, kind: isPhone ? .drawer : .dialog, content: AnyView(pane)) { navigator.talk.close() })
         }
     }
@@ -35,6 +35,7 @@ struct SidePane<Actions: View, Content: View>: View {
     let onClose: () -> Void
     @ViewBuilder let actions: () -> Actions
     @ViewBuilder let content: () -> Content
+    @Environment(\.isPhoneSheet) private var isPhoneSheet
     @Environment(\.words) private var words
 
     var body: some View {
@@ -45,7 +46,7 @@ struct SidePane<Actions: View, Content: View>: View {
             }
             content()
         }
-        .background(.background)
+        .background(isPhoneSheet ? Tone.popover : .background)
     }
 }
 
@@ -95,7 +96,7 @@ private struct PageComments: View {
                 label: words("comment.shelf"), options: MemoThread.State.allCases.map { ($0, .text(words("comment.state.\($0.rawValue)"))) }, value: state, isFlush: true,
                 fillsWidth: true
             ) { chosen = $0 }
-            .frame(height: 35)
+            .frame(height: BarHeight.section - 1)
             Hairline()
             ScrollViewReader { reader in
                 ThinScroll {

@@ -37,7 +37,7 @@ struct TagFilter: View {
                     }
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Hand.side)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.muted.faded(0.2))

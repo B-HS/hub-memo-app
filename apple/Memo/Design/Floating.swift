@@ -76,6 +76,10 @@ extension FloatingItem {
 extension EnvironmentValues {
     /// Closes what the view stands in.
     @Entry var dismissFloating: () -> Void = {}
+    /// Whether it comes up from the lower edge of a phone, as what the system shows there does.
+    @Entry var isPhoneSheet = false
+    /// Whether buttons stand at the end of such a sheet, where they share its width.
+    @Entry var isSheetFooter = false
 }
 
 /// Draws a window and what floats over it.
@@ -113,6 +117,72 @@ struct FloatingHost<Content: View>: View {
     }
 }
 
+enum PhoneSheetHeight {
+    /// For what takes all the room that a sheet can have.
+    static let whole: CGFloat = 4000
+}
+
+/// A handle with what belongs to it: as high as that asks for, but never higher than its room. What scrolls in it gives way first.
+private struct SheetHeight: Layout {
+    let room: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let (width, heights) = (proposal.width ?? 0, heights(of: subviews, width: proposal.width))
+        return CGSize(width: width, height: heights.reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        var y = bounds.minY
+        for (view, height) in zip(subviews, heights(of: subviews, width: bounds.width)) {
+            view.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: height))
+            y += height
+        }
+    }
+
+    private func heights(of subviews: Subviews, width: CGFloat?) -> [CGFloat] {
+        guard let first = subviews.first else { return [] }
+        let handle = first.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        return [handle] + subviews.dropFirst().map { view in
+            min(view.sizeThatFits(ProposedViewSize(width: width, height: nil)).height, max(0, room - handle))
+        }
+    }
+}
+
+/// What is asked or shown over a screen of a phone. It goes away when it is pulled down.
+private struct PhoneSheet: View {
+    let content: AnyView
+    let room: Double
+    let isShown: Bool
+    let onDismiss: () -> Void
+    @State private var pulled = 0.0
+    @Environment(\.accessibilityReduceMotion) private var isStill
+
+    private var shape: UnevenRoundedRectangle { UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34, style: .continuous) }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Rectangle().fill(.shade).ignoresSafeArea().opacity(isShown ? 1 : 0).onTapGesture(perform: onDismiss).accessibilityHidden(true)
+            SheetHeight(room: max(0, room - 8)) {
+                Capsule().fill(.mutedInk.faded(0.5)).frame(width: 36, height: 5).padding(.top, 8).padding(.bottom, 2).frame(maxWidth: .infinity).contentShape(.rect).gesture(pull)
+                    .accessibilityHidden(true)
+                content.environment(\.isPhoneSheet, true).environment(\.isPhoneScreen, false).environment(\.shellWidth, .phone)
+            }
+            .background { shape.fill(.popover).ignoresSafeArea(edges: .bottom) }
+            .offset(y: isShown ? pulled : isStill ? 0 : room + 60)
+            .opacity(isShown || !isStill ? 1 : 0)
+            .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape, onDismiss)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var pull: some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .onChanged { pulled = max(0, $0.translation.height) }
+            .onEnded { drag in if drag.predictedEndTranslation.height > 180 { onDismiss() } else { withAnimation(.snappy) { pulled = 0 } } }
+    }
+}
+
 private struct FloatingLayer: View {
     let item: FloatingItem
     let onDismiss: () -> Void
@@ -133,6 +203,8 @@ private struct FloatingLayer: View {
                 box(self.place(size, by: anchor.offsetBy(dx: -corner.x, dy: -corner.y), .below, false, in: window.size))
             case .hint(let anchor, let place):
                 box(self.place(size, by: anchor.offsetBy(dx: -corner.x, dy: -corner.y), place, false, in: window.size)).allowsHitTesting(false)
+            case .dialog where Platform.isPhone, .drawer where Platform.isPhone:
+                PhoneSheet(content: item.content, room: window.size.height, isShown: isShown, onDismiss: onDismiss)
             case .dialog:
                 ZStack {
                     Rectangle().fill(.shade).ignoresSafeArea().onTapGesture(perform: onDismiss).accessibilityHidden(true)
@@ -157,7 +229,7 @@ private struct FloatingLayer: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .onAppear { withAnimation(.easeOut(duration: item.isBox ? 0.12 : 0.18)) { isShown = true } }
+        .onAppear { withAnimation(item.isBox ? .easeOut(duration: 0.12) : Platform.isPhone ? .smooth(duration: 0.32) : .easeOut(duration: 0.18)) { isShown = true } }
     }
 
     private func box(_ origin: CGPoint) -> some View {
@@ -219,7 +291,8 @@ struct BoxFrame<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        content().overlay { Rectangle().strokeBorder(.border) }.background { Rectangle().fill(.popover).shadow(color: .black.opacity(0.18), radius: 8, y: 4) }
+        let shape = RoundedRectangle(cornerRadius: Platform.isPhone ? 20 : 0, style: .continuous)
+        content().clipShape(shape).overlay { shape.strokeBorder(.border) }.background { shape.fill(.popover).shadow(color: .black.opacity(0.18), radius: 8, y: 4) }
     }
 }
 

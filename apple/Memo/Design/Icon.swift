@@ -10,7 +10,9 @@ struct Icon: View {
         self.size = size
     }
 
+    private var shown: Double { Hand.isPhone && size < 24 ? (size * 1.25).rounded() : size }
+
     var body: some View {
-        Image(name.rawValue).renderingMode(.template).resizable().frame(width: size, height: size).accessibilityHidden(true)
+        Image(name.rawValue).renderingMode(.template).resizable().frame(width: shown, height: shown).accessibilityHidden(true)
     }
 }

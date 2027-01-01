@@ -1,6 +1,20 @@
 import CoreText
 import SwiftUI
 
+/// The measures of the web are for a pointer. On a phone everything is made for the hand that holds it, besides the widgets, which have little room.
+enum Hand {
+    #if os(macOS)
+        static let isPhone = false
+    #else
+        static let isPhone = UIDevice.current.userInterfaceIdiom == .phone && Bundle.main.bundleURL.pathExtension != "appex"
+    #endif
+
+    /// From the edge of the screen to what stands on it.
+    static let side = isPhone ? 18.0 : 14.0
+    /// How high what is written into is.
+    static let field = isPhone ? 46.0 : 32.0
+}
+
 nonisolated enum TextSize: Double, Sendable {
     case xxxs = 9
     case xxs = 11
@@ -10,6 +24,20 @@ nonisolated enum TextSize: Double, Sendable {
     case lg = 18
     case xl = 20
     case xxl = 24
+
+    /// The same step of the scale on a phone, which is held closer than a screen but pressed with a finger.
+    @MainActor var shown: Double {
+        guard Hand.isPhone else { return rawValue }
+        return switch self {
+        case .xxxs: 11
+        case .xxs: 13
+        case .xs: 16
+        case .sm, .base: 17
+        case .lg: 20
+        case .xl: 24
+        case .xxl: 28
+        }
+    }
 }
 
 nonisolated enum TextWeight: String, Sendable {
@@ -74,6 +102,6 @@ private struct TextLook: ViewModifier {
 extension View {
     /// Letters of the design system. `lineHeight` is for texts of several lines.
     func text(_ size: TextSize, _ weight: TextWeight = .regular, _ face: TextFace = .sans, lineHeight: Double? = nil) -> some View {
-        modifier(TextLook(size: size.rawValue, weight: weight, face: face, lineHeight: lineHeight))
+        modifier(TextLook(size: size.shown, weight: weight, face: face, lineHeight: lineHeight.map { $0 * size.shown / size.rawValue }))
     }
 }

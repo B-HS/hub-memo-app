@@ -26,6 +26,8 @@ struct PlaneScroll<Content: View>: View {
     @State private var vertical = ThumbMetrics()
     @State private var horizontal = ThumbMetrics()
 
+    @Environment(\.floatingRoom) private var floatingRoom
+
     init(@ViewBuilder content: @escaping () -> Content) { self.content = content }
 
     private struct Metrics: Equatable {
@@ -35,8 +37,9 @@ struct PlaneScroll<Content: View>: View {
 
     var body: some View {
         ScrollView([.horizontal, .vertical]) {
-            if size.width > 0 { content().frame(minWidth: size.width, minHeight: size.height, alignment: .topLeading).environment(\.planeSize, size) }
+            if size.width > 0 { content().frame(minWidth: size.width, minHeight: size.height, alignment: .topLeading).environment(\.planeSize, size).environment(\.floatingRoom, 0) }
         }
+        .contentMargins(.bottom, floatingRoom, for: .scrollContent)
         .scrollIndicators(.never)
         .defaultScrollAnchor(.topLeading)
         .scrollPosition(Bindable(control).position)

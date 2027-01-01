@@ -10,6 +10,7 @@ struct SidebarNav: View {
     @Environment(MemoSession.self) private var session
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.isPhoneScreen) private var isPhoneScreen
     @Environment(\.words) private var words
 
     /// The list that is open, which is none on a screen of its own.
@@ -17,7 +18,7 @@ struct SidebarNav: View {
         switch navigator.route {
         case .list(let view): view
         case .page: store.pages.view(for: navigator.route)
-        case .home: .all
+        case .home: isPhoneScreen ? nil : .all
         default: nil
         }
     }
@@ -46,6 +47,12 @@ struct SidebarNav: View {
                     SidebarRow(
                         words("tasks"), .listTodo, count: pages.tasks(in: store.sources, userId: store.userId).count, isActive: view == .tasks, isCollapsed: isCollapsed
                     ) { navigator.open(.list(.tasks)) }
+                }
+                // A phone has no bar over everything for these.
+                if isPhoneScreen {
+                    SidebarRow(words("calendar"), .calendarDays) { navigator.open(.list(.calendar(day: nil, event: nil))) }
+                    SidebarRow(words("files"), .paperclip) { navigator.open(.list(.files(kind: nil))) }
+                    SidebarRow(words("ask"), .sparkles) { navigator.open(.asks(id: nil)) }
                 }
             }
             if !favorites.isEmpty || !pins.isEmpty {
@@ -163,7 +170,7 @@ struct FolderTree: View {
         ForEach(rows) { row in
             SidebarRow(
                 words.name(of: row.folder), count: counts[row.id] ?? 0, isActive: row.id == selectedId, isCollapsed: isCollapsed, isLight: true,
-                indent: Double(min(row.depth, Self.maxIndent)) * 16
+                indent: Double(min(row.depth, Self.maxIndent)) * (Platform.isPhone ? 22 : 16) - (Platform.isPhone ? 8 : 0)
             ) {
                 HStack(spacing: 0) {
                     toggle(row)
@@ -174,9 +181,9 @@ struct FolderTree: View {
             }
             .actionMenu { commands.placeActions(row.folder) }
             .pageDrag(isCollapsed || row.folder.isNotesFolder || !store.pages.canLeavePlace(row.folder) ? [] : [row.id])
-            .pageDrop(on: row.folder, height: 36)
+            .pageDrop(on: row.folder, height: BarHeight.side)
             .accessibilityHint(row.hasChildren ? words(row.isExpanded ? "menuCollapse" : "menuExpand") : "")
-            .frame(height: isCollapsed && row.depth > 0 ? 0 : 36, alignment: .top)
+            .frame(height: isCollapsed && row.depth > 0 ? 0 : BarHeight.side, alignment: .top)
             .clipped()
             .accessibilityHidden(isCollapsed && row.depth > 0)
         }
@@ -187,7 +194,7 @@ struct FolderTree: View {
             .rotationEffect(.degrees(row.isExpanded ? 90 : 0))
             .animation(.easeOut(duration: 0.15), value: row.isExpanded)
             .opacity(row.hasChildren && !isCollapsed ? 1 : 0)
-            .frame(width: 16, height: 36)
+            .frame(width: Platform.isPhone ? 24 : 16, height: BarHeight.side)
             .contentShape(.rect)
             .highPriorityGesture(TapGesture().onEnded { session.toggleFolder(row.id) }, isEnabled: row.hasChildren && !isCollapsed)
     }

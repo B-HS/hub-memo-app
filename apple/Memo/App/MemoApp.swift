@@ -117,6 +117,7 @@ struct RootView: View {
             switch model.phase {
             case .launching: Color.clear
             case .signedOut: FloatingHost { LoginScreen() }
+            case .signedIn where Sample.isSignedOut: FloatingHost { LoginScreen() }
             case .signedIn(let session): SessionView(route: route).environment(session).environment(session.store).id(ObjectIdentifier(session))
             }
         }

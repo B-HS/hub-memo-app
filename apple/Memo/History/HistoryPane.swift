@@ -151,7 +151,7 @@ private struct HistoryRowView: View {
             }
             .foregroundStyle(.mutedInk)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Hand.side)
         .frame(maxWidth: .infinity, minHeight: BarHeight.row - 1, alignment: .leading)
         .accessibilityElement(children: .combine)
     }

@@ -12,12 +12,15 @@ struct SettingsLine<Control: View>: View {
     let label: String
     let hint: String
     var controlWidth = 232.0
+    /// Whether the control is small enough to stand at the end of the words on a phone.
+    var isSmall = false
     @ViewBuilder let control: () -> Control
     @Environment(\.hasWideSettings) private var isWide
 
-    init(_ label: String, hint: String, controlWidth: Double = 232, @ViewBuilder control: @escaping () -> Control) {
+    init(_ label: String, hint: String, controlWidth: Double = 232, isSmall: Bool = false, @ViewBuilder control: @escaping () -> Control) {
         self.label = label
         self.hint = hint
+        self.isSmall = isSmall
         self.controlWidth = controlWidth
         self.control = control
     }
@@ -26,20 +29,31 @@ struct SettingsLine<Control: View>: View {
         VStack(spacing: 0) {
             if isWide {
                 HStack(spacing: 0) {
-                    name.padding(.horizontal, 14).frame(width: Self.nameWidth - 1, alignment: .leading)
+                    name.padding(.horizontal, Hand.side).frame(width: Self.nameWidth - 1, alignment: .leading)
                     Color.clear.frame(width: 1, height: 1)
                     control().padding(.horizontal, 8).frame(width: controlWidth, alignment: .leading)
                     words.padding(.horizontal, 8).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.vertical, 6)
                 .background(alignment: .leading) { Hairline(isVertical: true).padding(.leading, Self.nameWidth - 1) }
+            } else if isSmall, Platform.isPhone {
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        name
+                        words
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    control()
+                }
+                .padding(.horizontal, Hand.side)
+                .padding(.vertical, 12)
             } else {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Platform.isPhone ? 10 : 6) {
                     name
                     control()
                     words
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Hand.side)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -66,7 +80,7 @@ struct SettingSwitch: View {
         self.onChange = onChange
     }
 
-    var body: some View { SettingsLine(label, hint: hint) { BoxSwitch(label: label, isOn: isOn, onChange: onChange) } }
+    var body: some View { SettingsLine(label, hint: hint, isSmall: true) { BoxSwitch(label: label, isOn: isOn, onChange: onChange) } }
 }
 
 /// One of a few, all of which are in sight.
@@ -109,7 +123,7 @@ struct SettingButton: View {
     }
 
     var body: some View {
-        SettingsLine(label, hint: hint) {
+        SettingsLine(label, hint: hint, isSmall: true) {
             BoxButton(action, icon: icon, look: .outline, size: .sm, action: onPress).accessibilityLabel("\(label): \(action)")
         }
     }

@@ -9,32 +9,48 @@ struct ViewToolbar: View {
     let onSelect: (String) -> Void
     @Environment(MemoStore.self) private var store
     @Environment(Navigator.self) private var navigator
+    @Environment(\.isPhoneScreen) private var isPhoneScreen
     @Environment(\.words) private var words
 
     var body: some View {
         let isForm = shown.view.type == .form
         VStack(spacing: 0) {
             Hairline()
-            HStack(spacing: 0) {
-                ViewTabs(views: views, selected: shown.view, isLocked: shown.isLocked, onSelect: onSelect)
-                if isForm {
-                    FormBarButtons(source: shown.source, view: shown.view, isLocked: shown.isLocked)
-                } else {
-                    FilterMenu(shown: shown)
-                    SortMenu(viewId: shown.view.id, properties: shown.context.properties, count: shown.view.sorts.count)
+            let tabs = ViewTabs(views: views, selected: shown.view, isLocked: shown.isLocked, onSelect: onSelect)
+            if isPhoneScreen {
+                tabs.frame(height: BarHeight.section - 1)
+                Hairline()
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    tools(isForm)
                 }
-                if !shown.isLocked {
-                    BarBox(words("database.layout"), .settings2) { ViewSettingsForm(viewId: shown.view.id) }
-                    BarIconButton(words("automation.title"), .zap, width: 36) {
-                        if let database = store.pages[shown.source.databaseId] { navigator.dialog = .automations(database) }
-                    }
-                    if !isForm { BarBox(words("database.properties"), .slidersHorizontal) { PropertiesForm(viewId: shown.view.id) } }
+                .frame(height: BarHeight.section - 1)
+            } else {
+                HStack(spacing: 0) {
+                    tabs
+                    tools(isForm)
                 }
+                .frame(height: BarHeight.section - 1)
+                .background(.muted.mixed(0.35, with: .background))
             }
-            .frame(height: BarHeight.section - 1)
-            .background(.muted.mixed(0.35, with: .background))
             Hairline()
             if !isForm { ViewChoiceBar(shown: shown) }
+        }
+    }
+
+    @ViewBuilder private func tools(_ isForm: Bool) -> some View {
+        if isForm {
+            FormBarButtons(source: shown.source, view: shown.view, isLocked: shown.isLocked)
+        } else {
+            FilterMenu(shown: shown)
+            SortMenu(viewId: shown.view.id, properties: shown.context.properties, count: shown.view.sorts.count)
+        }
+        if !shown.isLocked {
+            BarBox(words("database.layout"), .settings2) { ViewSettingsForm(viewId: shown.view.id) }
+            BarIconButton(words("automation.title"), .zap, width: 36) {
+                if let database = store.pages[shown.source.databaseId] { navigator.dialog = .automations(database) }
+            }
+            if !isForm { BarBox(words("database.properties"), .slidersHorizontal) { PropertiesForm(viewId: shown.view.id) } }
         }
     }
 }
@@ -213,7 +229,7 @@ struct ViewChoiceBar: View {
                     if view.hasOwnChoice { tools.dropChoice(view) } else { tools.clearChoice(view) }
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Hand.side)
             .padding(.vertical, 8)
             .background(.muted.mixed(0.2, with: .card))
             .accessibilityElement(children: .contain)
@@ -317,7 +333,7 @@ private struct SortForm: View {
                         }
                     } label: { AddLabel(text: words("database.sortAdd"), icon: .plus, isOpen: $0) }
                     .padding(.horizontal, 6)
-                    .frame(height: 36)
+                    .frame(height: BarHeight.section)
                 }
             }
             .frame(width: 336)
@@ -394,7 +410,7 @@ struct PropertiesForm: View {
                                 .foregroundStyle(.mutedInk)
                                 .padding(.leading, 12)
                                 .padding(.trailing, 4)
-                                .frame(height: 35)
+                                .frame(height: BarHeight.section - 1)
                                 Hairline()
                             }
                         }
@@ -426,7 +442,7 @@ struct PropertiesForm: View {
             }
         }
         .padding(.trailing, 4)
-        .frame(height: 35)
+        .frame(height: BarHeight.section - 1)
     }
 
     private func save(_ view: MemoView, _ columns: [PropertyInView]) { tools.changeLook(of: view) { $0.properties = columns.map(\.shown) } }
@@ -459,7 +475,7 @@ struct FormLine: View {
                 }
                 .foregroundStyle(.ink)
                 .padding(.horizontal, 12)
-                .frame(height: 36)
+                .frame(height: BarHeight.section)
                 .background(isHovered ? Tone.muted.faded(0.6) : .clear)
                 .contentShape(.rect)
             }

@@ -156,7 +156,7 @@ struct PublishPanel: View {
                     }
                     .text(.xs, .regular, .mono)
                     .padding(.horizontal, 10)
-                    .frame(height: 32)
+                    .frame(height: Hand.field)
                     .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(isWrong ? Tone.destructive : .field) }
                     if let publication {
                         if text != publication.slug {

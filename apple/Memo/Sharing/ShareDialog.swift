@@ -19,7 +19,7 @@ struct ShareDialog: View {
             VStack(spacing: 0) {
                 if page.isOwn {
                     Segments(label: words("share.tabs"), options: ShareTab.allCases.map { ($0, .text(words("share.tab.\($0.rawValue)"))) }, value: tab, isFlush: true, fillsWidth: true) { tab = $0 }
-                        .frame(height: 35)
+                        .frame(height: BarHeight.section - 1)
                     Hairline()
                 }
                 switch tab {
@@ -155,7 +155,7 @@ private struct PeoplePanel: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Hand.side)
         .padding(.vertical, 12)
         Hairline()
         let layout = isNarrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 16))
@@ -170,7 +170,7 @@ private struct PeoplePanel: View {
                 BoxButton(words("share.linkMake"), icon: .link2, look: .outline, isBusy: busyKey == "link") { invite("link", email: nil, as: linkRole) }.fixedSize()
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Hand.side)
         .padding(.vertical, 12)
         Hairline()
         if let address {
@@ -178,7 +178,7 @@ private struct PeoplePanel: View {
                 CopyField(label: words("share.address"), text: address)
                 BoxButton(words("publishCopy"), icon: .copy, look: .outline) { copy(address, "publishCopied") }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Hand.side)
             .padding(.vertical, 12)
             .background(Tone.muted.faded(0.3))
             Hairline()
@@ -205,7 +205,7 @@ private struct PeoplePanel: View {
         if access.canManage, page.parentId != nil {
             SwitchField(words("share.inherits"), hint: words("share.inheritsHint"), isOn: access.inherits) { next in run("inherits") { await tools.setInheritance(of: page.id, next) } }
                 .disabled(busyKey != nil)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Hand.side)
                 .padding(.vertical, 12)
         }
     }
@@ -280,7 +280,7 @@ struct CopyField: View {
     var body: some View {
         Text(verbatim: text).text(.xs, .regular, .mono).foregroundStyle(.ink).lineLimit(1).textSelection(.enabled)
             .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: Hand.field, maxHeight: Hand.field, alignment: .leading)
             .background(.card)
             .overlay { RoundedRectangle(cornerRadius: 2).strokeBorder(.field) }
             .accessibilityLabel(label)

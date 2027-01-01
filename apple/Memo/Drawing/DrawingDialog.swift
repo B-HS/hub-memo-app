@@ -9,16 +9,19 @@ struct WorkFrame<Bar: View, Content: View, Footer: View>: View {
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
 
+    @Environment(\.isPhoneSheet) private var isPhoneSheet
+
     var body: some View {
         VStack(spacing: 0) {
             bar()
             content().frame(maxWidth: .infinity, maxHeight: .infinity).background(.muted.faded(0.3)).clipped()
             Hairline()
-            HStack(spacing: 8) { footer() }.padding(12).background(.muted.faded(0.35))
+            HStack(spacing: 8) { footer() }.padding(12).background(isPhoneSheet ? Tone.clear : .muted.faded(0.35))
         }
+        .frame(idealHeight: isPhoneSheet ? PhoneSheetHeight.whole : nil)
         .frame(maxWidth: 1024, maxHeight: .infinity)
-        .overlay { Rectangle().strokeBorder(.border) }
-        .background { Rectangle().fill(.popover).shadow(color: .black.opacity(0.24), radius: 16, y: 8) }
+        .overlay { if !isPhoneSheet { Rectangle().strokeBorder(.border) } }
+        .background { if !isPhoneSheet { Rectangle().fill(.popover).shadow(color: .black.opacity(0.24), radius: 16, y: 8) } }
     }
 }
 
@@ -33,7 +36,7 @@ struct WorkBar<Leading: View, Trailing: View>: View {
                 ScrollView(.horizontal) { HStack(spacing: 0, content: leading).frame(maxHeight: .infinity) }.scrollIndicators(.never)
                 trailing()
             }
-            .frame(height: 35)
+            .frame(height: BarHeight.section - 1)
             Hairline()
         }
         .background(.muted.faded(0.3))

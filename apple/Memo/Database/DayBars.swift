@@ -283,7 +283,7 @@ struct PeriodBar: View {
                 BarIconButton(words("database.periodBack"), .chevronLeft, line: .trailing) { onMove(-1) }
                 BarIconButton(words("database.periodOn"), .chevronRight, line: .trailing) { onMove(1) }
                 BarButton(words("database.today"), line: .trailing, action: onToday)
-                Text(verbatim: title).text(.xs, .semibold).monospacedDigit().lineLimit(1).padding(.horizontal, 14)
+                Text(verbatim: title).text(.xs, .semibold).monospacedDigit().lineLimit(1).padding(.horizontal, Hand.side)
                 Spacer(minLength: 0)
                 if !undated.isEmpty {
                     BoxMenu {
