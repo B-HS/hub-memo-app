@@ -2,11 +2,12 @@
 # Builds and signs the app for a device, and gives it to the hub, from where it is installed.
 #   release.sh ios|macos <build number> [--keep]
 # --keep leaves the file in build/release and sends nothing. The keys come from the environment, see docs/release-app.md. Nothing here prints them.
+# MEMO_VERSION is the version of the app, which a tag gives. Without it the one of the project is used.
 set -eu
 cd "$(dirname "$0")/../.."
 platform=$1 build=$2 keep=${3:-}
 hub=${MEMO_HUB:-https://api.gumyo.net/api/memo}
-version=$(sed -n 's/.*MARKETING_VERSION = \([0-9.]*\);.*/\1/p' apple/Memo.xcodeproj/project.pbxproj | sort -u | tail -1)
+version=${MEMO_VERSION:-$(sed -n 's/.*MARKETING_VERSION = \([0-9.]*\);.*/\1/p' apple/Memo.xcodeproj/project.pbxproj | sort -u | tail -1)}
 work=$(mktemp -d)
 out=build/release
 mkdir -p "$out"
@@ -46,11 +47,14 @@ if [ "$platform" = macos ]; then
     node apple/scripts/profiles.mjs "$key" "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$serial" net.gumyo.memo net.gumyo.memo.widgets net.gumyo.memo.share > "$work/profiles"
 fi
 
+# What went wrong in a log. Some failures, as of the compiler itself, have no line that says error.
+explain() { grep -E "$2" "$1" | sort -u | head -100 | grep . || tail -60 "$1" | cut -c1-600; }
+
 archive=build/Memo-$platform.xcarchive
 echo "Building $version ($build) for $platform"
 xcodebuild archive -project apple/Memo.xcodeproj -scheme Memo -configuration Release -derivedDataPath build -skipPackagePluginValidation \
-    -destination "$destination" -archivePath "$archive" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$build" > "build/release-$platform.log" 2>&1 || {
-    grep 'error:' "build/release-$platform.log" | sort -u | head -100
+    -destination "$destination" -archivePath "$archive" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" > "build/release-$platform.log" 2>&1 || {
+    explain "build/release-$platform.log" 'error:'
     exit 1
 }
 
@@ -86,7 +90,7 @@ cat > "$work/options.plist" << PLIST
 PLIST
 # shellcheck disable=SC2086
 xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$work/options.plist" -exportPath "build/export-$platform" $sign > "build/export-$platform.log" 2>&1 || {
-    grep -E 'error|Error' "build/export-$platform.log" | sort -u | head -40
+    explain "build/export-$platform.log" 'error|Error'
     exit 1
 }
 
