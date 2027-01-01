@@ -46,6 +46,8 @@ struct BoundedScroll<Content: View>: View {
         // A sheet can have less room than that, as over the keyboard.
         ThinScroll { content().onGeometryChange(for: Double.self) { $0.size.height } action: { height = $0 } }
             .frame(minHeight: isPhoneSheet ? min(shown, 120) : shown, idealHeight: shown, maxHeight: shown)
+            // Only what fills a screen has something floating over its end.
+            .environment(\.floatingRoom, 0)
     }
 }
 
