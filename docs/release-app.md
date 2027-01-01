@@ -4,11 +4,23 @@ App Store와 TestFlight는 쓰지 않는다. iPhone은 Ad Hoc(등록한 기기�
 
 ## 순서
 
-1. 앱의 버전을 올릴 때는 `apple/Memo.xcodeproj`의 `MARKETING_VERSION`을 바꾼다. 빌드 번호는 Actions의 실행 번호에 100을 더한 값이라서 고칠 것이 없다. Mac에서 직접 만들어 먼저 올린 번호(1부터)와 겹치면 hub가 거절하기 때문이다.
-2. Actions > **Release the app** > Run workflow. iPhone과 Mac을 차례로 만든다. 하나만 만들 수도 있다.
+1. 올릴 커밋에 `app-v<버전>` 태그를 달아 올린다. 태그의 숫자가 앱의 버전이 되므로 `apple/Memo.xcodeproj`는 고치지 않는다.
+
+   ```bash
+   git switch main && git pull --ff-only
+   git tag app-v1.1.0 && git push origin app-v1.1.0
+   ```
+
+2. Actions의 **Release the app**이 iPhone과 Mac을 따로 만들고 서명해 hub에 올린다. 한쪽만 실패하면 그 실행에서 Re-run failed jobs를 누른다. 올라간 쪽은 다시 만들지 않는다.
 3. 메모 웹의 설정 > 앱에서 설치한다. iPhone은 Safari로 열어야 설치를 묻는다.
 
-Mac에서 직접 만들 때는 아래의 값을 환경변수로 두고 `apple/scripts/release.sh ios 12 --keep`을 실행한다. `--keep`은 hub에 올리지 않고 `build/release`에 둔다. 숫자는 빌드 번호이고 hub에 올릴 때는 앞의 것보다 커야 한다.
+- `v1.1.0`처럼 `app-`이 없는 태그는 `memo` 명령의 릴리스이다. 앱은 만들지 않는다.
+- 빌드 번호는 Actions의 실행 번호에 100을 더한 값이다. hub는 이미 있는 것보다 큰 번호만 받는다. 그래서 태그로 한 번 올린 뒤에 Mac에서 직접 올리려면 그보다 큰 번호를 준다.
+- Actions에서 직접 실행하면(Run workflow) 서명까지만 해 보고 hub에 올리지 않는다. 열쇠를 넣거나 바꾼 뒤에 쓴다.
+- GitHub의 Mac은 `xcode-27`이고 Xcode는 27.3으로 고정했다. 앱을 만드는 Mac의 Xcode를 올리면 여기도 함께 올린다.
+- GitHub의 Mac은 1분이 Linux의 10분으로 계산된다. 저장소 변수 `MAC_RUNNER`에 직접 연결한 Mac의 라벨을 넣으면 그 Mac이 대신한다.
+
+Mac에서 직접 만들 때는 아래의 값을 환경변수로 두고 `apple/scripts/release.sh ios 12 --keep`을 실행한다. `--keep`은 hub에 올리지 않고 `build/release`에 둔다. 숫자는 빌드 번호이고, 버전은 프로젝트의 것을 쓰거나 `MEMO_VERSION`으로 준다.
 
 ## 저장소의 비밀 값
 
@@ -29,4 +41,4 @@ Settings > Secrets and variables > Actions에 넣는다. 값은 코드, 문서, 
 - Mac의 공증은 앱 안의 확장까지 본다. 확장에 hardened runtime이 없으면 `Invalid`가 된다. 이유는 `xcrun notarytool log <id>`에 나온다.
 - 권한 파일의 푸시는 `development`이다. iPhone은 내보낼 때 Xcode가, Mac은 `release.sh`가 `production`으로 바꾼다.
 - iPhone 앱은 프로파일이 끝나는 1년 뒤에 열리지 않는다. 그 전에 한 번 다시 만들어 설치한다.
-- 2027-01-01에 진짜 열쇠로 iPhone의 서명과 Mac의 서명, 공증까지 통과했다. 아직 보지 못한 것은 hub의 `done` 답이다.
+- 2027-01-01에 Mac에서 직접 만든 두 앱을 진짜 열쇠로 서명하고 hub에 올려 설치했다. 태그로 올리는 것은 아직 해 보지 않았다.
