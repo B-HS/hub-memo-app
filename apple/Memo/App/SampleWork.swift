@@ -44,6 +44,9 @@
         static func dialog(_ name: String, _ pages: [MemoPage]) -> DialogRequest? {
             switch name {
             case "lock": return pages.first { $0.id == "trip" }.map(DialogRequest.lock)
+            case "purge": return pages.first { $0.id == "trip" }.map(DialogRequest.removeForGood)
+            case "convert": return pages.first { $0.id == "read" }.map(DialogRequest.convertFolder)
+            case "event-remove": return events.first.flatMap(CalendarEvent.init(hub:)).map { .removeEvent($0) }
             case "event": return events.first.flatMap(CalendarEvent.init(hub:)).map { .event($0) }
             case "connect": return pages.first { $0.id == pageId }.map { .connect($0) }
             case "blog": return pages.first { $0.id == pageId }.map { .blogDraft($0) }

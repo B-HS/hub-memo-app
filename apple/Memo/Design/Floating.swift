@@ -155,19 +155,25 @@ private struct PhoneSheet: View {
     let isShown: Bool
     let onDismiss: () -> Void
     @State private var pulled = 0.0
+    /// The system darkens the screen and draws the question by itself.
+    @State private var isSystemQuestion = false
     @Environment(\.accessibilityReduceMotion) private var isStill
 
     private var shape: UnevenRoundedRectangle { UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34, style: .continuous) }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Rectangle().fill(.shade).ignoresSafeArea().opacity(isShown ? 1 : 0).onTapGesture(perform: onDismiss).accessibilityHidden(true)
+            Rectangle().fill(.shade).ignoresSafeArea().opacity(isShown && !isSystemQuestion ? 1 : 0).onTapGesture(perform: onDismiss).accessibilityHidden(true)
             SheetHeight(room: max(0, room - 8)) {
                 Capsule().fill(.mutedInk.faded(0.5)).frame(width: 36, height: 5).padding(.top, 8).padding(.bottom, 2).frame(maxWidth: .infinity).contentShape(.rect).gesture(pull)
                     .accessibilityHidden(true)
                 content.environment(\.isPhoneSheet, true).environment(\.isPhoneScreen, false).environment(\.shellWidth, .phone)
             }
             .background { shape.fill(.popover).ignoresSafeArea(edges: .bottom) }
+            // What is measured while the sheet comes up moves with it.
+            .geometryGroup()
+            .onPreferenceChange(IsSystemQuestion.self) { isSystemQuestion = $0 }
+            .opacity(isSystemQuestion ? 0 : 1)
             .offset(y: isShown ? pulled : isStill ? 0 : room + 60)
             .opacity(isShown || !isStill ? 1 : 0)
             .accessibilityAddTraits(.isModal)
