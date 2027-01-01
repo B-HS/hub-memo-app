@@ -3,7 +3,7 @@ import SwiftUI
 
 extension SettingsSection {
     /// The sections that this app has.
-    static let shown: [SettingsSection] = [.general, .writing, .calendar, .offline, .connect, .developer]
+    static let shown: [SettingsSection] = [.general, .writing, .calendar, .offline, .ai, .connect, .transfer, .webhooks, .developer]
 
     var icon: IconName {
         switch self {
@@ -89,7 +89,9 @@ struct SettingsPane: View {
         case .offline: OfflineSettings()
         case .connect: ConnectGuide()
         case .developer: DeveloperSettings()
-        case .notifications, .lock, .ai, .transfer, .webhooks: EmptyView()
+        case .ai: AISettings()
+        case .transfer: TransferSettings()
+        case .notifications, .lock, .webhooks: EmptyView()
         }
     }
 }

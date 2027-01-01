@@ -190,17 +190,10 @@ import SwiftUI
 
     /// Brings a place into sight, wherever it is folded, and leaves the focus in the field.
     private func show(_ match: Match) {
-        var chain: [(editor: BodyEditor, key: String)] = [(match.editor, match.key)]
-        while let block = chain[0].editor.block, let outer = block.editor { chain.insert((outer, block.key), at: 0) }
-        for (index, step) in chain.enumerated() {
-            step.editor.unfold(step.key)
-            if index + 1 < chain.count, let part = chain[index + 1].editor.part { step.editor.block(step.key).show(of: part) }
-        }
+        match.editor.showWithin(match.key)
         if let start = match.editor.text.index(of: match.key).map(match.editor.text.start(of:)) {
             match.editor.choose((start + match.range.lowerBound)..<(start + match.range.upperBound))
         }
-        guard let outer = chain.first, let index = outer.editor.text.index(of: outer.key) else { return }
-        outer.editor.view?.showMiddle(of: outer.editor.text.range(of: index))
     }
 }
 

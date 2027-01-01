@@ -178,7 +178,7 @@ private struct RuleValueField: View {
         switch property.valueKind(of: rule.operation) {
         case .none: EmptyView()
         case .people:
-            let ids = [MemoPage.me] + list.filter { $0 != MemoPage.me }
+            let ids = [MemoPage.me] + texts.people(with: list).filter { $0 != MemoPage.me && $0 != texts.userId }
             chips(label, ids.map { ($0, texts.person($0), nil) }, list)
         case .options: chips(label, property.options.map { ($0.id, $0.name, $0.color ?? .gray) }, list)
         case .groups: chips(label, StatusGroup.allCases.map { ($0.rawValue, texts.group($0), nil) }, list)

@@ -149,6 +149,7 @@ protocol MemoAPI: Sendable {
     func leaveVersion(of pageId: String) async throws
     /// Tells what happens in the memos of the user, and in the text of these pages. It ends when the connection breaks.
     func listen(to pageIds: [String], clientId: String) -> AsyncThrowingStream<LiveEvent, any Error>
+    func sendPresence(_ clientId: String, on pageId: String, _ state: Data?) async throws -> Int
 }
 
 extension HubClient: MemoAPI {

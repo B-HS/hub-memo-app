@@ -127,7 +127,7 @@ struct DatabaseBoard: View {
         let isOver = drag.target?.id == place.id
         return LazyVStack(spacing: 8) {
             ForEach(rows.prefix(limit)) { page in
-                RowCard(page: page, properties: properties, card: card, color: colors.color(of: page), isOpened: page.id == view.openedRowId) { view.onRowOpen(page.id) }
+                RowCard(page: page, properties: properties, card: card, color: colors.color(of: page), isOpened: page.id == view.openedRowId, isReadOnly: view.isReadOnly) { view.onRowOpen(page.id) }
                     .actionMenu { view.actions(for: page, moves: moves(page, place, lanes)) }
                     .rowDrag(drag, page.id, place: place.id, isFixed: view.isReadOnly)
                     .opacity(drag.target != nil && drag.origin == RowDrag.Origin(rowId: page.id, place: place.id) ? 0.4 : 1)

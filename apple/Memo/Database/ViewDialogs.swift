@@ -250,6 +250,7 @@ struct PageLayoutDialog: View {
 struct TemplatesDialog: View {
     let sourceId: String
     let viewId: String
+    @Environment(MemoSession.self) private var session
     @DatabaseTools private var tools
     @Texts private var texts
     @Environment(MemoStore.self) private var store
@@ -274,6 +275,7 @@ struct TemplatesDialog: View {
                     FormLine(words("database.templateAdd"), .plus) { open(tools.createTemplate(in: source), source) }
                 }
             }
+            .task { await session.inbox.readSchedules() }
         }
     }
 
@@ -285,13 +287,15 @@ struct TemplatesDialog: View {
     private func row(_ template: MemoPage, _ source: MemoSource) -> some View {
         let name = texts.name(ofTemplate: template)
         let isDefault = template.id == source.settings["defaultTemplateId"].string
+        let rule = session.inbox.rule(ofTemplate: template.id)
+        let notes = [isDefault ? words("database.templateIsDefault") : nil, rule.map { words.repeating($0.repeat) }].compactMap(\.self)
         return VStack(spacing: 0) {
             HStack(spacing: 4) {
                 Button { open(template.id, source) } label: {
                     Hovering { isHovered in
                         HStack(spacing: 8) {
                             Text(verbatim: name).text(.xs).foregroundStyle(.ink).lineLimit(1)
-                            if isDefault { Text(verbatim: words("database.templateIsDefault")).text(.xxs).foregroundStyle(.mutedInk).fixedSize() }
+                            if !notes.isEmpty { Text(verbatim: notes.joined(separator: ", ")).text(.xxs).foregroundStyle(.mutedInk).fixedSize() }
                             Spacer(minLength: 0)
                         }
                         .padding(.leading, 16)
@@ -301,6 +305,10 @@ struct TemplatesDialog: View {
                     }
                 }
                 .buttonStyle(.plain)
+                IconButton(words("database.templateRepeat", ["name": .text(name)]), .repeat, size: .sm) {
+                    navigator.dialog = .templateRepeat(template, sourceId: sourceId, viewId: viewId)
+                }
+                .opacity(rule == nil ? 0.5 : 1)
                 IconButton(words("database.templateDefault", ["name": .text(name)]), isDefault ? .starFilled : .star, size: .sm) {
                     Task { await tools.changeSettings(of: source, ["defaultTemplateId": isDefault ? .null : .string(template.id)]) }
                 }
@@ -309,6 +317,48 @@ struct TemplatesDialog: View {
             .padding(.trailing, 8)
             .frame(height: 43)
             Hairline()
+        }
+    }
+}
+
+/// Lets a template make a row by itself from time to time. The hub makes the rows, so changing it needs a connection.
+struct TemplateRepeatDialog: View {
+    let template: MemoPage
+    @State private var rule = JSON.null
+    @State private var startsAt = MemoDate.make(Day.adding(1, to: Day.today), MemoDate.firstTime)
+    @State private var isReading = true
+    @Texts private var texts
+    @Environment(MemoSession.self) private var session
+    @Environment(Toasts.self) private var toasts
+    @Environment(\.words) private var words
+
+    var body: some View {
+        SubmitDialog(
+            title: words("templateRepeatTitle"), description: words("templateRepeatDescription", ["name": .text(texts.name(ofTemplate: template))]), submitLabel: words("templateRepeatSave"),
+            canSubmit: !isReading, onSubmit: save
+        ) {
+            if isReading { RowSkeleton(count: 2) } else {
+                VStack(alignment: .leading, spacing: 20) {
+                    RepeatField(rule: rule) { rule = $0 }
+                    if !rule.isNull { StartField(startsAt: startsAt, hint: words("templateRepeatHint")) { startsAt = $0 } }
+                }
+                .padding(16)
+            }
+        }
+        .task {
+            await session.inbox.readSchedules()
+            if let known = session.inbox.rule(ofTemplate: template.id) { (rule, startsAt) = (known.repeat ?? .null, known.startsAt) }
+            isReading = false
+        }
+    }
+
+    private func save() async -> Bool {
+        do {
+            try await session.inbox.setRule(ofTemplate: template.id, from: startsAt, timeZone: TimeZone.current.identifier, rule.isNull ? nil : rule)
+            return true
+        } catch {
+            toasts.fail(words("templateRepeatFailed"))
+            return false
         }
     }
 }

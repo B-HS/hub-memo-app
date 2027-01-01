@@ -73,6 +73,18 @@ extension BodyEditor {
         view.takeFocus()
     }
 
+    /// Puts a button where the caret is. It is a link, so that other apps can show it too.
+    func insertButton(_ automation: Automation) {
+        guard isEditable, let view, let points = Range(view.chosen).flatMap(points) else { return }
+        step {
+            if points.from != points.to { perform { $0.remove(from: points.from, to: points.to) } }
+            guard let point = text.point(at: view.chosen.location) else { return }
+            perform { $0.insertText(point: point, text: automation.name, marks: [BodyMark("link", ["href": .string(BodyLink.button + automation.id)])]) }
+            perform { $0.replace(point: BodyPoint(key: point.key, at: point.at + UInt32(automation.name.utf16.count)), removed: 0, text: " ", marks: []) }
+        }
+        view.takeFocus()
+    }
+
     /// Puts in a formula without letters and opens the field for them.
     func insertFormula() {
         insertAtom(["type": "inlineMath", "attrs": ["latex": ""]])

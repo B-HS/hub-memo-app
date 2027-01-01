@@ -23,6 +23,12 @@ struct LineStates {
     /// Where the words of a search stand, by the name of the line.
     var matches: [String: [Match]] = [:]
 
+    /// What people talk about, and where the others on the page are, by the name of the line.
+    var talks: [String: [Talk]] = [:]
+    var company: [String: [Company]] = [:]
+    /// The buttons that are at work.
+    var runningButtons: Set<String> = []
+
     struct Match: Equatable {
         var range: Range<Int>
         var isCurrent: Bool
@@ -147,6 +153,13 @@ struct LineStyler {
                 at: 0)
         }
 
+        for talk in states.talks[line.key] ?? [] where talk.range == nil {
+            let isSame = { (other: BodyLine?) in other.map { states.talks[$0.key]?.contains(talk) ?? false } ?? false }
+            let fill = Tone.signal.faded(talk.isActive ? 0.16 : 0.08)
+            look.boxes.insert(LineLook.Box(kind: .paint, left: 0, right: 0, fill: fill, top: isSame(above) ? nil : 0, bottom: isSame(below) ? nil : 0), at: 0)
+        }
+        look.cursors = (states.company[line.key] ?? []).filter { $0.cursor != nil }
+
         let isQuoted = line.path.contains { $0.kind == "blockquote" }
         switch line.kind {
         case "heading":
@@ -245,15 +258,47 @@ struct LineStyler {
             }
         }
         text.append(NSAttributedString(string: "\n", attributes: base))
+        frameButtons(text, line)
         if let gap = states.gap, gap.key == line.key, gap.at < line.length {
             text.addAttribute(.kern, value: LineStates.Gap.width, range: NSRange(location: gap.at, length: 1))
         }
         if line.isCode { color(text, line) } else if !line.isObject { markDetected(text, line) }
+        for talk in states.talks[line.key] ?? [] {
+            guard let range = talk.range, range.upperBound < text.length else { continue }
+            text.addAttribute(.backgroundColor, value: Tone.signal.faded(talk.isActive ? 0.32 : 0.16).platform, range: NSRange(range))
+        }
+        for one in states.company[line.key] ?? [] {
+            guard let range = one.range, range.upperBound < text.length else { continue }
+            text.addAttribute(.backgroundColor, value: Tone.people[one.tone].faded(0.24).platform, range: NSRange(range))
+        }
         for match in states.matches[line.key] ?? [] where match.range.upperBound < text.length {
             text.addAttribute(.backgroundColor, value: (match.isCurrent ? Tone.signal : .signal.faded(0.24)).platform, range: NSRange(match.range))
             if match.isCurrent { text.addAttribute(.foregroundColor, value: Tone.onSignal.platform, range: NSRange(match.range)) }
         }
         return text
+    }
+
+    /// A button is a link whose name stands in a frame. The letters around it make room for that.
+    private func frameButtons(_ text: NSMutableAttributedString, _ line: BodyLine) {
+        var at = 0
+        for run in line.runs {
+            let range = NSRange(location: at, length: run.length)
+            at += run.length
+            guard range.length > 0, let id = run.marks.lazy.compactMap({ $0.kind == "link" ? BodyLink.buttonId($0.values["href"].string) : nil }).first else { continue }
+            text.addAttribute(.buttonBox, value: states.runningButtons.contains(id), range: range)
+            text.removeAttribute(.underlineStyle, range: range)
+            let font = Self.font(12 * scale, .medium, .sans)
+            text.addAttribute(.font, value: font, range: range)
+            if let look = text.attribute(.lineLook, at: range.location, effectiveRange: nil) as? LineLook { text.addAttribute(.baselineOffset, value: Self.lift(font, look.lineHeight), range: range) }
+            if states.runningButtons.contains(id) { text.addAttribute(.foregroundColor, value: Tone.mutedInk.platform, range: range) }
+            text.addAttribute(.kern, value: LineFragment.buttonPadding, range: NSRange(location: range.upperBound - 1, length: 1))
+            if range.location > 0 {
+                text.addAttribute(.kern, value: LineFragment.buttonPadding, range: NSRange(location: range.location - 1, length: 1))
+            } else if let style = (text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
+                style.firstLineHeadIndent += LineFragment.buttonPadding
+                text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
+            }
+        }
     }
 
     /// Dates and phone numbers can be pressed.

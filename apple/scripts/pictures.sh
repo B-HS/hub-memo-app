@@ -62,6 +62,27 @@ if [ "$kind" = mac ]; then
     take mac-db-page light /app/p/row-books -size 1500x860
     take mac-db-memo light /app/p/move-memo -size 1360x1000
     take mac-tasks light /app/tasks -size 1360x860
+    take mac-talk light "/app/p/release?thread=slow" -size 1500x960
+    take mac-talk-dark dark "/app/p/release?thread=notice" -size 1360x960
+    take mac-share light /app/p/release -size 1360x860 -dialog share
+    take mac-publish light /app/p/release -size 1360x860 -dialog publish
+    take mac-inbox light /app/inbox -size 1360x860
+    take mac-calendar light /app/calendar -size 1360x860
+    take mac-calendar-dark dark /app/calendar -size 1360x860
+    take mac-event light "/app/calendar?event=sync&on=$(date +%Y-%m-%d)" -size 1360x860
+    take mac-calendar-memo light "/app/p/release?in=calendar" -size 1360x860
+    take mac-event-edit light /app/calendar -size 1360x900 -dialog event
+    take mac-connect-memo light /app/p/release -size 1360x860 -dialog connect
+    take mac-ask light "/app/ask/a1" -size 1360x860
+    take mac-ai light /app/settings/ai -size 1360x860
+    take mac-present light /app/p/release -size 1360x860 -present release
+    take mac-import light /app/settings/transfer -size 1360x860 -dialog import
+    take mac-export light /app/settings/transfer -size 1360x860 -dialog export
+    take mac-automations light /app/p/moving -size 1360x860 -dialog automations
+    take mac-automation light /app/p/moving -size 1360x960 -dialog automation
+    take mac-webhooks light /app/settings/webhooks -size 1360x860
+    take mac-webhook light "/app/settings/webhooks/w1" -size 1360x860
+    take mac-shared light /app/shared -size 1360x860
 else
     take "$4-home" light /app
     take "$4-list" light /app/all
@@ -86,4 +107,15 @@ else
     take "$4-db-row" light /app/p/row-books
     take "$4-db-memo" light /app/p/move-memo
     take "$4-tasks" light /app/tasks
+    take "$4-talk" light "/app/p/release?thread=slow"
+    take "$4-inbox" light /app/inbox
+    take "$4-calendar" light /app/calendar
+    take "$4-event" light "/app/calendar?event=sync&on=$(date +%Y-%m-%d)"
+    take "$4-present" dark /app/p/release -present release
+    take "$4-import" light /app/settings/transfer -dialog import
+    take "$4-event-edit" light /app/calendar -dialog event
+    take "$4-ask" light "/app/ask/a1"
+    take "$4-automation" light /app/p/moving -dialog automation
+    take "$4-webhook" light "/app/settings/webhooks/w1"
+    take "$4-share" light /app/p/release -dialog share
 fi

@@ -4,7 +4,8 @@ import SwiftUI
 extension MemoSession {
     /// Those who have to do with a page and whose names this device knows: the user and whoever shares it.
     func people(of page: MemoPage) -> [MemoPerson] {
-        [MemoPerson(id: account.id, name: account.name, image: nil)] + (page.share.map { [$0.owner] } ?? [])
+        let others = sharing.access[page.id]?.people ?? page.share.map { [$0.owner] } ?? []
+        return [MemoPerson(id: account.id, name: account.name, image: nil)] + others.filter { $0.id != account.id }
     }
 
     /// Says what somebody who has to do with a page is called.

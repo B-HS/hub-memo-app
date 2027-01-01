@@ -21,6 +21,8 @@ struct PropertyDialog: View {
     @State private var drafts: [OptionDraft]
     @State private var visibility: RowLayout.Visibility
     @State private var trial: TypeTrial?
+    @AutomationTools private var automations
+    @Environment(Navigator.self) private var navigator
     private let firstConfig: JSON
     private let otherSide: MemoProperty?
     @DatabaseTools private var tools
@@ -53,12 +55,18 @@ struct PropertyDialog: View {
     private var saidMirror: String? { mirrorName.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxName)) } }
     private var saidConfig: JSON { type.cleanDefault(config, optionIds: Set(drafts.filter { !$0.said.isEmpty }.map(\.id))).withoutNulls }
 
-    /// Buttons come from the automations, which make their property themselves.
+    /// What a press on the button of this property does.
+    private var button: Automation? { property?.automationId.flatMap { id in automations.room[source.databaseId]?.first { $0.id == id } } }
+
+    private func open(_ button: Automation) {
+        if let database = store.pages[source.databaseId] { navigator.dialog = .automation(button, database, sourceId: source.id, isFromList: false) }
+    }
+
     private var types: [PropertyType] {
         if isFixed { return [type] }
         return PropertyType.allCases.filter { candidate in
             if candidate == .place, candidate != property?.type, !tools.memo.session.account.isAdmin { return false }
-            return property == nil ? candidate != .title && candidate != .button : !Self.connected.contains(candidate)
+            return property == nil ? candidate != .title : !Self.connected.contains(candidate)
         }
     }
 
@@ -108,6 +116,7 @@ struct PropertyDialog: View {
             }
             .padding(16)
         }
+        .task { if property?.type == .button { _ = try? await automations.room.read(source.databaseId) } }
     }
 
     private var typeHint: String? {
@@ -136,6 +145,8 @@ struct PropertyDialog: View {
                             config["prefix"] = prefix.isEmpty ? .null : .string(prefix)
                         }))
             }
+        case .button:
+            if let button { BoxButton(words("automation.buttonEdit"), icon: .circlePlay, look: .outline, size: .sm) { open(button) } }
         default: EmptyView()
         }
     }
@@ -165,14 +176,23 @@ struct PropertyDialog: View {
 
     private func create() async -> Bool {
         let id = UUID().uuidString.lowercased()
-        var made: [String: JSON] = ["id": .string(id), "name": .string(saidName), "type": .string(type.rawValue), "config": saidConfig]
+        // The button itself comes first, and what it does after the property is there.
+        var button: Automation?
+        if type == .button {
+            button = await automations.add(pageId: nil, sourceId: source.id, name: saidName, trigger: .button, actions: [])
+            if button == nil { return false }
+        }
+        let config = button.map { saidConfig.merging(["automationId": .string($0.id)]) } ?? saidConfig
+        var made: [String: JSON] = ["id": .string(id), "name": .string(saidName), "type": .string(type.rawValue), "config": config]
         if type.hasOptions { made["options"] = .array(drafts.new) }
         if type == .relation, let saidMirror { made["mirror"] = ["name": .string(saidMirror)] }
         guard let changed = await tools.changeSource({ try await tools.hub.addProperty(to: source.id, .object(made)) }) else { return false }
         if let view = viewId.flatMap({ store.views[$0] }), !view.look.properties.isEmpty {
             tools.changeLook(of: view) { look in look.properties = source.arranged(in: view).map(\.shown) + [ShownProperty(propertyId: id, isVisible: true)] }
         }
-        return await setVisibility(changed, id)
+        let isDone = await setVisibility(changed, id)
+        if isDone, let button { open(button) }
+        return isDone
     }
 
     private func change(_ property: MemoProperty) async -> Bool {
@@ -291,9 +311,8 @@ struct FixedValueField: View {
             }
         case .person:
             let ids = value?.people ?? []
-            let known = (store.userId.isEmpty ? [] : [store.userId]) + ids.filter { $0 != store.userId }
             FlowLayout(spacing: 6, lineSpacing: 6) {
-                ForEach(known, id: \.self) { id in
+                ForEach(texts.people(with: ids), id: \.self) { id in
                     ChoiceBadge(text: texts.person(id), isChosen: ids.contains(id)) { onChange(.person(ids.contains(id) ? ids.filter { $0 != id } : ids + [id])) }
                 }
             }
@@ -481,7 +500,7 @@ private struct RollupFields: View {
 }
 
 /// Writes a formula with the names of the properties. While the user pauses, the hub says what is wrong with it and what it comes to.
-private struct FormulaField: View {
+struct FormulaField: View {
     private static let maxLength = 10_000
     private static let maxRows = 50
 
