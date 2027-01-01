@@ -1,15 +1,12 @@
 name: Release the app
 
-# 직접 실행하면 앱을 만들고 서명해 hub 에 올린다. 설치는 메모 웹의 설정 > 앱 에서 한다.
-# 열쇠를 넣는 곳은 docs/release-app.md 에 있다. Mac 의 1분은 Linux 의 10배라서 한 작업에서 차례로 만든다.
+# app-v1.2.0 같은 태그를 올리면 iPhone 과 Mac 의 앱을 만들고 서명해 hub 에 올린다. 태그의 숫자가 앱의 버전이다.
+# v1.2.0 은 memo 명령의 태그(Release)라서 여기서는 듣지 않는다. 직접 실행하면 서명까지만 해 보고 올리지 않는다.
+# 한쪽만 실패하면 Re-run failed jobs 로 그쪽만 다시 만든다. 열쇠를 넣는 곳과 순서는 docs/release-app.md 에 있다.
 on:
+    push:
+        tags: ['app-v[0-9]+.[0-9]+.[0-9]+']
     workflow_dispatch:
-        inputs:
-            platforms:
-                description: 만들 것
-                type: choice
-                options: [ios macos, ios, macos]
-                default: ios macos
 
 permissions:
     contents: read
@@ -19,21 +16,42 @@ concurrency:
 
 jobs:
     app:
+        name: ${{ matrix.platform }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { platform: ios, target: aarch64-apple-ios }
+                    - { platform: macos, target: aarch64-apple-darwin }
         runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
         timeout-minutes: 45
         env:
             RUSTUP_TOOLCHAIN: 1.100.1
         steps:
+            # 열쇠가 빠졌으면 오래 만든 뒤가 아니라 지금 멈춘다. 값은 서명하는 단계에만 준다.
+            - name: Look for the keys
+              env:
+                  MISSING: >-
+                      ${{ secrets.ASC_KEY == '' && 'ASC_KEY' || '' }}
+                      ${{ secrets.ASC_KEY_ID == '' && 'ASC_KEY_ID' || '' }}
+                      ${{ secrets.ASC_ISSUER_ID == '' && 'ASC_ISSUER_ID' || '' }}
+                      ${{ secrets.APPLE_TEAM_ID == '' && 'APPLE_TEAM_ID' || '' }}
+                      ${{ secrets.DEVELOPER_ID_P12 == '' && 'DEVELOPER_ID_P12' || '' }}
+                      ${{ secrets.DEVELOPER_ID_PASSWORD == '' && 'DEVELOPER_ID_PASSWORD' || '' }}
+                      ${{ secrets.MEMO_RELEASE_TOKEN == '' && 'MEMO_RELEASE_TOKEN' || '' }}
+              run: |
+                  read -ra missing <<< "$MISSING"
+                  [ ${#missing[@]} -eq 0 ] || { echo "::error::저장소의 비밀 값이 없습니다: ${missing[*]}"; exit 1; }
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - run: rustup toolchain install 1.100.1 --profile minimal --target aarch64-apple-darwin --target aarch64-apple-ios
-            # 저장한 뒤 ~/.cargo 를 정리하므로 직접 연결한 Mac 에서는 쓰지 않는다.
-            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-              if: vars.MAC_RUNNER == ''
-            - run: apple/scripts/core-apple.sh aarch64-apple-darwin aarch64-apple-ios
-            - env:
-                  PLATFORMS: ${{ inputs.platforms }}
+            - run: |
+                  rustup toolchain install 1.100.1 --profile minimal --target aarch64-apple-darwin --target aarch64-apple-ios
+                  xcodebuild -version
+            - run: apple/scripts/core-apple.sh ${{ matrix.target }}
+            - name: Build, sign and give it to the hub
+              env:
+                  PLATFORM: ${{ matrix.platform }}
                   BUILD: ${{ github.run_number }}
                   ASC_KEY: ${{ secrets.ASC_KEY }}
                   ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -42,4 +60,11 @@ jobs:
                   DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
                   DEVELOPER_ID_PASSWORD: ${{ secrets.DEVELOPER_ID_PASSWORD }}
                   MEMO_RELEASE_TOKEN: ${{ secrets.MEMO_RELEASE_TOKEN }}
-              run: for platform in $PLATFORMS; do apple/scripts/release.sh "$platform" "$((BUILD + 100))"; done
+              run: |
+                  keep=--keep
+                  if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+                      keep=
+                      export MEMO_VERSION=${GITHUB_REF_NAME#app-v}
+                  fi
+                  # shellcheck disable=SC2086
+                  apple/scripts/release.sh "$PLATFORM" "$((BUILD + 100))" $keep

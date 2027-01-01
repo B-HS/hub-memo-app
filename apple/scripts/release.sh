@@ -2,11 +2,12 @@
 # Builds and signs the app for a device, and gives it to the hub, from where it is installed.
 #   release.sh ios|macos <build number> [--keep]
 # --keep leaves the file in build/release and sends nothing. The keys come from the environment, see docs/release-app.md. Nothing here prints them.
+# MEMO_VERSION is the version of the app, which a tag gives. Without it the one of the project is used.
 set -eu
 cd "$(dirname "$0")/../.."
 platform=$1 build=$2 keep=${3:-}
 hub=${MEMO_HUB:-https://api.gumyo.net/api/memo}
-version=$(sed -n 's/.*MARKETING_VERSION = \([0-9.]*\);.*/\1/p' apple/Memo.xcodeproj/project.pbxproj | sort -u | tail -1)
+version=${MEMO_VERSION:-$(sed -n 's/.*MARKETING_VERSION = \([0-9.]*\);.*/\1/p' apple/Memo.xcodeproj/project.pbxproj | sort -u | tail -1)}
 work=$(mktemp -d)
 out=build/release
 mkdir -p "$out"
@@ -49,7 +50,7 @@ fi
 archive=build/Memo-$platform.xcarchive
 echo "Building $version ($build) for $platform"
 xcodebuild archive -project apple/Memo.xcodeproj -scheme Memo -configuration Release -derivedDataPath build -skipPackagePluginValidation \
-    -destination "$destination" -archivePath "$archive" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$build" > "build/release-$platform.log" 2>&1 || {
+    -destination "$destination" -archivePath "$archive" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" > "build/release-$platform.log" 2>&1 || {
     grep 'error:' "build/release-$platform.log" | sort -u | head -100
     exit 1
 }
