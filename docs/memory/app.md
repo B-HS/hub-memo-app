@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 만드는 방법 | Swift 네이티브. macOS 와 iOS 만 | 사용자 결정 2026-12-31. Tauri 2 와 Android 를 대신한다 |
 | 모양 | 웹의 Sharpening 디자인과 같게. iPhone 은 2027-01-01 부터 아래 줄을 따른다 | 사용자 결정 2026-12-31 |
-| iPhone 의 모양 | 위는 iOS 의 내비게이션, 아래 막대 대신 오른쪽 아래의 떠 있는 단추(행동이 여럿이면 위로 펼침), 대화상자와 서랍은 시트. 목록과 본문은 그대로 | 사용자 결정 2027-01-01. 규칙은 Sharpening 레포의 `docs/ios/RULES.md` |
+| iPhone 의 모양 | 위는 iOS 의 내비게이션, 아래 막대 대신 오른쪽 아래의 떠 있는 단추(행동이 여럿이면 위로 펼침), 적거나 볼 것이 있는 대화상자와 서랍은 시트, 고르기만 하는 결정은 시스템의 알림창. 목록과 본문은 그대로 | 사용자 결정 2027-01-01. 규칙은 Sharpening 레포의 `docs/ios/RULES.md` |
 | 배포 | iPhone 은 Ad Hoc, Mac 은 Developer ID | 사용자 결정 2026-12-31. App Store 와 TestFlight 를 쓰지 않는다 |
 | 위치와 날씨 | 관리자 계정만. WeatherKit, Core Location, MapKit | 사용자 결정 2026-12-31 |
 | 가장 낮은 버전 | iOS 18, macOS 15 | TextKit 2 와 `@Observable` 을 우회 없이 쓴다 |
@@ -20,6 +20,7 @@
 | `apple/Memo` | SwiftUI, TextKit 2 | 화면 |
 
 - iPhone 의 뼈대는 `Shell/PhoneBars.swift`(`PhoneFrame`, `FloatingMenu`)와 `Design/Floating.swift` 의 `PhoneSheet` 이다. 같은 막대의 칸(`BarButton` 들)이 `barPlace` 에 따라 막대, 내비게이션, 떠 있는 단추의 모양으로 그려진다. Mac 과 iPad 는 바뀌지 않는다.
+- 지우기처럼 대답만 하면 되는 것은 `Design/SystemQuestion.swift` 가 시스템의 알림창으로 묻는다. `ConfirmDialog` 를 쓰면 iPhone 에서는 저절로 그렇게 된다.
 - iPhone 의 크기는 `Hand`, `BarHeight`, `TextSize.shown`, `ButtonSize` 에서 정한다. 화면에 숫자로 적지 않는다.
 - iPhone 의 글자는 아직 시스템의 글자 크기 설정을 따라 커지지 않는다.
 

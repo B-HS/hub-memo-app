@@ -166,12 +166,20 @@ struct MoveEventDialog: View {
     @Environment(\.words) private var words
 
     var body: some View {
-        SubmitDialog(title: words("event.move"), description: event.title, submitLabel: words("event.move")) {
-            await tools.carryOut { try await tools.room.change(event, changes, scope) } != nil
-        } content: {
-            ScopeField(scope: $scope).padding(16)
+        if Platform.isPhone {
+            SystemQuestion(
+                title: words("event.move"), description: event.title,
+                answers: EventScope.allCases.map { scope in Answer(label: words("event.scope.\(scope.rawValue)")) { Task { _ = await move(scope) } } })
+        } else {
+            SubmitDialog(title: words("event.move"), description: event.title, submitLabel: words("event.move")) {
+                await move(scope)
+            } content: {
+                ScopeField(scope: $scope).padding(16)
+            }
         }
     }
+
+    private func move(_ scope: EventScope) async -> Bool { await tools.carryOut { try await tools.room.change(event, changes, scope) } != nil }
 }
 
 struct RemoveEventDialog: View {
@@ -184,23 +192,33 @@ struct RemoveEventDialog: View {
     @Environment(\.words) private var words
 
     var body: some View {
-        DialogFrame(words("event.remove"), description: words("event.removeText", ["title": .text(event.title)])) {
-            if event.repeats { ScopeField(scope: $scope).padding(16) }
-        } footer: {
-            BoxButton(words("cancel"), look: .outline, action: dismiss)
-            BoxButton(words("remove"), look: .destructive, isBusy: isBusy, action: remove)
+        let description = words("event.removeText", ["title": .text(event.title)])
+        if Platform.isPhone {
+            SystemQuestion(
+                title: words("event.remove"), description: description,
+                answers: event.repeats
+                    ? EventScope.allCases.map { scope in Answer(label: words("event.scope.\(scope.rawValue)"), isDestructive: true) { Task { _ = await remove(scope) } } }
+                    : [Answer(label: words("remove"), isDestructive: true) { Task { _ = await remove(.one) } }])
+        } else {
+            DialogFrame(words("event.remove"), description: description) {
+                if event.repeats { ScopeField(scope: $scope).padding(16) }
+            } footer: {
+                BoxButton(words("cancel"), look: .outline, action: dismiss)
+                BoxButton(words("remove"), look: .destructive, isBusy: isBusy) {
+                    isBusy = true
+                    Task {
+                        if await remove(scope) { dismiss() }
+                        isBusy = false
+                    }
+                }
+            }
         }
     }
 
-    private func remove() {
-        isBusy = true
-        Task {
-            let isShown = tools.isShown(event)
-            let isDone = await tools.carryOut { try await tools.room.remove(event, scope) } != nil
-            isBusy = false
-            guard isDone else { return }
-            if isShown { navigator.replace(.list(.calendar(day: event.startDate, event: nil))) }
-            dismiss()
-        }
+    private func remove(_ scope: EventScope) async -> Bool {
+        let isShown = tools.isShown(event)
+        guard await tools.carryOut({ try await tools.room.remove(event, scope) }) != nil else { return false }
+        if isShown { navigator.replace(.list(.calendar(day: event.startDate, event: nil))) }
+        return true
     }
 }

@@ -69,6 +69,8 @@ final class AppDelegate: NSObject {
     extension AppDelegate: UIApplicationDelegate {
         func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
             listen()
+            // The system would draw what goes on in blue.
+            UIView.appearance(whenContainedInInstancesOf: [UIAlertController.self]).tintColor = Tone.strong.platform
             return true
         }
 
