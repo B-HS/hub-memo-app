@@ -1584,6 +1584,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "ego-tree",
+ "flate2",
  "pulldown-cmark",
  "scraper",
  "serde_json",

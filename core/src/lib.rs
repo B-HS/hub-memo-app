@@ -14,7 +14,7 @@ mod rewrite;
 mod summary;
 mod transfer;
 
-pub use archive::{ArchiveEntry, ArchiveError, ArchiveReader, ArchiveTime, ArchiveWriter};
+pub use archive::{ArchiveEntry, ArchiveError, ArchiveReader, ArchiveTime, ArchiveWriter, unpack_gzip};
 pub use body::{
     Body, BodyChange, BodyContainer, BodyError, BodyLine, BodyMark, BodyPoint, BodyRun, BodySplice, body_schema_version, body_state_vector,
     merge_body_updates, read_html, read_markdown, write_html,
