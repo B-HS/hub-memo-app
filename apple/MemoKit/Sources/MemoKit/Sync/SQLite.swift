@@ -118,6 +118,7 @@ struct SQLiteRow {
     fileprivate let statement: OpaquePointer
 
     func int(_ column: Int32) -> Int { Int(sqlite3_column_int64(statement, column)) }
+    func numberIfAny(_ column: Int32) -> Double? { sqlite3_column_type(statement, column) == SQLITE_NULL ? nil : sqlite3_column_double(statement, column) }
     func text(_ column: Int32) -> String { sqlite3_column_text(statement, column).map { String(cString: $0) } ?? "" }
     func textIfAny(_ column: Int32) -> String? { sqlite3_column_type(statement, column) == SQLITE_NULL ? nil : text(column) }
 

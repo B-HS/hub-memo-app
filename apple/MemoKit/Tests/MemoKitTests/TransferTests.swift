@@ -6,7 +6,7 @@ import Testing
 
 private let notionId = "0123456789abcdef0123456789abcdef"
 
-private actor TransferHub: TransferAPI {
+actor TransferHub: TransferAPI {
     var pages: [String: JSON] = [:]
     var order: [String] = []
     var files: [String: FileInfo] = [:]
@@ -30,7 +30,13 @@ private actor TransferHub: TransferAPI {
                 refused.insert(id)
                 continue
             }
-            if self.pages.updateValue(page, forKey: id) == nil { order.append(id) }
+            // A page that is there only gets its times.
+            if let known = self.pages[id] {
+                self.pages[id] = known.merging((page.object ?? [:]).filter { ["createdAt", "updatedAt"].contains($0.key) })
+                continue
+            }
+            self.pages[id] = page
+            order.append(id)
             let body = try Body.open(updates: [])
             _ = try body.insertBlocks(key: body.lines()[0].key, depth: 0, blocks: readMarkdown(text: page["markdown"].string ?? "") ?? "[]")
             bodies[id] = body.encode()
@@ -57,7 +63,9 @@ private actor TransferHub: TransferAPI {
     func readBody(_ pageId: String, after stateVector: Data?) async throws -> BodyAnswer {
         BodyAnswer(revision: 1, schemaVersion: 1, update: bodies[pageId]!, stateVector: Data())
     }
+    func readRoom() async throws -> Int { 1_000_000 }
     func addToBody(_ pageId: String, _ update: Data) async throws -> BodyReceipt {
+        pages[pageId]?["updatedAt"] = "now"
         bodies[pageId] = try mergeBodyUpdates(updates: [bodies[pageId]!, update])
         return BodyReceipt(revision: 2, seq: 2)
     }

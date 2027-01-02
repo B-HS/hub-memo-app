@@ -67,7 +67,34 @@
 - 고른 파일은 복사해 끝날 때까지 기기에 둔다. 앱을 껐다 켜면 `ImportRoom.restore` 가 찾는다.
 - ZIP, HTML, Markdown 의 주소 찾기는 `core` 가 하고, Word 와 Evernote 는 `MemoKit` 이 읽는다. PDF 의 줄은 PDFKit 이 준다.
 - 큰 파일은 메모리에 올리지 않고 묶음에서 바로 파일로 푼다.
+- 붙인 파일이 그림이 아니면 본문을 만든 뒤에 블록을 넣는다. hub 는 이것을 오늘 고친 것으로 보므로, 본문 없이 한 번 더 보내 원래의 시각을 되돌린다.
 - `zip` 9.10.1 을 쓴다. Apple 의 압축 기능은 ZIP 의 목록을 읽지 못하고 Linux 의 시험에서 쓸 수 없다.
+
+### Apple 메모
+
+사용자 결정(2027-01-03): Mac 앱이 메모 앱의 메모를 읽어 옮긴다. 원본은 읽기만 한다. 다시 실행하면 새로 생긴 메모만 더하고 이미 가져온 것은 건드리지 않는다. 최근 삭제한 항목은 가져오지 않는다.
+
+- 메모 앱의 폴더(`~/Library/Group Containers/group.com.apple.notes`)는 시스템이 막는다. 사용자가 열기 창에서 그 폴더를 허용하면 창을 닫을 때까지만 읽는다.
+- `NoteStore.sqlite` 와 아직 합쳐지지 않은 기록(`-wal`)을 복사해 복사본만 연다. 복사하는 동안 메모 앱이 쓰면 다시 복사한다. 복사본은 창을 닫을 때 지우고, 앱이 중간에 꺼져 남은 것은 다음에 켤 때 지운다.
+- 읽는 일은 `MemoKit/Transfer/AppleNotes` 가 한다. 메모를 Markdown 과 첨부로 바꿔 다른 가져오기와 같은 길(`ImportPlan`)로 보낸다.
+
+| 파일 | 맡은 일 |
+| --- | --- |
+| `NotesStore` | 데이터베이스의 표 |
+| `NotesText`, `NotesObjects`, `WireMessage` | 본문과 표의 이진 형식 |
+| `NotesBlocks` | 본문을 메모의 블록으로 |
+| `NotesFiles` | 첨부가 있는 곳 |
+| `NotesPacker`, `NotesLibrary` | 폴더를 세고, 고른 것을 파일로 쓰기 |
+
+- id 는 사용자와 메모 앱의 번호로 만든다. 메모 앱에서 이름이나 폴더를 바꿔도 같은 메모로 알아본다. 이 앱에 있으면(휴지통 포함) 이미 가져온 것이다. 완전히 지운 것은 다시 온다.
+- 한 표에 여러 종류가 있고 이름이 같은 열에는 번호가 붙는다(`ZTITLE1`, `ZTITLE2`). 번호는 macOS 마다 다르므로 번호를 적지 않고 같은 이름의 열을 모두 본다.
+- 길이는 UTF-16 으로 센다. 표는 형식의 이름이 아니라 행, 열, 칸이 모두 있는지로 알아본다.
+- 첫 줄은 제목이 되고 본문에서 빠진다. 링크나 첨부가 있거나, 목록이거나, 200자를 넘으면 본문에도 남긴다.
+- 그리기와 스캔은 메모 앱이 만들어 둔 그림과 PDF 를 가져온다. TIFF 는 브라우저가 보이지 못해 PNG 로 바꾼다.
+- 오지 않는 것: 잠긴 메모, iCloud 에만 있는 메모, 정렬, 글자색, 형광펜의 색(형광펜은 온다), 접은 상태, 스마트 폴더, 고정. 앞의 둘은 메모 앱에서 풀거나 내려받고 다시 하면 온다. iCloud 나 "나의 Mac" 이 아닌 계정(Gmail 등)의 메모는 다른 데이터베이스에 있어 읽지 않는다.
+- 첨부가 남은 저장 공간보다 크면 시작하지 않는다. 첨부가 빠진 채 들어간 메모는 다시 실행해도 채워지지 않기 때문이다.
+
+형식은 공개된 것이 없다. [Obsidian Importer](https://github.com/obsidianmd/obsidian-importer)와 [Apple Cloud Notes Parser](https://github.com/threeplanetssoftware/apple_cloud_notes_parser)의 분석을 읽고, macOS 27.2 의 `NotesShared.framework` 가 실제로 쓰는 것으로 확인했다. 시험 자료(`Tests/MemoKitTests/Fixtures/AppleNotes`)는 `docs/utils/notes-fixture.m` 이 그 프레임워크로 만든 가짜 메모다. 새 macOS 에서 형식이 바뀌었는지 보려면 그 Mac 에서 이 도구로 자료를 다시 만들어 시험한다.
 
 ## 창
 

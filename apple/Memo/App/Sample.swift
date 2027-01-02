@@ -41,6 +41,9 @@ enum Sample {
             return pages.first { $0.0.id == id }?.0
         }
 
+        /// `-notes <folder>` reads the notes of a folder as if they were those of Apple Notes, when the import is open.
+        static let appleNotes = isAsked ? UserDefaults.standard.string(forKey: "notes").map { URL(filePath: $0, directoryHint: .isDirectory) } : nil
+
         /// A photo of a receipt that lies aslant on a table, when the scanner is opened with `-insert scan`.
         static var paper: CGImage? {
             guard isAsked else { return nil }

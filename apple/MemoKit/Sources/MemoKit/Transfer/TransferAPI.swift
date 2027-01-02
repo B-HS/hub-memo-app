@@ -26,6 +26,8 @@ protocol TransferAPI: FileAPI {
     func writeMarkdown(_ markdown: String, to pageId: String) async throws
     func readBody(_ pageId: String, after stateVector: Data?) async throws -> BodyAnswer
     func addToBody(_ pageId: String, _ update: Data) async throws -> BodyReceipt
+    /// How many bytes the files of the user may still take up.
+    func readRoom() async throws -> Int
 }
 
 extension HubClient: TransferAPI {
@@ -44,6 +46,11 @@ extension HubClient: TransferAPI {
     func importPages(_ pages: [JSON]) async throws -> Set<String> {
         let answer: Imported = try await send(.post, "/api/memo/pages/import", body: ["pages": .array(pages)])
         return Set(answer.results.filter { $0.status == "rejected" }.map(\.id))
+    }
+
+    func readRoom() async throws -> Int {
+        let quota: JSON = try await send(.get, "/api/drive/quota")
+        return max(0, try quota["remaining"].int ?? { throw HubError.invalidResponse }())
     }
 
     func exportPages(_ ids: [String]) async throws -> ExportedPages {

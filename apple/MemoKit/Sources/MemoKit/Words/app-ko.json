@@ -19,6 +19,31 @@
     "aiLocalUnreachable": "이 컴퓨터의 AI에 닿지 못했습니다. 켜져 있는지 확인하세요.",
     "aiLocalDescription": "Ollama나 LM Studio처럼 이 Mac에서 도는 모델이 답합니다. 주소와 키는 이 Mac에만 둡니다.",
     "importGoesOn": "이 창을 닫아도 계속 가져옵니다. 앱을 끄면 멈추고, 다시 열면 이어서 할 수 있습니다.",
+    "importReason": {
+        "locked": "잠긴 메모입니다. 메모 앱에서 잠금을 없애고 다시 하면 가져옵니다.",
+        "not-here": "iCloud에만 있는 메모입니다. 메모 앱에서 내려받고 다시 하면 가져옵니다.",
+        "file-not-here": "첨부가 이 Mac에 없어 이름만 남겼습니다.",
+        "table-unreadable": "표를 읽지 못해 나머지 글만 가져왔습니다."
+    },
+    "notes": {
+        "title": "Apple 메모에서 가져오기",
+        "hint": "이 Mac의 메모 앱에 있는 메모를 폴더, 사진, 표까지 옮깁니다. 원래 메모는 읽기만 합니다.",
+        "panel": "메모 앱이 메모를 두는 폴더입니다. 다른 것을 고르지 말고 바로 허용하세요.",
+        "allow": "읽기 허용",
+        "wrongFolder": "메모 앱의 폴더가 아닙니다. 처음 열린 폴더에서 바로 허용하세요.",
+        "blocked": "시스템이 메모 앱의 폴더를 막았습니다. 시스템 설정의 개인정보 보호 및 보안 > 전체 디스크 접근 권한에서 이 앱을 켠 뒤 다시 시도하세요.",
+        "unreadable": "메모 앱의 메모를 읽지 못했습니다. 메모 앱을 종료한 뒤 다시 시도하세요.",
+        "folderName": "Apple 메모",
+        "defaultFolder": "메모",
+        "folders": "가져올 폴더",
+        "chosen": "새 메모 {count, number}개, 첨부 {size}",
+        "nothingNew": "새로 가져올 메모가 없습니다.",
+        "known": "전에 가져온 메모 {count, number}개는 그대로 둡니다.",
+        "locked": "잠긴 메모 {count, number}개는 빠집니다. 메모 앱에서 잠금을 없애고 다시 하면 가져옵니다.",
+        "distant": "iCloud에만 있는 메모 {count, number}개는 빠집니다. 메모 앱에서 내려받고 다시 하면 가져옵니다.",
+        "missingFiles": "이 Mac에 없는 첨부 {count, number}개는 이름만 남습니다. 메모 앱에서 그 메모를 먼저 열면 내려받습니다.",
+        "noRoom": "첨부가 {size}인데 저장 공간은 {room} 남았습니다. 폴더를 줄이거나 저장 공간을 늘린 뒤 가져오세요."
+    },
     "lock": {
         "description": "비밀번호를 입력하면 이 앱에서 잠긴 메모가 모두 열립니다.",
         "with": "{name}로 열기",

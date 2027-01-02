@@ -181,6 +181,9 @@ import SwiftUI
         recentPages = defaults.stringArray(forKey: DeviceKey.recentPages) ?? []
         keptPages = Set(defaults.stringArray(forKey: DeviceKey.keptPages) ?? [])
         origins = OriginRoom(store: store, hub: hub, defaults: defaults) { [weak self] in self?.account.isAdmin ?? false }
+        #if os(macOS)
+            Task.detached { NotesLibrary.forgetCopies() }
+        #endif
         store.readChosenIds = { [weak self] in self?.keptPages ?? [] }
         store.onLiveEvent = { [weak self] in self?.hear($0) }
     }

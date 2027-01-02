@@ -79,6 +79,9 @@ struct ImportDialog: View {
     @State private var isTargeted = false
     @State private var files: [ChosenFile] = []
     @State private var isPreparing = false
+    #if os(macOS)
+        @State private var notes = AppleNotes()
+    #endif
     @Environment(MemoSession.self) private var session
     @Environment(Navigator.self) private var navigator
     @Environment(Toasts.self) private var toasts
@@ -91,7 +94,7 @@ struct ImportDialog: View {
         DialogFrame(words("transfer.import"), description: words("transfer.importDescription")) {
             BoundedScroll(480) { VStack(alignment: .leading, spacing: 12) { content }.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
                 .overlay {
-                    if isTargeted, imports.status == .idle {
+                    if isTargeted, imports.status == .idle, !isChoosingNotes {
                         Text(verbatim: words("transfer.drop")).text(.xs, .medium).foregroundStyle(.ink).frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(.popover.faded(0.92)).overlay { Rectangle().strokeBorder(.ink) }
                     }
@@ -102,19 +105,48 @@ struct ImportDialog: View {
         }
         .fileImporter(isPresented: $isPicking, allowedContentTypes: Self.types, allowsMultipleSelection: true) { if case .success(let urls) = $0 { choose(urls) } }
         .dropDestination(for: URL.self) { urls, _ in
-            guard imports.status == .idle else { return false }
+            guard imports.status == .idle, !isChoosingNotes else { return false }
             choose(urls)
             return true
         } isTargeted: { isTargeted = $0 }
         .onDisappear {
             imports.dismiss()
             forget()
+            #if os(macOS)
+                notes.leave()
+            #endif
         }
+        #if os(macOS) && DEBUG
+            .task {
+                guard let folder = Sample.appleNotes else { return }
+                while !session.store.isComplete { try? await Task.sleep(for: .milliseconds(50)) }
+                readNotes(folder)
+            }
+        #endif
+    }
+
+    /// Whether the folders of Apple Notes show instead of the files.
+    private var isChoosingNotes: Bool {
+        #if os(macOS)
+            notes.library != nil
+        #else
+            false
+        #endif
+    }
+
+    private var canBegin: Bool {
+        #if os(macOS)
+            if notes.library != nil { return notes.count > 0 && notes.hasRoom }
+        #endif
+        return !files.isEmpty
     }
 
     @ViewBuilder private var content: some View {
         switch imports.status {
         case .idle where isPreparing, .reading: RowSkeleton(count: 3).accessibilityLabel(words("transfer.reading"))
+        #if os(macOS)
+            case .idle where isChoosingNotes: AppleNotesChoice(notes: notes)
+        #endif
         case .idle: choice
         case .sending:
             LabeledProgress(
@@ -135,8 +167,14 @@ struct ImportDialog: View {
         if !imports.left.isEmpty {
             LeftList(
                 title: words("transfer.left", ["count": .count(imports.left.count)]),
-                items: imports.left.map { ($0.name, words("transfer.importReason.\($0.reason.rawValue)", ["count": .count($0.count ?? 0)])) })
+                items: imports.left.map { ($0.name, reason($0)) })
         }
+    }
+
+    /// The web app has no words for what only this app can read.
+    private func reason(_ left: ImportLeft) -> String {
+        let own = "app.importReason.\(left.reason.rawValue)"
+        return words(words.has(own) ? own : "transfer.importReason.\(left.reason.rawValue)", ["count": .count(left.count ?? 0)])
     }
 
     @ViewBuilder private var choice: some View {
@@ -156,6 +194,9 @@ struct ImportDialog: View {
         }
         .buttonStyle(.plain)
         if files.isEmpty {
+            #if os(macOS)
+                AppleNotesButton { readNotes() }
+            #endif
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Self.sources.map { words("transfer.source.\($0)") } + [words("app.richText")], id: \.self) { source in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -188,7 +229,7 @@ struct ImportDialog: View {
 
     @ViewBuilder private var actions: some View {
         switch imports.status {
-        case .idle: BoxButton(words("transfer.import"), size: .sm, isBusy: isPreparing, action: begin).disabled(files.isEmpty)
+        case .idle: BoxButton(words("transfer.import"), size: .sm, isBusy: isPreparing, action: begin).disabled(!canBegin)
         case .reading, .sending: BoxButton(words("transfer.pause"), look: .outline, size: .sm) { imports.pause() }
         case .waiting:
             BoxButton(words("transfer.discard"), look: .outline, size: .sm) { imports.discard() }
@@ -229,8 +270,35 @@ struct ImportDialog: View {
         files = []
     }
 
+    #if os(macOS)
+        private func readNotes(_ folder: URL? = nil) {
+            isPreparing = true
+            Task {
+                defer { isPreparing = false }
+                do { if try await notes.open(folder, for: session, words: words) { forget() } } catch {
+                    let failure = error as? AppleNotes.Failure ?? .unreadable
+                    toasts.fail(words(failure == .needsConnection ? "transfer.needsConnection" : "app.notes.\(failure.rawValue)"))
+                }
+            }
+        }
+
+        private func beginNotes() {
+            isPreparing = true
+            Task {
+                defer { isPreparing = false }
+                do { try await notes.begin(imports, words: words) } catch {
+                    Log.error("Apple 메모를 가져오지 못했다", error)
+                    toasts.fail(words("transfer.stopped.failed"))
+                }
+            }
+        }
+    #endif
+
     /// The hub has to know the folder that the memos go into, so what waits on this device goes first.
     private func begin() {
+        #if os(macOS)
+            if notes.library != nil { return beginNotes() }
+        #endif
         isPreparing = true
         Task {
             defer { isPreparing = false }

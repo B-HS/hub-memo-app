@@ -22,6 +22,6 @@ let package = Package(
     targets: core + [
         .target(name: "MemoCore", dependencies: ["MemoCoreFFI"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "MemoKit", dependencies: kitDependencies, resources: [.process("Words")]),
-        .testTarget(name: "MemoKitTests", dependencies: ["MemoKit"]),
+        .testTarget(name: "MemoKitTests", dependencies: ["MemoKit"], resources: [.copy("Fixtures")]),
     ]
 )

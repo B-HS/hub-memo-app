@@ -76,22 +76,38 @@ import Observation
 
     /// Takes the files, of which a copy is made. `parentId` is where a single memo goes, which gets no folder of its own.
     public func begin(_ files: [ChosenFile], memoParentId: String?, name: String) async throws {
-        guard status == .idle, !files.isEmpty else { return }
+        if !files.isEmpty { try await begin { _ in ImportJob(files: files, memoParentId: memoParentId, name: name) } }
+    }
+
+    /// Takes the new notes of some folders of Apple Notes. `redraw` gives a picture as a PNG.
+    public func begin(_ library: NotesLibrary, _ folderIds: Set<String>, name: String, redraw: @escaping @Sendable (URL) -> Data?) async throws {
+        try await begin { try library.pack(folderIds, into: $0, name: name, redraw: redraw) }
+    }
+
+    /// How many bytes the files of the user may still take up, or `nil` when the hub does not say.
+    public func readRoom() async -> Int? { try? await api.readRoom() }
+
+    /// `prepare` gets a folder for what it has to write.
+    private func begin(_ prepare: @escaping @Sendable (URL) throws -> ImportJob) async throws {
+        guard status == .idle else { return }
         reset()
         status = .reading
         clear()
         do {
             let folder = folder
-            let kept = try await Task.detached {
+            let job = try await Task.detached {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                return try files.enumerated().map { index, file in
+                let written = folder.appending(path: "written", directoryHint: .isDirectory)
+                defer { try? FileManager.default.removeItem(at: written) }
+                var job = try prepare(written)
+                job.files = try job.files.enumerated().map { index, file in
                     var copy = file
                     copy.url = folder.appending(path: "\(index).\(ArchivePath.ending(file.path))")
                     try FileManager.default.copyItem(at: file.url, to: copy.url)
                     return copy
                 }
+                return job
             }.value
-            let job = ImportJob(files: kept, memoParentId: memoParentId, name: name)
             keep(job)
             start(job)
         } catch {

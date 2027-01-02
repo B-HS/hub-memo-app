@@ -11,6 +11,14 @@ public enum ImportReason: String, Codable, Sendable {
     case rowsUnmatched = "rows-unmatched"
     /// So many cells say something that their property cannot say.
     case cellsLost = "cells-lost"
+    /// Only the other application can open it.
+    case locked
+    /// It is in the cloud of the other application, and not on this device.
+    case notHere = "not-here"
+    /// The same for a file of a memo that came.
+    case fileNotHere = "file-not-here"
+    /// A table of a memo that came.
+    case tableUnreadable = "table-unreadable"
 }
 
 public struct ImportLeft: Codable, Hashable, Sendable {
@@ -53,6 +61,15 @@ struct ArchiveFile: Sendable {
     /// Whether it came in an archive.
     var isPacked: Bool
     var content: FileContent
+    var role: ChosenFile.Role?
+
+    /// What the id of the memo or the file is made of.
+    var key: String {
+        switch role {
+        case .memo(let id), .part(let id): id
+        case nil: path
+        }
+    }
 }
 
 struct OpenedArchive: Sendable {
@@ -72,7 +89,9 @@ struct OpenedArchive: Sendable {
     init(_ chosen: [ChosenFile]) {
         for file in chosen {
             let path = ArchivePath.tidy(file.path)
-            if ArchivePath.ending(path) == "zip" {
+            if let role = file.role {
+                files.append(ArchiveFile(path: path, modifiedAt: file.modifiedAt, isPacked: false, content: .disk(file.url), role: role))
+            } else if ArchivePath.ending(path) == "zip" {
                 open(path, in: chosen.count > 1 ? ArchivePath.withoutEnding(path) : "", 1) { try ArchiveReader.openFile(path: file.url.path) }
             } else if !Self.isHidden(path) {
                 files.append(ArchiveFile(path: path, modifiedAt: file.modifiedAt, isPacked: false, content: .disk(file.url)))

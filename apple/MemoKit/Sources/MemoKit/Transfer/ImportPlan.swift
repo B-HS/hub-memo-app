@@ -9,7 +9,9 @@ struct ImportPlan: Sendable {
     private static let titleMaxLength = 1000
     private static let textMaxLength = 300_000
     static let filePath = "/app/f/"
-    private static let pagePath = "/app/p/"
+    static let pagePath = "/app/p/"
+    /// What the id of the folder around everything is made of.
+    static let top = "/"
 
     /// The folder that everything goes into, or `nil` for a single memo.
     private(set) var folderId: String?
@@ -20,6 +22,7 @@ struct ImportPlan: Sendable {
     private(set) var count = 0
 
     private let seed: String
+    private let isLibrary: Bool
     /// The address of everything in the archive that has a place in the app.
     private var addresses: [String: String] = [:]
     private var notionAddresses: [String: String] = [:]
@@ -39,6 +42,17 @@ struct ImportPlan: Sendable {
         default: .file
         }
     }
+
+    private static func kind(_ file: ArchiveFile) -> Kind {
+        switch file.role {
+        case .memo: .markdown
+        case .part: .file
+        case nil: kind(file.path)
+        }
+    }
+
+    /// The name of a memo in the list of what was left out. The ending says something only of a file of the user.
+    private static func shown(_ file: ArchiveFile) -> String { if case .memo = file.role { ArchivePath.withoutEnding(file.path) } else { file.path } }
 
     private static func cut(_ title: String) -> String { String(title.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(titleMaxLength)) }
 
@@ -69,17 +83,19 @@ struct ImportPlan: Sendable {
     init(_ job: ImportJob) {
         seed = job.seed
         let archive = OpenedArchive(job.files)
-        left = archive.left
+        let library = job.library
+        isLibrary = library != nil
+        left = (library?.left ?? []) + archive.left
         func make(_ key: String) -> String { ImportId.make(job.seed, key) }
 
         // Beside texts in an archive, the documents belong to the texts.
-        var entries = archive.files.map { (file: $0, kind: Self.kind($0.path)) }
+        var entries = archive.files.map { (file: $0, kind: Self.kind($0)) }
         let hasPackedTexts = entries.contains { $0.file.isPacked && ![.file, .word, .pdf].contains($0.kind) }
         if hasPackedTexts { entries = entries.map { $0.file.isPacked && [.word, .pdf].contains($0.kind) ? ($0.file, .file) : $0 } }
 
         // Archives often have one folder around everything.
         var folderName: String?
-        if let first = entries.first?.file.path, first.contains("/"), let name = first.split(separator: "/").first.map(String.init),
+        if library == nil, let first = entries.first?.file.path, first.contains("/"), let name = first.split(separator: "/").first.map(String.init),
             entries.allSatisfy({ $0.file.path.hasPrefix("\(name)/") })
         {
             folderName = name
@@ -92,17 +108,18 @@ struct ImportPlan: Sendable {
         let tables = entries.filter { $0.kind == .table }.map(\.file)
         let notebooks = entries.filter { $0.kind == .evernote }.map(\.file)
         for (file, kind) in entries where kind == .file {
-            let id = addFile(file.path, ArchivePath.name(file.path), file.path, ArchivePath.contentType(file.path), file.content)
+            let id = addFile(file.key, ArchivePath.name(file.path), file.path, ArchivePath.contentType(file.path), file.content)
             place(file.path, Self.filePath + id)
         }
 
-        let isSingle = written.count == 1 && tables.isEmpty && notebooks.isEmpty
-        folderId = isSingle ? nil : make("/")
+        let isSingle = library == nil && written.count == 1 && tables.isEmpty && notebooks.isEmpty
+        folderId = isSingle ? nil : make(Self.top)
+        for id in library?.memoIds ?? [] { addresses[ArchivePath.join("", Self.pagePath + id)] = Self.pagePath + id }
         topId = folderId ?? job.memoParentId
         var pages: [ImportPage] = []
 
         for (file, _) in written {
-            let id = make(file.path)
+            let id = make(file.key)
             owners[ArchivePath.withoutEnding(file.path)] = id
             place(file.path, Self.pagePath + id)
         }
@@ -116,8 +133,10 @@ struct ImportPlan: Sendable {
         if !isSingle {
             let paths = Set((written.map(\.file) + tables + notebooks).flatMap { Self.folders(of: $0.path) }).filter { owners[$0] == nil }
             for path in paths.sorted(by: { (ArchivePath.depth($0), $0) < (ArchivePath.depth($1), $1) }) {
-                owners[path] = make("\(path)/")
-                pages.append(page(path, .folder, Self.cut(ArchivePath.readable(path)), key: "\(path)/"))
+                let known = library?.folders[path]
+                let key = known?.key ?? "\(path)/"
+                owners[path] = make(key)
+                pages.append(page(path, .folder, Self.cut(known?.title ?? ArchivePath.readable(path)), key: key))
             }
         }
 
@@ -134,7 +153,8 @@ struct ImportPlan: Sendable {
             }
         }
         for (file, kind) in written where !rowPaths.contains(file.path) {
-            pages.append(page(file.path, .page, Self.cut(ArchivePath.readable(ArchivePath.withoutEnding(file.path))), text: Self.source(file, kind)))
+            let title = Self.cut(ArchivePath.readable(ArchivePath.withoutEnding(file.path)))
+            pages.append(page(Self.shown(file), .page, title, text: Self.source(file, kind), key: file.key))
         }
 
         let isOnlyNotebook = notebooks.count == 1 && written.isEmpty && tables.isEmpty
@@ -157,10 +177,11 @@ struct ImportPlan: Sendable {
         }
 
         if let folderId, !pages.isEmpty {
-            let own = job.files.count == 1 ? ArchivePath.readable(ArchivePath.withoutEnding(job.files[0].path)) : ""
+            let own = library == nil && job.files.count == 1 ? ArchivePath.readable(ArchivePath.withoutEnding(job.files[0].path)) : ""
             let name = [folderName.map(ArchivePath.readable) ?? "", own].first { !$0.isEmpty && ArchivePath.isGivenName($0) } ?? job.name
             pages.insert(ImportPage(id: folderId, parentId: job.parentId, kind: .folder, title: Self.cut(name), path: ""), at: 0)
         }
+        if let knownIds = library?.knownIds { pages.removeAll { knownIds.contains($0.id) } }
         let byDepth = Dictionary(grouping: pages) { $0.path.isEmpty ? 0 : ArchivePath.depth($0.path) }
         for depth in Set(byDepth.keys).union(planned.map(\.depth)).sorted() {
             let pages = byDepth[depth] ?? []
@@ -169,8 +190,11 @@ struct ImportPlan: Sendable {
             }
             steps += planned.filter { $0.depth == depth }.map { .table($0.table) }
         }
-        count = pages.count + planned.reduce(0) { $0 + $1.table.pieces.reduce(0) { $0 + $1.count } }
+        count = count(pages) + planned.reduce(0) { $0 + $1.table.pieces.reduce(0) { $0 + $1.count } }
     }
+
+    /// Who chooses among the folders of another application sees how many notes are in them, and the folders do not count.
+    func count(_ pages: [ImportPage]) -> Int { isLibrary ? pages.count { $0.kind != .folder } : pages.count }
 
     private mutating func addFile(_ key: String, _ name: String, _ path: String, _ type: String, _ content: FileContent) -> String {
         let id = ImportId.make(seed, key)

@@ -151,15 +151,16 @@ actor ImportRunner {
     }
 
     /// Markdown only has a sign for a picture that stands alone. The other files get a block of their own once the page is there.
-    private func placeFiles(_ pageId: String, _ text: ImportText) async throws {
+    @discardableResult private func placeFiles(_ pageId: String, _ text: ImportText) async throws -> Bool {
         let isInText = text.markdown.split(separator: /\n[ \t]*\n/).contains {
             $0.contains(ImportPlan.filePath) && $0.wholeMatch(of: /(?:[>*+\-] |\d+\. |\s)*!\[[^\n]*\]\([^()\s]*\)\s*/) == nil
         }
         let files = text.fileIds.compactMap { id in infos[id].map { LinkedFile(id: id, block: $0.block(id).text) } }
-        guard isInText, !files.isEmpty else { return }
+        guard isInText, !files.isEmpty else { return false }
         let answer = try await patience.send { [api] in try await api.readBody(pageId, after: nil) }
-        guard let added = try placeLinkedFiles(update: answer.update, files: files) else { return }
+        guard let added = try placeLinkedFiles(update: answer.update, files: files) else { return false }
         _ = try await patience.send { [api] in try await api.addToBody(pageId, added) }
+        return true
     }
 
     // MARK: - Pages
@@ -222,8 +223,18 @@ actor ImportRunner {
     private func flush(_ items: [Item]) async throws {
         try await importPages(items[...])
         let taken = items.filter { !lostPageIds.contains($0.page.id) }
-        for item in taken { if let text = item.text { try await placeFiles(item.page.id, text) } }
-        count(items.count, taken.count)
+        var changed: [Item] = []
+        for item in taken {
+            guard var text = item.text, try await placeFiles(item.page.id, text), text.createdAt ?? text.updatedAt != nil else { continue }
+            text.markdown = ""
+            changed.append(Item(page: item.page, text: text))
+        }
+        // Placing the files has changed the memos today. Sent again without its text, a page only gets its times back.
+        if !changed.isEmpty {
+            let pages = changed.map(json)
+            _ = try await patience.send { [api] in try await api.importPages(pages) }
+        }
+        count(plan.count(items.map(\.page)), plan.count(taken.map(\.page)))
     }
 
     private func run(_ table: ImportTable) async throws {

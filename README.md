@@ -62,6 +62,7 @@ Letters go through the text view of the system, so Korean and Japanese input, di
 **Import and export**
 
 - Notion, Evernote, Markdown, HTML, Word, PDF and RTF in
+- On the Mac, all of Apple Notes with its folders, pictures, tables and checklists. The original notes are only read, and another run brings only what is new
 - Markdown or HTML in a ZIP file out, and printing
 
 The whole app is in English, 한국어 and 日本語.

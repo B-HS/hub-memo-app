@@ -82,6 +82,7 @@ if [ "$kind" = mac ]; then
     take mac-ai light /app/settings/ai -size 1360x860
     take mac-present light /app/p/release -size 1360x860 -present release
     take mac-import light /app/settings/transfer -size 1360x860 -dialog import
+    take mac-import-notes light /app/settings/transfer -size 1360x860 -dialog import -notes "$PWD/apple/MemoKit/Tests/MemoKitTests/Fixtures/AppleNotes"
     take mac-export light /app/settings/transfer -size 1360x860 -dialog export
     take mac-automations light /app/p/moving -size 1360x860 -dialog automations
     take mac-automation light /app/p/moving -size 1360x960 -dialog automation

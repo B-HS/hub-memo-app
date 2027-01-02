@@ -19,6 +19,31 @@
     "aiLocalUnreachable": "The AI on this computer cannot be reached. Check that it is running.",
     "aiLocalDescription": "A model that runs on this Mac answers, as in Ollama or LM Studio. The address and the key stay on this Mac.",
     "importGoesOn": "It keeps going after you close this window. It stops when the app quits, and can go on when you open it again.",
+    "importReason": {
+        "locked": "The note is locked. Remove the lock in Notes and import again to bring it over.",
+        "not-here": "The note is only in iCloud. Download it in Notes and import again to bring it over.",
+        "file-not-here": "The attachment is not on this Mac, so only its name stayed.",
+        "table-unreadable": "A table could not be read, so only the rest of the text came along."
+    },
+    "notes": {
+        "title": "Import from Apple Notes",
+        "hint": "Bring over the notes on this Mac with their folders, pictures and tables. The original notes are only read.",
+        "panel": "This is the folder in which Notes keeps your notes. Do not choose anything else, just allow it.",
+        "allow": "Allow Reading",
+        "wrongFolder": "This is not the folder of Notes. Allow the folder that opens first.",
+        "blocked": "The system has blocked the folder of Notes. Turn on this app in System Settings > Privacy & Security > Full Disk Access and try again.",
+        "unreadable": "Your notes could not be read. Quit Notes and try again.",
+        "folderName": "Apple Notes",
+        "defaultFolder": "Notes",
+        "folders": "Folders to import",
+        "chosen": "{count, number} new {count, plural, one {note} other {notes}}, {size} of attachments",
+        "nothingNew": "There are no new notes to import.",
+        "known": "{count, number} {count, plural, one {note} other {notes}} imported before will stay as they are.",
+        "locked": "{count, number} locked {count, plural, one {note} other {notes}} will be left out. Remove the lock in Notes and import again to bring them over.",
+        "distant": "{count, number} {count, plural, one {note} other {notes}} only in iCloud will be left out. Download them in Notes and import again to bring them over.",
+        "missingFiles": "{count, number} {count, plural, one {attachment is} other {attachments are}} not on this Mac, so only the {count, plural, one {name} other {names}} will stay. Open the notes in Notes first to download them.",
+        "noRoom": "The attachments take {size}, but only {room} of your storage is left. Choose fewer folders or get more storage first."
+    },
     "lock": {
         "description": "The password opens all locked notes in this app.",
         "with": "Open with {name}",
